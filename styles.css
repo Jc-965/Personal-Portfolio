@@ -69,18 +69,20 @@
 
 body {
   margin: 0;
-  font-family: "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   background-color: var(--bg-page);
   background-image:
-    radial-gradient(1100px circle at -10% 18%, rgba(99, 102, 241, 0.32), transparent 62%),
-    radial-gradient(920px circle at 95% 4%, rgba(16, 185, 129, 0.2), transparent 68%),
-    radial-gradient(780px circle at 26% 82%, rgba(236, 72, 153, 0.18), transparent 70%),
-    radial-gradient(880px circle at 118% 76%, rgba(251, 191, 36, 0.14), transparent 74%),
-    linear-gradient(150deg, rgba(3, 6, 25, 0.98), rgba(2, 5, 18, 0.95) 55%, rgba(3, 3, 12, 0.98));
+    radial-gradient(1200px circle at -12% 12%, rgba(88, 85, 255, 0.32), transparent 60%),
+    radial-gradient(980px circle at 108% -6%, rgba(45, 197, 253, 0.25), transparent 68%),
+    radial-gradient(900px circle at 24% 84%, rgba(244, 114, 182, 0.24), transparent 70%),
+    radial-gradient(760px circle at 112% 88%, rgba(251, 191, 36, 0.16), transparent 74%),
+    linear-gradient(165deg, rgba(4, 6, 20, 0.98), rgba(4, 9, 29, 0.95) 52%, rgba(4, 3, 12, 0.98));
   background-attachment: fixed;
   color: var(--text-secondary);
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  letter-spacing: -0.01em;
   cursor: none;
   transition: background 0.6s ease, color 0.6s ease;
 }
@@ -97,7 +99,7 @@ body::before {
     radial-gradient(960px circle at 12% 88%, rgba(236, 72, 153, 0.12), transparent 76%),
     linear-gradient(160deg, rgba(9, 9, 20, 0.65), transparent 68%);
   pointer-events: none;
-  z-index: -3;
+  z-index: -4;
 }
 
 body::after {
@@ -116,11 +118,24 @@ body::after {
   opacity: 0.55;
   pointer-events: none;
   transition: opacity 0.6s ease;
-  z-index: -2;
+  z-index: -3;
 }
 
 body.is-pressing::after {
   opacity: 0.82;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: "Space Grotesk", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+p {
+  color: var(--text-secondary);
 }
 
 @media (prefers-color-scheme: light) {
@@ -233,18 +248,27 @@ main {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  z-index: 1;
+  z-index: -2;
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.8s ease;
   background:
-    radial-gradient(1200px circle at 45% 32%, rgba(32, 24, 78, 0.6), transparent 72%),
-    radial-gradient(960px circle at 84% 82%, rgba(17, 63, 90, 0.52), transparent 74%),
-    radial-gradient(860px circle at 12% 88%, rgba(88, 28, 135, 0.4), transparent 78%);
+    radial-gradient(1200px circle at 45% 32%, rgba(30, 26, 84, 0.55), transparent 72%),
+    radial-gradient(960px circle at 84% 82%, rgba(18, 67, 120, 0.5), transparent 74%),
+    radial-gradient(860px circle at 12% 88%, rgba(91, 30, 140, 0.42), transparent 78%);
 }
 
 .background.is-ready {
   opacity: 1;
+}
+
+.background__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: saturate(1.2) brightness(1.05);
+  opacity: 0.9;
 }
 
 .background__layer {
@@ -256,27 +280,27 @@ main {
 .background__layer--gradient {
   background:
     radial-gradient(520px circle at var(--cursor-x, 50%) var(--cursor-y, 50%),
-      hsla(var(--bg-hue), var(--bg-saturation), calc(var(--bg-lightness) + 14%), 0.4), transparent 68%),
+      hsla(var(--bg-hue), var(--bg-saturation), calc(var(--bg-lightness) + 18%), 0.42), transparent 68%),
     conic-gradient(from calc(var(--cursor-angle, 0deg)) at var(--cursor-x, 50%) var(--cursor-y, 50%),
-      hsla(var(--bg-hue), var(--bg-saturation), calc(var(--bg-lightness) + 8%), calc(0.32 + var(--cursor-v, 0) / 420)) 0deg,
-      hsla(calc(var(--bg-hue) + 70), 96%, 68%, 0.32) 130deg,
-      hsla(calc(var(--bg-hue) - 80), 92%, 66%, 0.28) 240deg,
-      hsla(calc(var(--bg-hue) + 160), 88%, 62%, 0.22) 330deg),
-    radial-gradient(540px circle at calc(var(--cursor-x, 50%) + 160px) calc(var(--cursor-y, 50%) + 240px),
-      hsla(calc(var(--bg-hue) - 120), 85%, 54%, 0.28), transparent 78%),
-    linear-gradient(150deg, rgba(13, 16, 35, 0.9), rgba(5, 9, 26, 0.86));
+      hsla(var(--bg-hue), var(--bg-saturation), calc(var(--bg-lightness) + 12%), calc(0.36 + var(--cursor-v, 0) / 380)) 0deg,
+      hsla(calc(var(--bg-hue) + 75), 96%, 68%, 0.32) 135deg,
+      hsla(calc(var(--bg-hue) - 65), 90%, 66%, 0.26) 245deg,
+      hsla(calc(var(--bg-hue) + 155), 88%, 60%, 0.24) 330deg),
+    radial-gradient(560px circle at calc(var(--cursor-x, 50%) + 160px) calc(var(--cursor-y, 50%) + 240px),
+      hsla(calc(var(--bg-hue) - 120), 85%, 58%, 0.3), transparent 78%),
+    linear-gradient(150deg, rgba(13, 16, 35, 0.88), rgba(6, 9, 28, 0.84));
   mix-blend-mode: screen;
-  filter: saturate(1.35);
-  opacity: 0.6;
+  filter: saturate(1.45) brightness(1.05);
+  opacity: 0.64;
 }
 
 .background__layer--orb {
   background:
-    radial-gradient(circle at 30% 25%, rgba(56, 189, 248, 0.35), transparent 68%),
-    radial-gradient(circle at 70% 75%, rgba(244, 114, 182, 0.32), transparent 80%),
-    radial-gradient(circle at 44% 84%, rgba(251, 191, 36, 0.18), transparent 78%);
-  filter: blur(160px) saturate(1.25);
-  opacity: 0.42;
+    radial-gradient(circle at 30% 25%, rgba(56, 189, 248, 0.4), transparent 68%),
+    radial-gradient(circle at 70% 75%, rgba(244, 114, 182, 0.34), transparent 80%),
+    radial-gradient(circle at 44% 84%, rgba(251, 191, 36, 0.2), transparent 78%);
+  filter: blur(180px) saturate(1.35);
+  opacity: 0.46;
   transform: scale(1.55);
 }
 

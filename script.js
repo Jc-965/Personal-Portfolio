@@ -40,8 +40,10 @@ let lastPointer = { ...pointer };
 let velocity = 0;
 let animationFrame;
 let isPressing = false;
+let pointerInViewport = false;
 
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+const randomBetween = (min, max) => Math.random() * (max - min) + min;
 
 const updateCursor = () => {
   const dx = pointer.x - lastPointer.x;
@@ -125,6 +127,7 @@ const enableCursor = () => {
 document.addEventListener("pointermove", (event) => {
   pointer.x = event.clientX;
   pointer.y = event.clientY;
+  pointerInViewport = true;
   enableCursor();
 });
 
@@ -137,11 +140,64 @@ document.addEventListener("pointerleave", () => {
   if (background) {
     background.classList.remove("is-hovered");
   }
+  pointerInViewport = false;
   cancelAnimationFrame(animationFrame);
 });
 
 if (background && !prefersReducedMotion) {
   background.classList.add("is-ready");
+
+  const backgroundCanvas = background.querySelector(".background__canvas");
+  const ctx = backgroundCanvas?.getContext("2d");
+  const scene = { width: window.innerWidth, height: window.innerHeight, dpr: Math.min(window.devicePixelRatio || 1, 2.2) };
+  const particles = [];
+  const ripples = [];
+  const palette = [
+    { hue: 220, saturation: 88, lightness: 64 },
+    { hue: 268, saturation: 90, lightness: 66 },
+    { hue: 192, saturation: 84, lightness: 60 },
+  ];
+  let canvasFrame;
+
+  const particleCount = () => Math.round(clamp((scene.width * scene.height) / 12000, 70, 150));
+
+  const setCanvasSize = () => {
+    if (!backgroundCanvas || !ctx) return;
+    scene.width = window.innerWidth;
+    scene.height = window.innerHeight;
+    scene.dpr = Math.min(window.devicePixelRatio || 1, 2.2);
+    backgroundCanvas.width = scene.width * scene.dpr;
+    backgroundCanvas.height = scene.height * scene.dpr;
+    backgroundCanvas.style.width = `${scene.width}px`;
+    backgroundCanvas.style.height = `${scene.height}px`;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.scale(scene.dpr, scene.dpr);
+  };
+
+  const createParticle = () => {
+    const swatch = palette[Math.floor(Math.random() * palette.length)];
+    return {
+      x: Math.random() * scene.width,
+      y: Math.random() * scene.height,
+      vx: randomBetween(-0.4, 0.4),
+      vy: randomBetween(-0.4, 0.4),
+      baseVX: randomBetween(-0.12, 0.12),
+      baseVY: randomBetween(-0.12, 0.12),
+      radius: randomBetween(1.1, 2.8),
+      hue: swatch.hue + randomBetween(-6, 6),
+      saturation: swatch.saturation,
+      lightness: swatch.lightness + randomBetween(-6, 6),
+      noise: Math.random() * Math.PI * 2,
+    };
+  };
+
+  const initParticles = () => {
+    particles.length = 0;
+    const count = particleCount();
+    for (let i = 0; i < count; i += 1) {
+      particles.push(createParticle());
+    }
+  };
 
   const spawnSpark = (x, y) => {
     const spark = document.createElement("span");
@@ -165,6 +221,118 @@ if (background && !prefersReducedMotion) {
     });
   };
 
+  const spawnRipple = (x, y) => {
+    ripples.push({ x, y, radius: 0, alpha: 0.55, hue: 220 + Math.random() * 80 });
+    if (ripples.length > 6) {
+      ripples.shift();
+    }
+  };
+
+  const animateBackground = () => {
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, scene.width, scene.height);
+
+    const gradient = ctx.createLinearGradient(0, 0, scene.width, scene.height);
+    gradient.addColorStop(0, "rgba(8, 11, 28, 0.86)");
+    gradient.addColorStop(0.52, "rgba(6, 10, 26, 0.9)");
+    gradient.addColorStop(1, "rgba(10, 7, 26, 0.84)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, scene.width, scene.height);
+
+    const time = performance.now() * 0.0015;
+    const pointerStrength = pointerInViewport ? clamp(velocity / 220, 0.12, 1.25) : 0;
+    const pointerRadius = pointerInViewport ? 200 : 140;
+
+    particles.forEach((particle) => {
+      particle.vx += (particle.baseVX - particle.vx) * 0.02;
+      particle.vy += (particle.baseVY - particle.vy) * 0.02;
+
+      particle.x += particle.vx + Math.cos(time + particle.noise) * 0.22;
+      particle.y += particle.vy + Math.sin(time * 0.8 + particle.noise) * 0.18;
+
+      if (pointerInViewport) {
+        const dx = particle.x - pointer.x;
+        const dy = particle.y - pointer.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance < pointerRadius) {
+          const norm = distance === 0 ? 1 : distance;
+          const force = (pointerRadius - distance) / pointerRadius;
+          particle.vx += (dx / norm) * force * (0.6 + pointerStrength * 0.6);
+          particle.vy += (dy / norm) * force * (0.6 + pointerStrength * 0.6);
+        }
+      }
+
+      if (particle.x < -120) particle.x = scene.width + 120;
+      if (particle.x > scene.width + 120) particle.x = -120;
+      if (particle.y < -120) particle.y = scene.height + 120;
+      if (particle.y > scene.height + 120) particle.y = -120;
+    });
+
+    for (let i = ripples.length - 1; i >= 0; i -= 1) {
+      const ripple = ripples[i];
+      ripple.radius += 7 + ripple.radius * 0.035;
+      ripple.alpha *= 0.965;
+      if (ripple.alpha <= 0.02) {
+        ripples.splice(i, 1);
+        continue;
+      }
+
+      ctx.beginPath();
+      ctx.arc(ripple.x, ripple.y, ripple.radius, 0, Math.PI * 2);
+      ctx.strokeStyle = `hsla(${(ripple.hue + ripple.radius * 0.14) % 360}, 92%, 68%, ${ripple.alpha})`;
+      ctx.lineWidth = 1.2 + Math.min(ripple.radius / 160, 5);
+      ctx.stroke();
+
+      particles.forEach((particle) => {
+        const dx = particle.x - ripple.x;
+        const dy = particle.y - ripple.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance === 0) return;
+        const band = Math.abs(distance - ripple.radius);
+        if (band < 120) {
+          const influence = (120 - band) / 120;
+          const wave = Math.cos((distance - ripple.radius) / 32) * influence * 0.6;
+          particle.vx += (dx / distance) * wave;
+          particle.vy += (dy / distance) * wave;
+        }
+      });
+    }
+
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    particles.forEach((particle) => {
+      const size = particle.radius * (1 + pointerStrength * 0.45);
+      const glow = ctx.createRadialGradient(
+        particle.x,
+        particle.y,
+        0,
+        particle.x,
+        particle.y,
+        size * 4
+      );
+      glow.addColorStop(0, `hsla(${particle.hue}, ${particle.saturation}%, ${particle.lightness}%, 0.9)`);
+      glow.addColorStop(1, `hsla(${particle.hue}, ${particle.saturation}%, ${particle.lightness}%, 0)`);
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(particle.x, particle.y, size * 2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+
+    canvasFrame = requestAnimationFrame(animateBackground);
+  };
+
+  if (backgroundCanvas && ctx) {
+    setCanvasSize();
+    initParticles();
+    canvasFrame = requestAnimationFrame(animateBackground);
+    window.addEventListener("resize", () => {
+      setCanvasSize();
+      initParticles();
+    });
+  }
+
   document.addEventListener("pointermove", (event) => {
     background.classList.add("is-hovered");
     if (event.movementX || event.movementY) {
@@ -177,6 +345,7 @@ if (background && !prefersReducedMotion) {
   document.addEventListener("pointerdown", (event) => {
     background.classList.add("is-active");
     spawnPulse(event.clientX, event.clientY);
+    spawnRipple(event.clientX, event.clientY);
     for (let i = 0; i < 4; i += 1) {
       const angle = (Math.PI / 2) * i;
       const x = event.clientX + Math.cos(angle) * 12;
@@ -188,11 +357,16 @@ if (background && !prefersReducedMotion) {
   document.addEventListener("pointerup", () => {
     background.classList.remove("is-active");
   });
+
+  document.addEventListener("pointerleave", () => {
+    background.classList.remove("is-active");
+  });
 }
 
 document.addEventListener("pointerdown", () => {
   isPressing = true;
   document.body.classList.add("is-pressing");
+  pointerInViewport = true;
 });
 
 ["pointerup", "pointercancel"].forEach((type) =>
