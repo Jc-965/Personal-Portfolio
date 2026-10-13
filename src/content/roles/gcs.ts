@@ -9,7 +9,7 @@ export const GCS: RoleStory = {
       lines: [
         'Game Creation Society',
         'Core Developer',
-        'Game Creation Society is a Carnegie Mellon student organization where teams make games together. This game is local multiplayer combat built around grappling and tethering.',
+        'Gameplay work on a local multiplayer game. Every player leaves a trail as they move, and hitting an opponent’s trail knocks you out.',
       ],
       callouts: [],
     },

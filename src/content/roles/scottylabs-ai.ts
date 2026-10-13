@@ -30,10 +30,9 @@ export const SCOTTYLABS_AI: RoleStory = {
     {
       key: 'impact',
       span: 1.6,
-      eyebrow: 'safety and memory',
+      eyebrow: 'safety',
       lines: [
         'Built a model-free guard that blocks prompt injection and mid-stream prompt leaks in 300 ms, then red-teamed it.',
-        'Built pgvector memory that recalls by meaning and stays isolated per user.',
       ],
       readout: ['16 live tests for grounding and attacks'],
       callouts: [],

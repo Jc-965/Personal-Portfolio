@@ -9,7 +9,7 @@ export const CODING_MINDS: RoleStory = {
       lines: [
         'Coding Minds Academy',
         'Instructor',
-        'Coding Minds Academy is a coding school, with classes in Python, C++, and JavaScript.',
+        'The work was a curriculum on algorithms and competitive problem solving, written and then taught in Python, C++, and JavaScript.',
       ],
       callouts: [],
     },

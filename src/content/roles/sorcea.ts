@@ -9,7 +9,7 @@ export const SORCEA: RoleStory = {
       lines: [
         'Sorcea',
         'Software Engineer Intern, Mobile',
-        'Sorcea is a mobile app with more than 10K users. People browse and search products in it, and it matches shades to their skin tone.',
+        'Sorcea is a skincare app. The work covered its main screens, its shade matching, and its homepage load time.',
       ],
       callouts: [
         { text: 'Home, product, search, and onboarding', anchor: 'screens' },

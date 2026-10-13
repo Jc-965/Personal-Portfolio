@@ -9,7 +9,7 @@ export const SOFTCOM: RoleStory = {
       lines: [
         'SoftCom Lab, Cal Poly Pomona',
         'Machine Learning Research Intern',
-        'SoftCom Lab at Cal Poly Pomona built a mobile platform for Parkinson’s care, with a computer-vision model that checks exercise form from video.',
+        'Research on a mobile platform for Parkinson’s care, centered on a computer-vision model that checks exercise form from video.',
       ],
       callouts: [],
     },
@@ -43,7 +43,7 @@ export const SOFTCOM: RoleStory = {
   panels: ['nose', 'left shoulder', 'right shoulder', 'left elbow', 'right elbow', 'left wrist', 'right wrist', 'left hip', 'right hip', 'left knee', 'right knee', 'left ankle', 'right ankle'],
   // A mint decode, and the room's ink graded toward mint.
   look: { tint: [0.22, 0.95, 0.72], grade: [0.82, 1.06, 1.0] },
-  links: [{ label: 'read the paper', href: 'https://aircconline.com/csit/abstract/v14n17/csit141723.html' }],
+  links: [],
   poster: { src: '/roles/softcom/poster.webp', alt: 'A wooden mannequin raising both arms under a pose skeleton on a mint-gridded stage, filmed by a phone on a tripod, beside a gauge at 95.4% mean accuracy and the published paper' },
   scene: () => import('../../components/roles/scenes/softcom.ts'),
 }
