@@ -9,7 +9,7 @@ export const GCS: RoleStory = {
       lines: [
         'Game Creation Society',
         'Core Developer',
-        'Game Creation Society is a Carnegie Mellon student organization where teams make games together. Built the gameplay systems for a local multiplayer game as a core developer.',
+        'Game Creation Society is a Carnegie Mellon student organization where teams make games together. This game is local multiplayer combat built around grappling and tethering.',
       ],
       callouts: [],
     },
@@ -18,8 +18,8 @@ export const GCS: RoleStory = {
       span: 2.6,
       eyebrow: 'game systems',
       lines: [
-        'Players grapple, tether, and fight on one screen.',
-        'The systems are built in Unreal Engine 5 Blueprints, the engine’s visual scripting.',
+        'Built the grappling, tethering, and combat systems.',
+        'Wrote them in Unreal Engine 5 Blueprints, the engine’s visual scripting.',
       ],
       // The first value is the player the scene arms by default.
       choices: [
@@ -36,8 +36,7 @@ export const GCS: RoleStory = {
       span: 1.6,
       eyebrow: 'in sync',
       lines: [
-        'Physics, hits, and eliminations stay in sync in real time.',
-        'Physics-driven interactions, collision feedback, and elimination state all update together as a match plays out.',
+        'Synchronized physics-driven interactions, collision feedback, and elimination state in real time.',
       ],
       callouts: [],
     },

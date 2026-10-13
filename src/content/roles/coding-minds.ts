@@ -9,7 +9,7 @@ export const CODING_MINDS: RoleStory = {
       lines: [
         'Coding Minds Academy',
         'Instructor',
-        'At Coding Minds Academy, the role meant writing the curriculum and then teaching it.',
+        'Coding Minds Academy is a coding school, with classes in Python, C++, and JavaScript.',
       ],
       callouts: [],
     },
@@ -18,8 +18,8 @@ export const CODING_MINDS: RoleStory = {
       span: 2.6,
       eyebrow: 'curriculum',
       lines: [
-        'Lessons center on algorithms and competitive problem solving.',
-        'Each one is a structured lab in Python, C++, or JavaScript, where students implement the algorithm themselves.',
+        'Designed a project-based curriculum on algorithms and competitive problem solving.',
+        'Built each lesson as a structured lab where students implement the algorithm themselves.',
       ],
       choices: [
         { label: 'bubble sort', command: 'algorithm', value: 'sort' },
@@ -35,7 +35,7 @@ export const CODING_MINDS: RoleStory = {
       key: 'impact',
       span: 1.6,
       eyebrow: 'the classroom',
-      lines: ['Designed the labs, then taught them in the classroom.'],
+      lines: ['Taught the labs in the classroom.'],
       callouts: [],
     },
   ],
