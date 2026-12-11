@@ -21,7 +21,7 @@ export const PARKIWELL: TeardownStory = {
       lines: [
         'ParkiWell',
         'An app for managing everyday life with Parkinson’s.',
-        'ParkiWell brings symptom logs, medication reminders, and guided speech and movement practice into one place. It helps people keep up with daily routines and look back at what’s changed, even offline.',
+        'ParkiWell keeps symptom logs, medication reminders, and guided speech and movement practice in one app. It helps people keep up with daily routines and look back at what’s changed, and it works offline.',
       ],
       callouts: [],
     },
@@ -40,9 +40,9 @@ export const PARKIWELL: TeardownStory = {
       // Save button disables itself while a save is in flight, so a second tap records nothing.
       callouts: [
         { text: 'Large controls with room to tap', anchor: { plane: 'screen', u: -0.94, v: -0.04 } },
-        { text: 'Clear language and simple choices', anchor: { plane: 'screen', u: -0.94, v: -0.15 } },
-        { text: 'Flexible logging that fits your day', anchor: { plane: 'screen', u: -0.94, v: -0.57 } },
-        { text: 'Protection against accidental repeat taps', anchor: { plane: 'screen', u: -0.94, v: -0.85 } },
+        { text: 'Five severity levels in plain words', anchor: { plane: 'screen', u: -0.94, v: -0.15 } },
+        { text: 'Log it now, or add it later', anchor: { plane: 'screen', u: -0.94, v: -0.57 } },
+        { text: 'Save ignores an accidental second tap', anchor: { plane: 'screen', u: -0.94, v: -0.85 } },
       ],
     },
     // At 4.2 viewport-heights each wide card holds in the spotlight for about 0.35 viewport-heights, each narrow
@@ -100,14 +100,14 @@ export const PARKIWELL: TeardownStory = {
       key: 'coach',
       span: 1.3,
       backdrop: 2,
-      // MediaPipe's 33 landmarks, ten exercise templates, and per-rep range, tempo, and smoothness scores.
+      // MediaPipe's 33 landmarks, 17 exercise templates, and per-rep range, tempo, and smoothness scores.
       // LiveExerciseCoachConfig accepts reps up to 8x the reference tempo. Camera frames and landmarks stay
       // on the device; optional account backup contains derived results only (ARCHITECTURE.md section 26).
       lines: [
         'Motion coach, in development',
-        'The motion coach uses the phone’s camera to count reps and give live feedback for ten seated and standing exercises.',
+        'The motion coach uses the phone’s camera to count reps and give live feedback for 17 seated and standing exercises.',
         'It measures range of motion, pace, and smoothness. Audio and vibration cues help people follow along, with extra time for slower movements.',
-        'MediaPipe tracks 33 body landmarks on the device, keeping camera footage on the phone.',
+        'MediaPipe tracks 33 body landmarks on the device, so camera footage stays on the phone.',
       ],
       callouts: [],
     },
@@ -118,7 +118,7 @@ export const PARKIWELL: TeardownStory = {
     {
       key: 'close', span: 2.8, backdrop: 3,
       lines: [
-        'Built with Flutter, a custom motion engine, and a Supabase backend.',
+        'I built it with Flutter, a custom motion engine, and a Supabase backend.',
         'Coming to iPhone and Android.',
       ],
       callouts: [],

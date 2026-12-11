@@ -19,7 +19,7 @@ export const TAROCCHI: ChapterStory = {
       lines: [
         'Tarocchi',
         'A tarot game that turns a personal question into a short adventure.',
-        'A pixel-art guide leads players through illustrated scenes before revealing their cards. Claude uses the question, the cards, and the choices made along the way to write a reading that reflects the journey.',
+        'A pixel-art guide leads players through illustrated scenes before revealing their cards. Claude then writes the reading from the question, the cards, and the choices made along the way.',
       ],
       callouts: [],
     },
@@ -32,7 +32,7 @@ export const TAROCCHI: ChapterStory = {
       eyebrow: 'the cards',
       lines: [
         'The deck has 78 cards, each with upright and reversed meanings.',
-        'PixelTarot artwork by Sarah Seekins gives the cards their visual style. CSS transforms and animation add tilting cards, drifting backgrounds, and particles.',
+        'The card art is Sarah Seekins’s PixelTarot deck. CSS transforms and animations tilt the cards and add drifting backgrounds and particles.',
       ],
       callouts: [
         { text: 'Hover to separate the pixels', anchor: 'head' },
@@ -46,7 +46,7 @@ export const TAROCCHI: ChapterStory = {
       backdrop: 0,
       eyebrow: 'choosing a spread',
       lines: [
-        'Three spreads give the reading a different focus.',
+        'Each spread gives the reading a different focus.',
         'The Three-Card spread looks at past, present, and future. Compass explores what’s behind and ahead, while the V spread compares two possible choices and their outcomes.',
       ],
       choices: [
@@ -62,7 +62,7 @@ export const TAROCCHI: ChapterStory = {
       backdrop: 1,
       eyebrow: 'following the story',
       lines: [
-        'The route is shuffled from five illustrated settings, from a castle to the countryside.',
+        'The route is shuffled from five illustrated settings, such as a castle and the countryside.',
         'Each scene offers three choices. A React reducer keeps the spread, scene order, and answers in one shared state, so they arrive together at the final reading.',
       ],
       // gameReducer.ts chooses the scene count from the spread and carries every answer to the result.
@@ -80,8 +80,8 @@ export const TAROCCHI: ChapterStory = {
       eyebrow: 'bringing the reading together',
       lines: [
         'The final reading connects the cards with the player’s question and choices.',
-        'An Express backend passes that context to Claude, which writes the reading in Maestro Tarocchi’s voice. The cards are drawn at random; the choices shape how they’re interpreted.',
-        'Built by a team of three in two days at HackCMU 2025.',
+        'An Express backend passes that context to Claude, which writes the reading in Maestro Tarocchi’s voice. The cards are drawn at random, and the choices shape how they’re interpreted.',
+        'We built it as a team of three in two days at HackCMU 2025.',
       ],
       callouts: [],
     },

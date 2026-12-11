@@ -20,7 +20,7 @@ export const MYCOMMUNITY: ChapterStory = {
       lines: [
         'MyCommunity',
         'An Android prototype for finding Scout troops and planning community service.',
-        'MyCommunity brings a troop map, service organizations, and current news into one app. It’s designed to help families find a troop and give leaders a starting point for their next service project.',
+        'MyCommunity puts a troop map, service organizations, and current news in one app. It’s designed to help families find a troop and give leaders a starting point for their next service project.',
       ],
       callouts: [],
     },
@@ -33,9 +33,9 @@ export const MYCOMMUNITY: ChapterStory = {
       eyebrow: 'finding a troop',
       lines: [
         'The troop map is the first stop, with or without an account.',
-        'Google Maps provides the location view. Access to the phone’s location is optional, so families can explore the app before sharing a location or signing in.',
+        'The map is built on Google Maps. Location access is optional, so families can explore the app before sharing their location or signing in.',
       ],
-      callouts: [{ text: 'Move over the map to explore the terrain', anchor: 'summit' }],
+      callouts: [{ text: 'Hover over the map to explore the terrain', anchor: 'summit' }],
     },
     // The pins drop from 0.08 to 0.47 of the act, and the act rests with every pin down.
     {
@@ -62,8 +62,8 @@ export const MYCOMMUNITY: ChapterStory = {
       backdrop: 0,
       eyebrow: 'planning a service project',
       lines: [
-        'Service listings and a news feed offer starting points for choosing a project.',
-        'Leaders can explore organizations to volunteer with, read current news, and keep a troop’s description, contact email, and location together in its profile.',
+        'Service listings and a news feed give leaders ideas for their next project.',
+        'Leaders can browse organizations to volunteer with, read current news, and keep their troop’s description, contact email, and location in its profile.',
       ],
       // BaseActivity's navigation, VolunteerActivity's five static listings, and the profile sign-in flow.
       readout: [
@@ -79,8 +79,8 @@ export const MYCOMMUNITY: ChapterStory = {
       backdrop: 0,
       eyebrow: 'how it’s built',
       lines: [
-        'Built as a native Android app in Java.',
-        'Google Maps handles the map, and Firebase provides the troop data model and listeners. The news feed uses OkHttp and Gson to load New York Times stories, with Glide caching article images.',
+        'It’s a native Android app written in Java.',
+        'Google Maps handles the map, and Firebase provides the troop data model and listeners. The news feed loads New York Times stories with OkHttp and Gson, and Glide caches the article images.',
       ],
       callouts: [],
     },

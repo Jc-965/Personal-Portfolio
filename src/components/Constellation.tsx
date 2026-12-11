@@ -2259,9 +2259,9 @@ export default function Constellation() {
       >
         <p className="section__eyebrow">
           <span className="section__eyebrow-icon">&#9670;</span>
-          Collaborative
+          Visitors
         </p>
-        <h2>Leave Your Mark in the Constellation</h2>
+        <h2>Leave your mark in the constellation</h2>
       </m.header>
 
       <div className="constellation__stats">
@@ -2288,16 +2288,16 @@ export default function Constellation() {
         {connectionStatus === 'offline' && (
           <span className="constellation__offline" role="status">
             <span className="constellation__offline-dot" aria-hidden="true" />
-            offline view — live stars unavailable
+            offline view, live stars unavailable
           </span>
         )}
       </div>
 
       <p className="constellation__intro">
-        Your star was added the moment this page loaded and is visible to
-        everyone here right now. Grab it to drag it, double-{isPhone ? 'tap' : 'click'} open sky to send
-        it flying there, recolor it, and add a message whenever you like.
-        {' '}At {MERGE_THRESHOLD} regular stars, they merge into {MEGA_STAR_COUNT} mega stars at the densest areas.
+        You already have a star in this sky, and everyone visiting can see it.
+        Drag it to move it, or double-{isPhone ? 'tap' : 'click'} an empty patch of sky to send
+        it there. You can also change its color and add a message.
+        {' '}When the sky reaches {MERGE_THRESHOLD} regular stars, they merge into {MEGA_STAR_COUNT} mega stars in the densest areas.
       </p>
 
       <m.div
@@ -2311,7 +2311,7 @@ export default function Constellation() {
           ref={canvasRef}
           className="constellation__canvas"
           aria-label={hasVisitStar
-            ? 'Constellation sky. Drag your star to move it, double-click or double-tap open sky to send it there, or use the arrow keys. Hold Shift for larger keyboard steps.'
+            ? 'Constellation sky. Drag your star to move it, double-click or double-tap open sky to send it there, or use the arrow keys. Hold Shift to move in larger steps.'
             : 'Constellation sky. Your star is being placed automatically.'}
           tabIndex={0}
           data-cursor-drag
@@ -2338,7 +2338,7 @@ export default function Constellation() {
         {accessibleMessages.length > 0 ? (
           <ul>{accessibleMessages.map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}</ul>
         ) : (
-          <p>No visitor messages have been added yet.</p>
+          <p>No messages yet.</p>
         )}
       </section>
 
@@ -2350,7 +2350,7 @@ export default function Constellation() {
           <span className="constellation__editor-hint">
             {isPhone
               ? 'Drag your star, or double-tap the sky to send it there.'
-              : 'Drag your star, double-click the sky to send it, arrow keys to nudge.'}
+              : 'Drag your star, double-click the sky to send it there, or use the arrow keys.'}
           </span>
         </div>
 
@@ -2378,7 +2378,7 @@ export default function Constellation() {
                 type="text"
                 className={`constellation__message ${filterError || saveError ? 'is-error' : ''} ${isMessageLocked || isModeratingMessage ? 'is-submitted' : ''}`}
                 placeholder={isMessageLocked && !message
-                  ? 'No message yet — your star is already up'
+                  ? 'No message yet. Your star is already up.'
                   : 'Add a message to your star'}
                 aria-label="Message for your star"
                 maxLength={50}
@@ -2438,10 +2438,10 @@ export default function Constellation() {
                 )}
               </AnimatePresence>
               {filterError && (
-                <span className="constellation__filter-error">Please keep messages appropriate</span>
+                <span className="constellation__filter-error">Message blocked by the filter. Try rewording.</span>
               )}
               {!filterError && saveError && (
-                <span className="constellation__filter-error">Couldn&apos;t save right now &mdash; try again in a moment</span>
+                <span className="constellation__filter-error">Couldn&apos;t save your message. Try again.</span>
               )}
             </div>
           </div>

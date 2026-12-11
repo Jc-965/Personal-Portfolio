@@ -13,7 +13,7 @@ export const CODING_MINDS: RoleStory = {
       lines: [
         'Coding Minds Academy',
         'Instructor',
-        'Students learn algorithms and competitive problem solving by building projects in Python, C++, and JavaScript.',
+        'I taught algorithms and competitive problem solving through projects students built in Python, C++, and JavaScript.',
       ],
       callouts: [],
     },
@@ -22,7 +22,7 @@ export const CODING_MINDS: RoleStory = {
       span: 2.6,
       eyebrow: 'learning by building',
       lines: [
-        'Designed the curriculum around structured coding labs that turn algorithm concepts into programs students write and run themselves.',
+        'I designed the curriculum around coding labs. In each one, students turn an algorithm into a program they write and run themselves.',
         'Each lesson connects the idea behind an algorithm to the code that makes it work.',
       ],
       // The first value is the algorithm the scene draws by default.
@@ -32,8 +32,8 @@ export const CODING_MINDS: RoleStory = {
         { label: 'Binary search', command: 'algorithm', value: 'search' },
       ],
       callouts: [
-        { text: 'Scroll to step the algorithm', anchor: 'diagram' },
-        { text: 'The marker follows the line that runs', anchor: 'code' },
+        { text: 'Scroll to step through the algorithm', anchor: 'diagram' },
+        { text: 'The marker shows which line is running', anchor: 'code' },
       ],
     },
     {
@@ -41,11 +41,11 @@ export const CODING_MINDS: RoleStory = {
       span: 1.8,
       eyebrow: 'putting ideas into practice',
       lines: [
-        'Taught at Coding Minds Academy from June 2025 to February 2026.',
-        'Each lab turns an algorithm concept into a program the student writes and runs, in Python, C++, or JavaScript.',
+        'I taught at Coding Minds Academy from June 2025 to February 2026.',
+        'Each lab ends with a program the student wrote and ran, in Python, C++, or JavaScript.',
       ],
       callouts: [
-        { text: 'The result of the run, checked', anchor: 'tick' },
+        { text: 'A check mark confirms the result', anchor: 'tick' },
         { text: 'The languages students build in', anchor: 'languages' },
       ],
     },

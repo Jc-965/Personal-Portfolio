@@ -12,7 +12,7 @@ export const SORCEA: RoleStory = {
       lines: [
         'Sorcea',
         'Software Engineer Intern, Mobile',
-        'Sorcea is a skincare app built in Flutter, with more than 10,000 users. The internship shipped 12 core screens across six production releases.',
+        'Sorcea is a skincare app built in Flutter, with more than 10,000 users. During the internship I shipped 12 core screens across six production releases.',
       ],
       callouts: [],
     },
@@ -21,7 +21,7 @@ export const SORCEA: RoleStory = {
       span: 2.6,
       eyebrow: 'shade matching',
       lines: [
-        'The shade-matching pipeline samples a skin tone from an image.',
+        'I built a shade-matching pipeline that samples a skin tone from an image.',
         'It then ranks shades by Delta-E, the CIELAB color distance, which measures how different two colors look.',
       ],
       // The first value is the scene's DEFAULT_TONE in components/roles/worlds/sorcea.ts.
@@ -41,12 +41,12 @@ export const SORCEA: RoleStory = {
       span: 2,
       eyebrow: 'a faster app',
       lines: [
-        'Concurrent fetching, feed prefetching, and TTL caching made the homepage load about 75% faster.',
-        'Debounced search covers more than 80,000 products. It waits for a pause in typing before it sends a request, which cut API calls by more than 70% while preventing stale results.',
+        'I cut homepage load time by about 75% with concurrent data fetching, feed prefetching, and TTL caching.',
+        'Search covers more than 80,000 products. I debounced it so a request is sent only after a pause in typing. That cut API calls by more than 70% while preventing stale results.',
       ],
       callouts: [
         { text: 'Homepage requests run side by side', anchor: 'load' },
-        { text: 'A request leaves only when typing pauses', anchor: 'search' },
+        { text: 'A request is sent only when typing pauses', anchor: 'search' },
       ],
     },
   ],

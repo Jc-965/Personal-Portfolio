@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="An app for managing everyday life with Parkinson’s, with symptom tracking, medication reminders, and guided speech and movement practice." />
+  <meta name="description" content="An app for managing everyday life with Parkinson’s. It includes symptom tracking, medication reminders, and guided speech and movement practice." />
   <meta name="robots" content="max-image-preview:large" />
   <meta name="theme-color" content="#03070d" />
   <title>ParkiWell case study | Jesse Chen</title>
@@ -13,7 +13,7 @@
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Jesse Chen" />
   <meta property="og:title" content="ParkiWell case study | Jesse Chen" />
-  <meta property="og:description" content="An app for managing everyday life with Parkinson’s, with symptom tracking, medication reminders, and guided speech and movement practice." />
+  <meta property="og:description" content="An app for managing everyday life with Parkinson’s. It includes symptom tracking, medication reminders, and guided speech and movement practice." />
   <meta property="og:url" content="https://www.jc-965.com/projects/parkiwell/" />
   <meta property="og:image" content="https://www.jc-965.com/og-image.jpg" />
   <meta property="og:image:width" content="1200" />
@@ -21,10 +21,10 @@
   <meta property="og:image:alt" content="Jesse Chen portfolio" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="ParkiWell case study | Jesse Chen" />
-  <meta name="twitter:description" content="An app for managing everyday life with Parkinson’s, with symptom tracking, medication reminders, and guided speech and movement practice." />
+  <meta name="twitter:description" content="An app for managing everyday life with Parkinson’s. It includes symptom tracking, medication reminders, and guided speech and movement practice." />
   <meta name="twitter:image" content="https://www.jc-965.com/og-image.jpg" />
   <meta name="twitter:image:alt" content="Jesse Chen portfolio" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.jc-965.com/"},{"@type":"ListItem","position":2,"name":"Case studies","item":"https://www.jc-965.com/projects/"},{"@type":"ListItem","position":3,"name":"ParkiWell","item":"https://www.jc-965.com/projects/parkiwell/"}]},{"@type":"Article","@id":"https://www.jc-965.com/projects/parkiwell/#article","headline":"ParkiWell case study","description":"An app for managing everyday life with Parkinson’s, with symptom tracking, medication reminders, and guided speech and movement practice.","image":"https://www.jc-965.com/og-image.jpg","url":"https://www.jc-965.com/projects/parkiwell/","mainEntityOfPage":"https://www.jc-965.com/projects/parkiwell/","author":{"@type":"Person","@id":"https://www.jc-965.com/#person","name":"Jesse Chen","url":"https://www.jc-965.com/"},"keywords":"Flutter, Dart, Python, MediaPipe, Supabase, PostgreSQL (RLS)"}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.jc-965.com/"},{"@type":"ListItem","position":2,"name":"Case studies","item":"https://www.jc-965.com/projects/"},{"@type":"ListItem","position":3,"name":"ParkiWell","item":"https://www.jc-965.com/projects/parkiwell/"}]},{"@type":"Article","@id":"https://www.jc-965.com/projects/parkiwell/#article","headline":"ParkiWell case study","description":"An app for managing everyday life with Parkinson’s. It includes symptom tracking, medication reminders, and guided speech and movement practice.","image":"https://www.jc-965.com/og-image.jpg","url":"https://www.jc-965.com/projects/parkiwell/","mainEntityOfPage":"https://www.jc-965.com/projects/parkiwell/","author":{"@type":"Person","@id":"https://www.jc-965.com/#person","name":"Jesse Chen","url":"https://www.jc-965.com/"},"keywords":"Flutter, Dart, Python, MediaPipe, Supabase, PostgreSQL (RLS)"}]}</script>
 </head>
 <body style="--accent: #6aa5af">
   <a class="skip-link" href="#content">Skip to case study</a>
@@ -37,9 +37,9 @@
     <header class="project-hero">
       <p class="eyebrow">Daily support for Parkinson’s</p>
       <h1>ParkiWell</h1>
-      <p class="lede">An app for managing everyday life with Parkinson’s, with symptom tracking, medication reminders, and guided speech and movement practice.</p>
+      <p class="lede">An app for managing everyday life with Parkinson’s. It includes symptom tracking, medication reminders, and guided speech and movement practice.</p>
     </header>
-    <section class="meta" aria-label="Project results"><div><span>SUPPORTED EXERCISES</span><strong>10</strong></div>
+    <section class="meta" aria-label="Project facts"><div><span>SUPPORTED EXERCISES</span><strong>17</strong></div>
 <div><span>BODY POINTS TRACKED</span><strong>33</strong></div>
 <div><span>CAMERA UPLOADS</span><strong>0</strong></div></section>
     <section class="panel">
@@ -48,21 +48,21 @@
     </section>
     <section class="panel">
       <p class="eyebrow">Challenge</p>
-      <h2>What had to be solved</h2>
-      <p>Symptoms, medication schedules, and regular practice can be difficult to keep track of. ParkiWell brings those routines together in an app designed to stay usable when tapping is difficult, movement is slower, or the connection drops.</p>
+      <h2>Why it exists</h2>
+      <p>Symptoms, medication schedules, and regular practice are hard to keep track of. ParkiWell puts all three in one app, designed to stay usable when tapping is difficult, movement is slow, or the connection drops.</p>
     </section>
     <section class="panel">
       <p class="eyebrow">Approach</p>
       <h2>How I built it</h2>
-      <ol><li>Designed symptom logs, dose reminders, weekly practice plans, and an optional community around everyday use, with large controls, screen-reader support, and protection against accidental repeat taps.</li>
-<li>Built a motion coach that uses MediaPipe to follow 33 body points through the phone camera. A custom Dart engine counts reps and gives movement feedback through text, speech, and vibration, while keeping camera footage on the device.</li>
-<li>Stored health records locally with AES-256 encryption so tracking works offline. Changes sync to Supabase when a connection returns, with database access rules that keep each account’s private records separate.</li></ol>
+      <ol><li>Designed the symptom logs, dose reminders, weekly practice plans, and optional community for everyday use. The controls are large, the screens support screen readers, and forms ignore accidental repeat taps.</li>
+<li>Built a motion coach, still in development, that uses MediaPipe to track 33 body points through the phone’s camera. A custom Dart engine counts reps and gives feedback through text, speech, and vibration. Camera footage stays on the device.</li>
+<li>Stored health records on the phone with AES-256 encryption, so tracking works offline. Changes sync to Supabase when a connection returns, and PostgreSQL row-level security keeps each account’s records separate.</li></ol>
     </section>
     <section class="panel">
       <p class="eyebrow">Outcomes</p>
-      <h2>What changed</h2>
+      <h2>Where it stands</h2>
       <ul class="outcomes"><li>Daily symptom and dose tracking that works offline</li>
-<li>Motion coach in development with ten seated and standing exercises</li>
+<li>Motion coach in development with 17 seated and standing exercises</li>
 <li>Camera processing on the phone, with no video uploads</li>
 <li>Coming to iPhone and Android</li></ul>
       <div class="tags" aria-label="Technology used"><span>Flutter</span>

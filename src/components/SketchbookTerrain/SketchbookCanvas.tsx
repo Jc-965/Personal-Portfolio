@@ -1148,7 +1148,7 @@ const SketchbookCanvas = forwardRef<SketchbookCanvasHandle, SketchbookCanvasProp
                 className="sketch-btn sketch-side-panel__wide-btn sketch-side-panel__wide-btn--survey"
                 onClick={cycleView}
               >
-                survey: {viewName}
+                view: {viewName}
               </button>
             </div>
 
@@ -1168,7 +1168,7 @@ const SketchbookCanvas = forwardRef<SketchbookCanvasHandle, SketchbookCanvasProp
                     className={`sketch-btn sketch-btn--brush-toggle ${decayEnabled ? 'sketch-btn--active' : ''}`}
                     onClick={() => setDecayEnabled(enabled => !enabled)}
                   >
-                    {decayEnabled ? 'decay on' : 'decay hold'}
+                    {decayEnabled ? 'decay on' : 'decay off'}
                   </button>
 
                   <button className="sketch-btn sketch-btn--brush-mode" onClick={cycleBrush}>

@@ -19,15 +19,15 @@ type CaptureVariant = keyof SketchbookCanvasCaptureSet
 const PHOTO_VARIANTS: { key: CaptureVariant; label: string; note: string; tag: string; tilt: string }[] = [
   {
     key: 'current',
-    label: 'your camera',
-    note: 'The exact framing from where you are standing.',
+    label: 'your view',
+    note: 'What you were looking at when you pressed Photo.',
     tag: 'field note',
     tilt: '-1.1deg',
   },
   {
     key: 'recommended',
     label: 'recommended angle',
-    note: 'A cleaner postcard view picked for the terrain.',
+    note: 'An angle picked automatically to show off the terrain.',
     tag: 'curated',
     tilt: '1.3deg',
   },
@@ -236,7 +236,7 @@ export default function SketchbookScene({
       setCaptureNotice(`${PHOTO_VARIANTS.find(photo => photo.key === variant)?.label ?? 'photo'} copied`)
     } catch (error) {
       console.error('Sketch photo copy failed', error)
-      setCaptureNotice('Image copy is not available in this browser')
+      setCaptureNotice('This browser can’t copy images. Use save instead.')
     }
   }, [captures])
 
@@ -258,11 +258,11 @@ export default function SketchbookScene({
     ? (isTouchDevice
         ? 'drag look · walk the field · tap sculpt to switch modes'
         : explorePointerLocked
-          ? 'move mouse look · wasd walk · q/e turn · r/c rise-fall · tab switch modes · esc cursor'
-          : 'cursor free · click field to look · tab switch modes')
+          ? 'mouse look · wasd walk · q/e turn · r/c up-down · tab switch modes · esc free cursor'
+          : 'click the scene to look · tab switch modes')
     : sculptEnabled
-      ? (isTouchDevice ? 'drag terrain · pinch zoom · tap explore to switch modes' : 'drag terrain · scroll zoom · q/e turn · r/c rise-fall · tab switch modes')
-      : (isTouchDevice ? 'drag look · tap sculpt on to edit · tap explore to switch modes' : 'drag look · scroll zoom · q/e turn · r/c rise-fall · tab switch modes')
+      ? (isTouchDevice ? 'drag terrain · pinch zoom · tap explore to switch modes' : 'drag terrain · scroll zoom · q/e turn · r/c up-down · tab switch modes')
+      : (isTouchDevice ? 'drag look · tap sculpt on to edit · tap explore to switch modes' : 'drag look · scroll zoom · q/e turn · r/c up-down · tab switch modes')
 
   return (
     <div
@@ -306,7 +306,7 @@ export default function SketchbookScene({
           className="sketch-btn sketch-btn--guide"
           onClick={openTutorial}
           disabled={captureState === 'capturing'}
-          title="Reopen the sketchbook tutorial"
+          title="Open the guide"
         >
           guide
         </button>
@@ -314,7 +314,7 @@ export default function SketchbookScene({
           className="sketch-btn sketch-btn--photo"
           onClick={onCaptureRequest}
           disabled={captureState === 'capturing'}
-          title="Capture the current view and a recommended angle"
+          title="Take a photo of this view and a recommended angle"
         >
           {captureState === 'capturing' ? 'developing' : 'photo'}
         </button>
@@ -349,7 +349,7 @@ export default function SketchbookScene({
           <button
             className="sketch-photo-sheet-backdrop"
             type="button"
-            aria-label="Close sketch photos"
+            aria-label="Close photos"
             onClick={closePreview}
           />
           <div className="sketch-photo-sheet-shell">
@@ -357,8 +357,8 @@ export default function SketchbookScene({
               <div className="sketch-photo-sheet__header">
                 <div className="sketch-photo-sheet__copy">
                   <span className="sketch-photo-sheet__eyebrow">field photos</span>
-                  <h2 id="sketch-photo-title" className="sketch-photo-sheet__title">Choose a frame to save or copy</h2>
-                  <p className="sketch-photo-sheet__sub">Both shots are raw sketch renders without the UI overlay.</p>
+                  <h2 id="sketch-photo-title" className="sketch-photo-sheet__title">Pick a photo to save or copy</h2>
+                  <p className="sketch-photo-sheet__sub">Neither photo includes the on-screen controls.</p>
                 </div>
                 <button className="sketch-btn" type="button" onClick={closePreview}>close</button>
               </div>

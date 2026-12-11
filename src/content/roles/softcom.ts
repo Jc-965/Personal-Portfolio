@@ -13,7 +13,7 @@ export const SOFTCOM: RoleStory = {
       lines: [
         'SoftCom Lab, Cal Poly Pomona',
         'Machine Learning Research Intern',
-        'Research into using computer vision to give people living with Parkinson’s feedback on exercise form, as part of a mobile care platform.',
+        'I researched how computer vision can give people with Parkinson’s feedback on their exercise form, as part of a mobile care platform.',
       ],
       callouts: [],
     },
@@ -22,12 +22,12 @@ export const SOFTCOM: RoleStory = {
       span: 2.6,
       eyebrow: 'understanding the movement',
       lines: [
-        'Developed a computer-vision model that follows body keypoints through exercise videos to assess form.',
-        'Following the shoulders, elbows, knees, and the rest of the body through a video lets the model assess form over time.',
+        'I developed a computer vision model that evaluates exercise form from video.',
+        'It tracks body keypoints such as the shoulders, elbows, and knees from frame to frame, so it can judge form across a whole movement.',
       ],
       readout: ['95.4% mean accuracy in controlled video trials'],
       callouts: [
-        { text: 'Hover or tap a keypoint to name it', anchor: 'joint' },
+        { text: 'Hover or tap a keypoint to see its name', anchor: 'joint' },
         { text: 'Earlier poses stay on the plate as exposures', anchor: 'exposure' },
       ],
     },
@@ -37,11 +37,11 @@ export const SOFTCOM: RoleStory = {
       eyebrow: 'sharing the research',
       lines: [
         'The model reached 95.4% mean accuracy in controlled video trials.',
-        'Published a peer-reviewed paper as first author at CS & IT-CSCP 2024.',
+        'I’m the first author of the peer-reviewed paper on this work (CS & IT-CSCP 2024).',
       ],
       callouts: [
         { text: 'One repetition, pose by pose', anchor: 'sequence' },
-        { text: 'The result, lettered on the plate', anchor: 'caption' },
+        { text: 'The result is printed on the plate', anchor: 'caption' },
       ],
     },
   ],

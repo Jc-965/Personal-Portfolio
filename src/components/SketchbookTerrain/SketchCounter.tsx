@@ -42,8 +42,8 @@ export default function SketchCounter({ className = '' }: SketchCounterProps) {
 
   return (
     <div className={`sketch-counter ${className}`.trim()}>
-      <div className="sketch-counter__button" aria-label="Field folio number" role="status">
-        <span className="sketch-counter__label">field folio #{count.toLocaleString()}</span>
+      <div className="sketch-counter__button" aria-label="Sketchbook visit number" role="status">
+        <span className="sketch-counter__label">visit #{count.toLocaleString()}</span>
       </div>
     </div>
   )

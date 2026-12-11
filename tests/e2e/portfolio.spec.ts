@@ -42,7 +42,7 @@ test('keyboard navigation and the main page pass serious accessibility checks', 
 test('case-study pages render canonical project content and pass accessibility checks', async ({ page }) => {
   await page.goto('/projects/agoriai/')
   await expect(page.getByRole('heading', { level: 1, name: 'Agoriai' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'What had to be solved' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Why it exists' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', 'mailto:jcchen54@gmail.com')
   await expectNoSeriousAxeViolations(page)
 })

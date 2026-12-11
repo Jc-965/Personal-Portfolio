@@ -39,8 +39,8 @@
       <h1>Tarocchi</h1>
       <p class="lede">A tarot game that turns a personal question into an illustrated adventure, with a reading shaped by the cards and choices along the way.</p>
     </header>
-    <figure class="project-image"><img src="/Tarocchi/tarocchi-1.webp" alt="Tarocchi pixel-art oracle prompt" width="1600" height="904" /><figcaption>Tarocchi in production</figcaption></figure>
-    <section class="meta" aria-label="Project results"><div><span>ILLUSTRATED SETTINGS</span><strong>5</strong></div>
+    <figure class="project-image"><img src="/Tarocchi/tarocchi-1.webp" alt="Tarocchi pixel-art oracle prompt" width="1600" height="904" /><figcaption>A screen from Tarocchi</figcaption></figure>
+    <section class="meta" aria-label="Project facts"><div><span>ILLUSTRATED SETTINGS</span><strong>5</strong></div>
 <div><span>READING SPREADS</span><strong>3</strong></div>
 <div><span>TAROT CARDS</span><strong>78</strong></div></section>
     <section class="panel">
@@ -49,22 +49,22 @@
     </section>
     <section class="panel">
       <p class="eyebrow">Challenge</p>
-      <h2>What had to be solved</h2>
-      <p>The idea was to make a tarot reading feel like a short game, with room to explore before seeing the cards. The final interpretation needed to connect the player’s question and choices to the drawn spread.</p>
+      <h2>Why it exists</h2>
+      <p>The idea was to make a tarot reading feel like a short game, with room to explore before seeing the cards. The final reading had to connect the player’s question and choices to the cards they drew.</p>
     </section>
     <section class="panel">
       <p class="eyebrow">Approach</p>
       <h2>How I built it</h2>
       <ol><li>Used a React reducer to manage the spread, shuffled scene order, and player choices from the opening prompt through the result.</li>
 <li>Combined Sarah Seekins’s 78-card PixelTarot deck with five illustrated settings, CSS parallax, particle effects, and optional looping music.</li>
-<li>Passed the question, choices, and drawn cards through an Express backend to Claude. The cards are random, while the player’s answers give the interpretation its context.</li></ol>
+<li>Passed the question, choices, and drawn cards through an Express backend to Claude. The cards are drawn at random, and the player’s answers give Claude the context to interpret them.</li></ol>
     </section>
     <section class="panel">
       <p class="eyebrow">Outcomes</p>
-      <h2>What changed</h2>
+      <h2>Where it stands</h2>
       <ul class="outcomes"><li>Three spreads with three, four, or five cards</li>
 <li>Five illustrated settings with choices along the way</li>
-<li>Claude readings grounded in the question, choices, and cards</li></ul>
+<li>Readings written by Claude from the question, choices, and cards</li></ul>
       <div class="tags" aria-label="Technology used"><span>React &amp; Vite</span>
 <span>TypeScript</span>
 <span>Tailwind CSS</span>

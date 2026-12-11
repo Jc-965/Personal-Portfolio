@@ -44,7 +44,7 @@ export const AGORIAI: ChapterStory = {
       ],
       callouts: [
         { text: 'Choose how much to share', anchor: 'orb' },
-        { text: 'Click to preview a mutual reveal', anchor: 'glass' },
+        { text: 'Click to see how users share their names', anchor: 'glass' },
       ],
     },
     // The two components are apart by 0.4 of the act, and the readout has typed by about 0.4.
@@ -55,7 +55,7 @@ export const AGORIAI: ChapterStory = {
       eyebrow: 'finding connections',
       lines: [
         'Find people through the companies they’re connected to.',
-        'The Nexus uses D3 to turn student connections and company discussions into an interactive map. Stronger links bring related people and companies closer together, making it easier to explore who has experience with a company.',
+        'The Nexus visualizes connections between students and companies using D3. Stronger links pull related people and companies closer together, so it’s easier to see who has experience with a company.',
       ],
       // Describe the graph's inputs and keep the seed counts explicitly labelled as demo data.
       readout: [
@@ -76,13 +76,13 @@ export const AGORIAI: ChapterStory = {
       backdrop: null,
       eyebrow: 'how the app works',
       lines: [
-        'A React interface backed by Bun, Elysia, and PostgreSQL.',
-        'The backend handles discussions, company search, messaging, and identity requests through 36 API endpoints. Drizzle manages the data model, and session tokens are stored as hashes to avoid keeping the original tokens in the database.',
+        'It’s a React app on a Bun, Elysia, and PostgreSQL backend.',
+        'The backend handles discussions, company search, messaging, and identity requests through 36 API endpoints. Drizzle manages the data model, and session tokens are stored as hashes, so the database does not hold the originals.',
       ],
       choices: [
         { label: 'Discussions', command: 'request', value: 'posts' },
         { label: 'Connections', command: 'request', value: 'graph' },
-        { label: 'Name reveal', command: 'request', value: 'reveal' },
+        { label: 'Name sharing', command: 'request', value: 'reveal' },
       ],
       callouts: [{ text: 'Follow a request through the app', anchor: 'route' }],
     },
@@ -92,8 +92,8 @@ export const AGORIAI: ChapterStory = {
       backdrop: 0,
       eyebrow: 'keeping discussions useful',
       lines: [
-        'Built in 36 hours at TartanHacks 2026 and shared as open source.',
         'A custom moderation filter checks posts, comments, tags, and messages before they’re saved. It accounts for misspellings, hidden characters, and letter substitutions that can slip past a basic word list.',
+        'Agoriai was built in 36 hours at TartanHacks 2026, and the source is public.',
       ],
       callouts: [],
     },
