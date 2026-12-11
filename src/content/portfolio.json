@@ -60,7 +60,6 @@
       "track": "Industry",
       "period": "Jan 2026 – May 2026",
       "location": "Remote",
-      "status": "Shipped",
       "summary": "Shipped 12 core screens of a Flutter skincare app used by 10K+ people, built shade matching on CIELAB color distance, and cut homepage load time by ~75%.",
       "stack": [
         "Flutter",
@@ -108,7 +107,6 @@
       "track": "Geospatial",
       "period": "Sep 2025 – Apr 2026",
       "location": "Pittsburgh, PA",
-      "status": "Shipped",
       "summary": "Turned OpenStreetMap and ArcGIS records into building data for CMUMaps. The Python pipeline covers 74 campus buildings and supports a map used by 12K+ people.",
       "stack": [
         "Python",
@@ -145,7 +143,6 @@
       "track": "Game Systems",
       "period": "Sep 2025 – Dec 2025",
       "location": "Pittsburgh, PA",
-      "status": "Shipped",
       "summary": "Built grappling, tethering, and combat for a local multiplayer game in Unreal Engine 5, keeping physics, collision feedback, and eliminations in sync.",
       "stack": [
         "Unreal Engine 5",
