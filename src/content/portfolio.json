@@ -20,7 +20,6 @@
       "track": "AI Agents",
       "period": "Apr 2026 – Present",
       "location": "Pittsburgh, PA",
-      "status": "Active",
       "summary": "I lead 25 engineers as the architect and principal author of Bark, CMU’s campus AI assistant. I work on its agent architecture, persistent memory, and safety systems. Giving the agent only the tools each question needs reduced input tokens by 44%.",
       "stack": [
         "LangGraph",
@@ -176,7 +175,6 @@
       "track": "Research",
       "period": "Jun 2023 – Aug 2024",
       "location": "Pomona, CA",
-      "status": "Published",
       "summary": "I developed a computer vision model that evaluates exercise form for people with Parkinson’s. It reached 95.4% mean accuracy in controlled video trials, and I first-authored the peer-reviewed paper on the research.",
       "stack": [
         "Python",
