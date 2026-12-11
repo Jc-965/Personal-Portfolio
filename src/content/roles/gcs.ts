@@ -24,32 +24,37 @@ export const GCS: RoleStory = {
         'Built grappling, tethering, and combat in Unreal Engine 5 Blueprints, the engine’s visual scripting system.',
         'These mechanics connect player movement with physics, collisions, and the state of the match.',
       ],
-      // The first value is the player the scene arms by default.
+      // The first value is the player the scene makes the active one by default.
       choices: [
         { label: 'Player 1', command: 'player', value: 'p1' },
         { label: 'Player 2', command: 'player', value: 'p2' },
       ],
       callouts: [
-        { text: 'Select a platform or ring to grapple', anchor: 'arena' },
-        { text: 'Select the other player to tether', anchor: 'rival' },
+        { text: 'A grapple line swings the player from this ring', anchor: 'ring' },
+        { text: 'The trail follows every move', anchor: 'trail' },
       ],
     },
     {
       key: 'impact',
-      span: 1.6,
+      span: 1.8,
       eyebrow: 'keeping the match in sync',
       lines: [
-        'Physics, collision feedback, and eliminations update together in real time. A hit changes both what players see and whether a player is still in the round.',
+        'Physics, collision feedback, and eliminations update together. A hit changes what players see and whether a player is still in the round.',
       ],
-      callouts: [],
+      callouts: [
+        { text: 'Touching the opponent’s trail is the hit', anchor: 'contact' },
+        { text: 'The round marker fills at the same moment', anchor: 'marker' },
+      ],
     },
   ],
-  restLocal: [0.6, 0.6, 0.6],
-  room: { src: '/roles/rooms/gcs.webp', focusX: 0.35 },
-  // Magenta glyphs for the neon game room, and the room's ink pushed toward magenta and teal.
-  look: { tint: [1, 0.08, 0.6], grade: [1.05, 0.95, 1.15] },
+  restLocal: [0.62, 0.86, 0.7],
   panels: [],
   links: [],
-  poster: { src: '/roles/gcs/poster.webp', alt: 'A video-game arena of floating platforms over a neon pit, two players grappling to rings, a P1 versus P2 scoreboard, and two controllers' },
-  scene: () => import('../../components/roles/scenes/gcs.ts'),
+  // Hot magenta glyphs as the panel forms.
+  look: { tint: [1, 0.05, 0.62] },
+  poster: {
+    src: '/roles/gcs/poster.webp',
+    alt: 'A cel-shaded comic panel of a game arena: a cyan player and a magenta player on chunky platforms, each trailing a ribbon, under a yellow grapple ring, with ink outlines and halftone shadows',
+  },
+  scene: () => import('../../components/roles/worlds/gcs.ts'),
 }

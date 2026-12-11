@@ -48,6 +48,8 @@ export interface RoleJourneyProps {
   previous: string | null
   onBack(): void
   onSwitch(id: string): void
+  /** The visitor's choices so far, by command. A world keeps its choice while the stage is up, so the section does too. */
+  chosen: Readonly<Record<string, string>>
   onChoose(command: string, value: string): void
 }
 
@@ -57,7 +59,7 @@ export interface RoleJourneyProps {
  * drawn by the section's shared stage, which calls `handle.onFrame` every frame. Under reduced motion the acts stack
  * in normal flow with the role's poster.
  */
-function RoleJourney({ story, facts, roles, isStatic, trackRef, stageRef, handle, returnRef, startRef, next, previous, onBack, onSwitch, onChoose }: RoleJourneyProps) {
+function RoleJourney({ story, facts, roles, isStatic, trackRef, stageRef, handle, returnRef, startRef, next, previous, onBack, onSwitch, chosen, onChoose }: RoleJourneyProps) {
   const [track, setTrack] = useState<HTMLElement | null>(null)
   const localStage = useRef<HTMLDivElement>(null)
   const railRef = useRef<HTMLDivElement>(null)
@@ -69,7 +71,6 @@ function RoleJourney({ story, facts, roles, isStatic, trackRef, stageRef, handle
   const frameFloorRef = useRef(0)
   const [act, setAct] = useState(0)
   const [ready, setReady] = useState(false)
-  const [chosen, setChosen] = useState<Record<string, string>>({})
   const { printed, requestPrint, allowPrint } = usePrintGate()
   const windows = useMemo(() => actWindows(story.acts), [story])
   const travel = totalSpan(story.acts)
@@ -237,10 +238,6 @@ function RoleJourney({ story, facts, roles, isStatic, trackRef, stageRef, handle
     return () => observer.disconnect()
   }, [])
 
-  const choose = (command: string, value: string) => {
-    setChosen((current) => ({ ...current, [command]: value }))
-    onChoose(command, value)
-  }
   const titleId = `role-${story.id}-title`
   const tipId = `role-${story.id}-tip`
   const actKey = story.acts[act]?.key ?? story.acts[0].key
@@ -315,7 +312,7 @@ function RoleJourney({ story, facts, roles, isStatic, trackRef, stageRef, handle
                   {a.choices.map((c) => {
                     const on = (chosen[c.command] ?? a.choices?.[0]?.value) === c.value
                     return (
-                      <button key={c.value} type="button" className={`role-journey__choice${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => choose(c.command, c.value)}>
+                      <button key={c.value} type="button" className={`role-journey__choice${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => onChoose(c.command, c.value)}>
                         {c.label}
                       </button>
                     )

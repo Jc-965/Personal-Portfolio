@@ -1,6 +1,5 @@
 /**
- * Android security and billing work, grounded in the supplied resumes. Task-success figures are intentionally
- * omitted at Jesse's request.
+ * Android security and billing work at Blue Shield of California, grounded in the supplied resumes.
  */
 import type { RoleStory } from '../../components/roles/types.ts'
 
@@ -13,7 +12,7 @@ export const BLUE_SHIELD: RoleStory = {
       lines: [
         'Blue Shield of California',
         'Software Engineer Intern, Android',
-        'Blue Shield’s Android app serves more than 500,000 members. The work focused on the billing and payment experience, along with the security of the APIs behind it.',
+        'Blue Shield’s Android app has more than 500,000 users. From June to August 2026, the work covered the security of the APIs behind the app and its billing and payment flows.',
       ],
       callouts: [],
     },
@@ -22,33 +21,36 @@ export const BLUE_SHIELD: RoleStory = {
       span: 2.6,
       eyebrow: 'securing the APIs',
       lines: [
-        'A custom replay engine tested more than 220 API endpoints using the same app session, first with the service JWT and then without it.',
-        'Matching responses showed that the endpoints were ignoring the token. Moving service credentials and authentication to the server removed bundled credentials from the Android app.',
+        'A replay engine tested more than 220 API endpoints. It sent each request with the same app session, first with the service JWT and then without it.',
+        'Matching responses showed that an endpoint ignored the token. Moving authentication and credential management to the backend eliminated client-side credential exposure.',
       ],
       callouts: [
-        { text: 'Select an endpoint to compare both requests', anchor: 'wall' },
+        { text: 'Each request goes out twice on one session', anchor: 'lanes' },
+        { text: 'The credential leaves the app for the backend', anchor: 'vault' },
       ],
     },
     {
       key: 'impact',
-      span: 1.6,
+      span: 1.8,
       eyebrow: 'billing and payments',
       lines: [
-        'Reorganized the billing and payment flows to make the steps easier to follow, from reviewing a bill to making a payment.',
-        'Fixed 12 crash and data-integrity risks, along with a production bug that left members on a blank screen.',
+        'Redesigned and shipped the billing and payment flows.',
+        'Fixed 12 crash and data-integrity risks, along with screen-loading failures.',
       ],
       callouts: [
-        { text: 'Tap the phone to follow the payment flow', anchor: 'phone' },
+        { text: 'The billing and payment screens, in order', anchor: 'flow' },
+        { text: 'Twelve risks, each struck through once fixed', anchor: 'risks' },
       ],
     },
   ],
-  restLocal: [0.6, 0.6, 0.75],
-  room: { src: '/roles/rooms/blue-shield.webp', focusX: 0.35 },
-  // In the scene's panel order: the two lanes of a paired replay in flight, then the response both lanes got.
-  panels: ['With service token', 'Without service token', 'Matching responses'],
-  // A clear electric-blue decode, and the room's ink graded toward blue.
-  look: { tint: [0.16, 0.42, 1.0], grade: [0.8, 0.95, 1.2] },
+  restLocal: [0.62, 0.86, 0.95],
+  panels: [],
+  // Blue-white glyphs, the colour of the drawing's ink, as the sheet forms.
+  look: { tint: [0.62, 0.78, 1.0] },
   links: [],
-  poster: { src: '/roles/blue-shield/poster.webp', alt: 'A white Android phone with a blank screen, ringed by red risk markers and a gold key, on a dark table of member lights beside a replay deck, a wall of endpoint lights, and a steel vault' },
-  scene: () => import('../../components/roles/scenes/blue-shield.ts'),
+  poster: {
+    src: '/roles/blue-shield/poster.webp',
+    alt: 'A cyanotype drawing pinned to a maple drafting board: an exploded Android phone in white line, two replay lanes into a backend, a matrix of 220 endpoint ticks with red pencil rings, and a plan of billing and payment screens, beside a steel rule and a red pencil',
+  },
+  scene: () => import('../../components/roles/worlds/blue-shield.ts'),
 }

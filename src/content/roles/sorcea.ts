@@ -1,65 +1,63 @@
 /**
- * Sorcea's app experience, perceptual shade matching, and loading improvements, grounded in the supplied resumes.
+ * Sorcea's app, its shade matching, and its loading speed-ups, grounded in the supplied resumes.
  */
 import type { RoleStory } from '../../components/roles/types.ts'
 
 export const SORCEA: RoleStory = {
-  id: "sorcea",
+  id: 'sorcea',
   acts: [
     {
-      key: "arrival",
+      key: 'arrival',
       span: 1.4,
       lines: [
-        "Sorcea",
-        "Software Engineer Intern, Mobile",
-        "Sorcea helps people explore skincare and find products that suit them. The Flutter app serves more than 10,000 users. The work covered its core screens, shade matching, and loading speed.",
-      ],
-      callouts: [
-        { text: "Home, search, and product screens", anchor: "screens" },
-        { text: "Guided onboarding across seven screens", anchor: "tutorial" },
-      ],
-    },
-    {
-      key: "work",
-      span: 2.6,
-      eyebrow: "shade matching",
-      lines: [
-        "A custom color engine compares shades in CIELAB and ranks them by Delta-E, which measures how different two colors look.",
-        "A Flutter CustomPainter gauge makes the results easier to read, showing the closest matches, skin-tone fit, and confidence bands.",
-      ],
-      // The first value is the scene's DEFAULT_TONE in components/roles/scenes/sorcea.ts.
-      choices: [
-        { label: "Warm beige", command: "tone", value: "#D2A07C" },
-        { label: "Light beige", command: "tone", value: "#EDC9AE" },
-        { label: "Warm tan", command: "tone", value: "#A97350" },
-        { label: "Deep brown", command: "tone", value: "#6B4430" },
-      ],
-      callouts: [
-        { text: "Hover or tap to try a skin tone", anchor: "solid" },
-        { text: "See the match and its confidence", anchor: "gauge" },
-      ],
-    },
-    {
-      key: "impact",
-      span: 1.6,
-      eyebrow: "a faster app",
-      lines: [
-        "Rebuilt home, product, search, and onboarding from specification through release, including a 22-step tutorial.",
-        "Also cut homepage load time by about 75% with parallel requests, feed prefetching, pagination, and caching.",
+        'Sorcea',
+        'Software Engineer Intern, Mobile',
+        'Sorcea is a skincare app built in Flutter, with more than 10,000 users. The internship shipped 12 core screens across six production releases.',
       ],
       callouts: [],
     },
+    {
+      key: 'work',
+      span: 2.6,
+      eyebrow: 'shade matching',
+      lines: [
+        'The shade-matching pipeline samples a skin tone from an image.',
+        'It then ranks shades by Delta-E, the CIELAB color distance, which measures how different two colors look.',
+      ],
+      // The first value is the scene's DEFAULT_TONE in components/roles/worlds/sorcea.ts.
+      choices: [
+        { label: 'Warm beige', command: 'tone', value: '#D2A07C' },
+        { label: 'Light beige', command: 'tone', value: '#EDC9AE' },
+        { label: 'Warm tan', command: 'tone', value: '#A97350' },
+        { label: 'Deep brown', command: 'tone', value: '#6B4430' },
+      ],
+      callouts: [
+        { text: 'Choose the skin tone the loupe samples', anchor: 'loupe' },
+        { text: 'The ring lands on the closest shade', anchor: 'match' },
+      ],
+    },
+    {
+      key: 'impact',
+      span: 2,
+      eyebrow: 'a faster app',
+      lines: [
+        'Concurrent fetching, feed prefetching, and TTL caching made the homepage load about 75% faster.',
+        'Debounced search covers more than 80,000 products. It waits for a pause in typing before it sends a request, which cut API calls by more than 70% while preventing stale results.',
+      ],
+      callouts: [
+        { text: 'Homepage requests run side by side', anchor: 'load' },
+        { text: 'A request leaves only when typing pauses', anchor: 'search' },
+      ],
+    },
   ],
-  restLocal: [0.6, 0.6, 0.85],
-  room: { src: "/roles/rooms/sorcea.webp", focusX: 0.35 },
-  // Rose glyphs for the vanity room, and the room's ink warmed toward rose.
-  look: { tint: [1, 0.3, 0.48], grade: [1.12, 0.94, 1] },
-  // Shown only while the pointer is on a phone, in the scene's SCREENS order.
-  panels: ["Search", "Tutorial", "Home", "Product"],
+  restLocal: [0.62, 0.92, 0.96],
+  panels: [],
+  // Warm blush glyphs as the still life forms.
+  look: { tint: [0.87, 0.5, 0.4] },
   links: [],
   poster: {
-    src: "/roles/sorcea/poster.webp",
-    alt: "A vanity table with a glass cloche over a CIELAB color solid, a fan of foundation compacts, a shade gauge, four Sorcea app screens, and a jewellery box sending requests to the home screen",
+    src: '/roles/sorcea/poster.webp',
+    alt: 'A cosmetics still life on a terrazzo slab: a palette of eighteen foundation shades with a brass ring on the closest match, a ceramic tile with a fresh swatch, a brass loupe on a portrait card, a phone showing the Sorcea app, glass tubes of serum, a rail of glass beads, a dropper bottle, and an open jar of cream',
   },
-  scene: () => import("../../components/roles/scenes/sorcea.ts"),
-};
+  scene: () => import('../../components/roles/worlds/sorcea.ts'),
+}

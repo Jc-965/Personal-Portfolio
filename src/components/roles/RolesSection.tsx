@@ -21,6 +21,8 @@ const ROLES: RoleEntry[] = portfolio.experiences.map((experience) => {
 const IDS = ROLES.map((r) => r.story.id)
 const BY_ID = new Map(ROLES.map((r) => [r.story.id, r]))
 const STOPS = ROLES.map((r) => ({ id: r.story.id, company: r.facts.company, accent: r.facts.accent }))
+/** A role with no choice made yet. One object, so the journey's props do not change between renders. */
+const NO_CHOICES: Readonly<Record<string, string>> = {}
 const titleOf = (id: string) => `${BY_ID.get(id)?.facts.company ?? 'Journey'} · Jesse Chen`
 /** The longest the stage chunk's request waits for an idle period after the load event, ms. */
 const CHUNK_WARM_TIMEOUT = 2000
@@ -63,6 +65,8 @@ function RolesSection() {
   const [booted, setBooted] = useState(false)
   /** Roles whose island failed to load, build, or compile, which show their poster in the slot instead. */
   const [broken, setBroken] = useState<ReadonlySet<string>>(() => new Set())
+  /** The visitor's journey choices by role, then by command. The worlds hold the same choices until the stage goes. */
+  const [choices, setChoices] = useState<Readonly<Record<string, Record<string, string>>>>({})
 
   const attach = useCallback((id: string, from: { left: number; top: number; width: number; height: number } | null) => {
     const stage = stageRef.current
@@ -124,9 +128,9 @@ function RolesSection() {
 
   // The stage boots once the section is within BOOT_MARGIN and the page has been scrolled, or at once on a journey
   // page. It also boots when the page has gone quiet after loading (whenQuiet) with the section within QUIET_REACH,
-  // which is the case at the top of the page. The quiet boot builds the shared environment map first and then lets
-  // the stage build the nearest worlds while the visitor is still on the hero, so the first scroll into the section
-  // meets worlds that are ready. A boot during the page's entrance would compete with it.
+  // which is the case at the top of the page. The quiet boot lets the stage build the nearest worlds while the
+  // visitor is still on the hero, so the first scroll into the section meets worlds that are ready. A boot during
+  // the page's entrance would compete with it.
   // The stage is released when the section is beyond RELEASE_MARGIN with no journey open. A project's journey hides
   // the section, which leaves it without a box and reads as far. The stage is kept through that journey, since
   // dropping it costs a teardown on open and a full boot on close, and the distance is taken again when it closes.
@@ -146,7 +150,7 @@ function RolesSection() {
       }
     }
     const cancelQuiet = savesData() ? null : whenQuiet(() => {
-      import('./RolesStage').then(({ warmEnvironment }) => warmEnvironment()).then(() => {
+      import('./RolesStage').then(() => {
         // A hidden section (a project's journey is open) has no box.
         const rect = root.getBoundingClientRect()
         const reach = window.innerHeight * QUIET_REACH
@@ -197,11 +201,8 @@ function RolesSection() {
     let cancelled = false
     let stage: RolesStage | null = null
     const importStart = performance.now()
-    import('./RolesStage').then(async ({ createRolesStage, warmEnvironment }) => {
+    import('./RolesStage').then(({ createRolesStage }) => {
       timed('roles:chunk', importStart)
-      // The stage takes the shared environment map. A boot that arrives before the map waits for it without
-      // blocking, where building the map inside the stage holds the main thread for about 300 ms.
-      await warmEnvironment()
       const host = hostRef.current
       if (cancelled || !host) return
       stage = createRolesStage(host, ROLES, () => setMode('static'), (id) => setBroken((current) => new Set(current).add(id)))
@@ -222,6 +223,8 @@ function RolesSection() {
       stage?.dispose()
       stageRef.current = null
       setBooted(false)
+      // The next stage builds every world at its first choice.
+      setChoices({})
     }
   }, [near, mode, attach])
 
@@ -251,7 +254,11 @@ function RolesSection() {
     open(id)
   }, [mode, open])
 
-  const choose = useCallback((command: string, value: string) => stageRef.current?.command(command, value), [])
+  const choose = useCallback((command: string, value: string) => {
+    const id = openIdRef.current
+    if (id) setChoices((current) => ({ ...current, [id]: { ...current[id], [command]: value } }))
+    stageRef.current?.command(command, value)
+  }, [])
   const opened = openId ? BY_ID.get(openId) : null
   const isStatic = mode === 'static'
 
@@ -298,7 +305,8 @@ function RolesSection() {
           story={opened.story}
           facts={opened.facts}
           roles={STOPS}
-          isStatic={isStatic}
+          // A world that failed has no picture to scroll, so its journey reads as the static page with its poster.
+          isStatic={isStatic || broken.has(opened.story.id)}
           trackRef={trackRef}
           stageRef={journeyStageRef}
           handle={journeyRef}
@@ -308,6 +316,7 @@ function RolesSection() {
           previous={prevId ? BY_ID.get(prevId)?.facts.company ?? null : null}
           onBack={back}
           onSwitch={switchTo}
+          chosen={choices[opened.story.id] ?? NO_CHOICES}
           onChoose={choose}
         />
       )}

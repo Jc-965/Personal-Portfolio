@@ -1,0 +1,208 @@
+/**
+ * A world's printed matter: one canvas that holds every label, dial, and sheet the world draws, uploaded as a single
+ * texture. A world reserves a region with a function that paints it, and gets a plane whose uv covers that region.
+ *
+ * Painting is the expensive part of a world's build: a board of hand-chalked code takes about 90 ms to rasterise.
+ * So a region is not painted when it is reserved. The atlas paints its regions a few milliseconds per frame, after
+ * the world's factory has returned, and hands the finished pixels to the texture once. The stage waits for that
+ * (IslandScene.prepared) before it shows the world, so the print never pops in.
+ *
+ * The canvas is kept in memory, and the texture's source is its pixels read back as ImageData, top row first. The
+ * texture holds them as plain bytes with no colour space, which uploads five times faster than an sRGB texture of
+ * the same size, and the surface shader decodes them (studio.ts reads the texture's colour space).
+ *
+ * The site's fonts load from the network. Regions painted while a font was still loading are painted again when it
+ * has arrived.
+ */
+import * as THREE from 'three'
+
+/** The site's type families, for canvas font strings. */
+export const FONT = {
+  mono: '"JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace',
+  display: '"Space Grotesk", -apple-system, "Helvetica Neue", sans-serif',
+  sans: '"IBM Plex Sans", -apple-system, "Helvetica Neue", sans-serif',
+} as const
+
+export interface Region {
+  /** The region's uv rectangle: u0 and v0 at its bottom left corner, u1 and v1 at its top right. */
+  u0: number
+  v0: number
+  u1: number
+  v1: number
+  /** Its size in canvas pixels. */
+  w: number
+  h: number
+}
+
+/** Paints a region. It runs later than the call that reserved the region, and again if a font arrives late. */
+export type Paint = (g: CanvasRenderingContext2D, w: number, h: number) => void
+
+export interface Atlas {
+  texture: THREE.Texture
+  /** Reserves `w` by `h` canvas pixels for `paint` and returns the region. */
+  draw(w: number, h: number, paint: Paint): Region
+  /** Paints a region again with a new function, for print that changes. */
+  repaint(region: Region, paint: Paint): void
+  /** A plane `width` world units wide with the region's proportions, facing +z, its uv on the region. */
+  plane(region: Region, width: number): THREE.PlaneGeometry
+  /** Maps an existing geometry's 0 to 1 uv onto the region. */
+  fit<G extends THREE.BufferGeometry>(geometry: G, region: Region): G
+  /** Resolves once every region reserved so far is painted and the texture holds the result. */
+  settle(): Promise<void>
+  dispose(): void
+}
+
+/** Pixels left clear around every region, so a neighbour never bleeds in through the texture filter. */
+const GUTTER = 4
+/** Milliseconds of painting after which the atlas waits for the next frame. One region is never split. */
+const SLICE = 8
+
+interface Entry {
+  region: Region
+  x: number
+  y: number
+  paint: Paint
+}
+
+/**
+ * Creates an atlas `width` by `height` canvas pixels. `onChange` runs when the texture changes after the first
+ * settle (a late font, a repaint, a region reserved later), so the world can ask for a frame.
+ */
+export function createAtlas(width: number, height: number, onChange: () => void = () => undefined): Atlas {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const g = canvas.getContext('2d', { willReadFrequently: true })
+  const texture = new THREE.Texture()
+  texture.colorSpace = THREE.NoColorSpace
+  texture.anisotropy = 8
+  texture.generateMipmaps = true
+  texture.minFilter = THREE.LinearMipmapLinearFilter
+  // The pixels arrive top row first, so v runs down the canvas and a region's v0 is its lower edge.
+  texture.flipY = false
+  const entries: Entry[] = []
+  const queue: Entry[] = []
+  let waiting: (() => void)[] = []
+  let shelfX = GUTTER
+  let shelfY = GUTTER
+  let shelfH = 0
+  let disposed = false
+  let pumping = false
+  let settled = false
+  /** A font was loading while something was painted, so everything is painted again when it arrives. */
+  let fontsPending = false
+
+  const run = (entry: Entry) => {
+    if (!g) return
+    g.save()
+    g.beginPath()
+    g.rect(entry.x, entry.y, entry.region.w, entry.region.h)
+    g.clip()
+    g.clearRect(entry.x, entry.y, entry.region.w, entry.region.h)
+    g.translate(entry.x, entry.y)
+    // A paint that throws leaves its own region blank. The prints queued after it still paint, and settle resolves.
+    try {
+      entry.paint(g, entry.region.w, entry.region.h)
+    } catch (error) {
+      console.warn('[roles] a world\'s print failed to paint', error)
+    }
+    g.restore()
+    // The canvas records drawing and rasterises it at the next read. Reading one pixel here makes this slice pay
+    // for its own painting, where the commit would otherwise pay for all of it at once.
+    g.getImageData(entry.x, entry.y, 1, 1)
+  }
+  const commit = () => {
+    if (!g) return
+    texture.image = g.getImageData(0, 0, width, height)
+    texture.needsUpdate = true
+  }
+  const pump = () => {
+    if (disposed) return
+    const began = performance.now()
+    while (queue.length && performance.now() - began < SLICE) run(queue.shift()!)
+    if (queue.length) {
+      if (document.hidden) window.setTimeout(pump, 16)
+      else requestAnimationFrame(pump)
+      return
+    }
+    pumping = false
+    commit()
+    // Text painted while its font was still on the way used a fallback face.
+    if (document.fonts?.status === 'loading' && !fontsPending) {
+      fontsPending = true
+      document.fonts.ready.then(() => {
+        fontsPending = false
+        if (disposed) return
+        queue.push(...entries.filter((entry) => !queue.includes(entry)))
+        start()
+      }, () => undefined)
+    }
+    const changed = settled
+    settled = true
+    const resolve = waiting
+    waiting = []
+    resolve.forEach((done) => done())
+    if (changed) onChange()
+  }
+  const start = () => {
+    if (pumping || disposed || !queue.length) return
+    pumping = true
+    // The first slice waits for a frame too, so it never lengthens the task that asked for it.
+    if (document.hidden) window.setTimeout(pump, 0)
+    else requestAnimationFrame(pump)
+  }
+
+  return {
+    texture,
+    draw(w, h, paint) {
+      if (shelfX + w + GUTTER > width) {
+        shelfX = GUTTER
+        shelfY += shelfH + GUTTER
+        shelfH = 0
+      }
+      if (shelfY + h + GUTTER > height) console.warn('[roles] a world\'s print atlas is full')
+      const x = shelfX
+      const y = shelfY
+      shelfX += w + GUTTER
+      shelfH = Math.max(shelfH, h)
+      const region: Region = { u0: x / width, u1: (x + w) / width, v0: (y + h) / height, v1: y / height, w, h }
+      const entry = { region, x, y, paint }
+      entries.push(entry)
+      queue.push(entry)
+      // A region reserved after the first settle (data that arrived late) starts its own painting.
+      if (settled) queueMicrotask(start)
+      return region
+    },
+    repaint(region, paint) {
+      const entry = entries.find((candidate) => candidate.region === region)
+      if (!entry) return
+      entry.paint = paint
+      if (!queue.includes(entry)) queue.push(entry)
+      if (settled) queueMicrotask(start)
+    },
+    plane(region, planeWidth) {
+      const geometry = new THREE.PlaneGeometry(planeWidth, (planeWidth * region.h) / region.w)
+      return this.fit(geometry, region)
+    },
+    fit(geometry, region) {
+      const uv = geometry.getAttribute('uv') as THREE.BufferAttribute
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, region.u0 + uv.getX(i) * (region.u1 - region.u0), region.v0 + uv.getY(i) * (region.v1 - region.v0))
+      uv.needsUpdate = true
+      return geometry
+    },
+    settle() {
+      if (!queue.length && !pumping) return Promise.resolve()
+      return new Promise((resolve) => {
+        waiting.push(resolve)
+        start()
+      })
+    },
+    dispose() {
+      disposed = true
+      // A settle still waiting resolves, so nothing that awaits the world hangs.
+      waiting.forEach((done) => done())
+      waiting = []
+      texture.dispose()
+    },
+  }
+}
