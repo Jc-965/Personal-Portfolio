@@ -63,12 +63,12 @@ A hidden Three.js scene with procedurally generated terrain that you can sculpt 
     <td valign="middle">I lead 25 engineers as the architect and principal author of Bark, CMU's campus AI assistant. I designed its LangGraph agent, a deterministic guard that checks streamed responses for prompt and secret leaks, and persistent memory backed by pgvector. Giving the agent only the tools each question needs reduced input tokens by 44%.</td>
   </tr>
   <tr>
-    <td valign="middle"><strong>Blue Shield of California</strong><br/><sub>Software Engineer Intern, Android · Summer 2026</sub></td>
+    <td valign="middle"><strong>Blue Shield of California</strong><br/><sub>Software Engineer Intern · Summer 2026</sub></td>
     <td align="center" valign="middle"><img title="Android · Kotlin · Security" alt="Android, Kotlin, Security" height="28" src="https://skillicons.dev/icons?i=androidstudio,kotlin" /></td>
     <td valign="middle">I built a replay engine for 220+ API endpoints that uncovered authentication flaws in an Android app with 500K+ users. I also moved authentication and credential management to the backend, and redesigned and shipped the billing and payment flows.</td>
   </tr>
   <tr>
-    <td valign="middle"><strong>Sorcea</strong><br/><sub>Software Engineer Intern, Mobile · Jan 2026 to May 2026</sub></td>
+    <td valign="middle"><strong>Sorcea Labs</strong><br/><sub>Software Engineer Intern · Jan 2026 to May 2026</sub></td>
     <td align="center" valign="middle"><img title="Flutter · Dart" alt="Flutter, Dart" height="28" src="https://skillicons.dev/icons?i=flutter,dart" /></td>
     <td valign="middle">Over six production releases, I shipped 12 core screens of a Flutter skincare app with 10K+ users. I also built shade matching based on CIELAB color distance and cut homepage load time by about 75%.</td>
   </tr>

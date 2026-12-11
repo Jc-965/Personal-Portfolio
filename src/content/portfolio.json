@@ -37,11 +37,10 @@
       "id": "blue-shield",
       "icon": "shield",
       "company": "Blue Shield of California",
-      "role": "Software Engineer Intern, Android",
+      "role": "Software Engineer Intern",
       "track": "Healthcare",
       "period": "Jun 2026 – Aug 2026",
       "location": "Long Beach, CA",
-      "status": "Complete",
       "summary": "I found authentication flaws in an Android app with 500K+ users by building a replay engine that tested 220+ API endpoints. I also moved authentication and credential management to the backend, and redesigned and shipped the billing and payment flows.",
       "stack": [
         "Android",
@@ -55,8 +54,8 @@
     {
       "id": "sorcea",
       "icon": "terminal",
-      "company": "Sorcea",
-      "role": "Software Engineer Intern, Mobile",
+      "company": "Sorcea Labs",
+      "role": "Software Engineer Intern",
       "track": "Industry",
       "period": "Jan 2026 – May 2026",
       "location": "Remote",
@@ -160,7 +159,6 @@
       "track": "Teaching",
       "period": "Jun 2025 – Feb 2026",
       "location": "Remote",
-      "status": "Complete",
       "summary": "I designed and taught programming labs in Python, C++, and JavaScript. Students put algorithms into practice by working through competitive programming problems.",
       "stack": [
         "Python",
@@ -230,7 +228,7 @@
         "challenge": "Symptoms, medication schedules, and regular practice are hard to keep track of. ParkiWell puts all three in one app, designed to stay usable when tapping is difficult, movement is slow, or the connection drops.",
         "approach": [
           "Designed the symptom logs, dose reminders, weekly practice plans, and optional community for everyday use. The controls are large, the screens support screen readers, and forms ignore accidental repeat taps.",
-          "Built a motion coach, still in development, that uses MediaPipe to track 33 body points through the phone’s camera. A custom Dart engine counts reps and gives feedback through text, speech, and vibration. Camera footage stays on the device.",
+          "Built a motion coach, still in development, that uses MediaPipe to track 33 body points through the phone’s camera. A custom Dart engine counts reps and gives feedback through text, speech, and vibration, and processes each frame in about 40 ms at the 95th percentile. Camera footage stays on the device.",
           "Stored health records on the phone with AES-256 encryption, so tracking works offline. Changes sync to Supabase when a connection returns, and PostgreSQL row-level security keeps each account’s records separate."
         ],
         "outcomes": [
@@ -285,7 +283,7 @@
       "bullets": [
         "Students can ask questions, browse company discussions, and message peers before deciding whether to share their name. Four visibility settings control which details appear on posts and comments, and names are shared in messages only when both people agree.",
         "The Nexus visualizes connections between students and companies using D3. Links are weighted by connections and company posts, which makes it easier to see who has experience with a company.",
-        "Built in 36 hours at TartanHacks 2026 with React, a Bun/Elysia backend, and PostgreSQL. A custom moderation filter checks for abusive text, including attempts to disguise it with misspellings or hidden characters."
+        "We built it as a team in 36 hours at TartanHacks 2026 with React, a Bun/Elysia backend, and PostgreSQL. A custom moderation filter checks for abusive text, including attempts to disguise it with misspellings or hidden characters."
       ],
       "tech": [
         "React 19",
@@ -337,6 +335,7 @@
         }
       ],
       "caseStudy": {
+        "team": true,
         "role": "Full-stack engineer and product designer",
         "challenge": "Students often want to ask career questions and learn from peers before attaching their real name to a conversation. Agoriai puts those discussions next to company information and a way to find people with relevant experience.",
         "approach": [
@@ -415,6 +414,7 @@
         }
       ],
       "caseStudy": {
+        "team": true,
         "role": "Front-end engineer and interaction designer",
         "challenge": "The idea was to make a tarot reading feel like a short game, with room to explore before seeing the cards. The final reading had to connect the player’s question and choices to the cards they drew.",
         "approach": [

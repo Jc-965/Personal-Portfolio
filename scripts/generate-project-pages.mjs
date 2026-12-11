@@ -178,7 +178,7 @@ ${figure ? `    ${figure}\n` : ''}    <section class="meta" aria-label="Project 
     </section>
     <section class="panel">
       <p class="eyebrow">Approach</p>
-      <h2>How I built it</h2>
+      <h2>${caseStudy.team ? 'How we built it' : 'How I built it'}</h2>
       <ol>${approach}</ol>
     </section>
     <section class="panel">

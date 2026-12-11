@@ -10,8 +10,8 @@ export const SORCEA: RoleStory = {
       key: 'arrival',
       span: 1.4,
       lines: [
-        'Sorcea',
-        'Software Engineer Intern, Mobile',
+        'Sorcea Labs',
+        'Software Engineer Intern',
         'Sorcea is a skincare app built in Flutter, with more than 10,000 users. During the internship I shipped 12 core screens across six production releases.',
       ],
       callouts: [],

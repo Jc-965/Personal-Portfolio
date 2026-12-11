@@ -55,7 +55,7 @@
       <p class="eyebrow">Approach</p>
       <h2>How I built it</h2>
       <ol><li>Designed the symptom logs, dose reminders, weekly practice plans, and optional community for everyday use. The controls are large, the screens support screen readers, and forms ignore accidental repeat taps.</li>
-<li>Built a motion coach, still in development, that uses MediaPipe to track 33 body points through the phone’s camera. A custom Dart engine counts reps and gives feedback through text, speech, and vibration. Camera footage stays on the device.</li>
+<li>Built a motion coach, still in development, that uses MediaPipe to track 33 body points through the phone’s camera. A custom Dart engine counts reps and gives feedback through text, speech, and vibration, and processes each frame in about 40 ms at the 95th percentile. Camera footage stays on the device.</li>
 <li>Stored health records on the phone with AES-256 encryption, so tracking works offline. Changes sync to Supabase when a connection returns, and PostgreSQL row-level security keeps each account’s records separate.</li></ol>
     </section>
     <section class="panel">

@@ -107,7 +107,7 @@ export const PARKIWELL: TeardownStory = {
         'Motion coach, in development',
         'The motion coach uses the phone’s camera to count reps and give live feedback for 17 seated and standing exercises.',
         'It measures range of motion, pace, and smoothness. Audio and vibration cues help people follow along, with extra time for slower movements.',
-        'MediaPipe tracks 33 body landmarks on the device, so camera footage stays on the phone.',
+        'MediaPipe tracks 33 body landmarks on the device, and each frame is processed in about 40 ms (p95). Camera footage stays on the phone.',
       ],
       callouts: [],
     },
