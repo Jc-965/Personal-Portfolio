@@ -21,7 +21,7 @@
       "period": "Apr 2026 – Present",
       "location": "Pittsburgh, PA",
       "status": "Active",
-      "summary": "Leading a 25-engineer team building Bark, CMU’s campus AI assistant. The work spans its agent architecture, conversation memory, and safeguards, with prompt costs reduced by 44%.",
+      "summary": "Leading 25 engineers building Bark, CMU’s campus AI assistant, as its architect and principal author. The work spans the agent, its memory, and its streaming guard, with input tokens cut by 44%.",
       "stack": [
         "LangGraph",
         "FastAPI",
@@ -42,7 +42,7 @@
       "period": "Jun 2026 – Aug 2026",
       "location": "Long Beach, CA",
       "status": "Complete",
-      "summary": "Rebuilt billing and payment flows for an Android app serving 500K+ members, fixed crash and data-integrity risks, and uncovered authentication flaws with a replay engine for 220+ API endpoints.",
+      "summary": "Found authentication flaws in an Android app with 500K+ users using a replay engine for 220+ API endpoints, moved credential management to the backend, and redesigned and shipped the billing and payment flows.",
       "stack": [
         "Android",
         "Kotlin",
@@ -61,7 +61,7 @@
       "period": "Jan 2026 – May 2026",
       "location": "Remote",
       "status": "Shipped",
-      "summary": "Rebuilt the core screens of a Flutter app used by 10K+ users, added personalized shade matching, and cut homepage load time by ~75%.",
+      "summary": "Shipped 12 core screens of a Flutter skincare app used by 10K+ people, built shade matching on CIELAB color distance, and cut homepage load time by ~75%.",
       "stack": [
         "Flutter",
         "Dart",
