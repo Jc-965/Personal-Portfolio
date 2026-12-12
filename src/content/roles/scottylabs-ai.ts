@@ -19,12 +19,12 @@ export const SCOTTYLABS_AI: RoleStory = {
     {
       key: 'work',
       span: 2.6,
-      eyebrow: 'patching in the right tool',
+      eyebrow: 'plugging in the right tool',
       lines: [
-        'Leading 25 engineers as Bark’s architect and principal author.',
-        'The LangGraph agent fetches live campus data through MCP tools. Connecting only the tools a question needs cut input tokens by 44%.',
+        'Lead 25 engineers as Bark’s architect and principal author.',
+        'The LangGraph agent fetches live campus data through MCP tools. Connecting only the tools each question needs reduced input tokens by 44%.',
       ],
-      // The first value is the tool the scene patches by default.
+      // The first value is the cartridge the scene seats by default.
       choices: [
         { label: 'Maps', command: 'tool', value: 'maps' },
         { label: 'Courses', command: 'tool', value: 'courses' },
@@ -36,26 +36,26 @@ export const SCOTTYLABS_AI: RoleStory = {
     },
     {
       key: 'impact',
-      span: 1.8,
+      span: 2.2,
       eyebrow: 'guard and memory',
       lines: [
         'A deterministic guard checks every streamed chunk for prompt and secret leakage. It recorded zero failures in more than 550,000 tests.',
         'Memory extracts facts from conversations automatically, retrieves them with pgvector, and lets the user delete any of them.',
       ],
       callouts: [
-        { text: 'Every streamed chunk passes the guard', anchor: 'guard' },
+        { text: 'Every streamed chunk passes under the guard', anchor: 'guard' },
         { text: 'One card per remembered fact', anchor: 'memory' },
       ],
     },
   ],
-  restLocal: [0.62, 0.86, 0.96],
+  restLocal: [0.62, 0.9, 0.96],
   panels: [],
-  // Warm brass glyphs as the board forms.
-  look: { tint: [0.9, 0.55, 0.16] },
+  // Lilac glyphs as the device forms.
+  look: { tint: [0.66, 0.5, 1] },
   links: [],
   poster: {
     src: '/roles/scottylabs-ai/poster.webp',
-    alt: 'A walnut telephone switchboard named Bark: a field of brass jacks with one braided cord patched into the maps jack, a gauge of input tokens, a paper tape under a brass guard, and a brass Scottie on top',
+    alt: 'A warm white desk device named Bark on a lilac pad: a pixel Scottish terrier on its amber dot display, a violet dial, a green maps cartridge plugged into its slot with three more in a rack, a guard bar with a clear tube and two counters, a caddy of memory cards, and a tartan strap with a terrier tag',
   },
   scene: () => import('../../components/roles/worlds/scottylabs-ai.ts'),
 }
