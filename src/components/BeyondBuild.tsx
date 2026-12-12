@@ -32,8 +32,8 @@ const items: LifeItem[] = [
       { label: 'EVENTS', value: '50+' },
     ],
     bullets: [
-      'I worked with administrators to design features around what students and faculty needed.',
-      'As treasurer, I managed the club’s finances and outreach.',
+      'Worked with administrators to design features around what students and faculty needed.',
+      'Managed the club’s finances and outreach as treasurer.',
     ],
   },
   {
@@ -48,9 +48,9 @@ const items: LifeItem[] = [
       { label: 'VOLUNTEERS', value: '15' },
     ],
     bullets: [
-      'I led the planning and construction of wooden signs and a large outdoor banner for a local elementary school.',
-      'I organized 15 volunteers and coordinated the logistics.',
-      'I also mentored younger Scouts on leadership, communication, and responsibility.',
+      'Led the planning and construction of wooden signs and a large outdoor banner for a local elementary school.',
+      'Organized 15 volunteers and coordinated the logistics.',
+      'Mentored younger Scouts on leadership, communication, and responsibility.',
     ],
   },
   {
@@ -65,9 +65,9 @@ const items: LifeItem[] = [
       { label: 'ANNUAL HRS', value: '200+' },
     ],
     bullets: [
-      'I play clarinet in Carnegie Mellon’s All-University Orchestra.',
-      'In high school, I was selected for the California All-State Honor Band and performed as a soloist.',
-      'I’ve also performed nationally with the Pasadena Symphony and Pops.',
+      'Perform with Carnegie Mellon’s All-University Orchestra.',
+      'Selected for the California All-State Honor Band and performed as a soloist in high school.',
+      'Performed nationally with the Pasadena Symphony and Pops.',
     ],
   },
 ]

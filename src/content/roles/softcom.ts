@@ -13,7 +13,7 @@ export const SOFTCOM: RoleStory = {
       lines: [
         'SoftCom Lab, Cal Poly Pomona',
         'Machine Learning Research Intern',
-        'I researched how computer vision can give people with Parkinson’s feedback on their exercise form, as part of a mobile care platform.',
+        'Researched how computer vision can give people with Parkinson’s feedback on their exercise form, as part of a mobile care platform.',
       ],
       callouts: [],
     },
@@ -22,7 +22,7 @@ export const SOFTCOM: RoleStory = {
       span: 2.6,
       eyebrow: 'understanding the movement',
       lines: [
-        'I developed a computer vision model that evaluates exercise form from video.',
+        'Developed a computer vision model that evaluates exercise form from video.',
         'It tracks body keypoints such as the shoulders, elbows, and knees from frame to frame, so it can judge form across a whole movement.',
       ],
       readout: ['95.4% mean accuracy in controlled video trials'],
@@ -37,7 +37,7 @@ export const SOFTCOM: RoleStory = {
       eyebrow: 'sharing the research',
       lines: [
         'The model reached 95.4% mean accuracy in controlled video trials.',
-        'I’m the first author of the peer-reviewed paper on this work (CS & IT-CSCP 2024).',
+        'First-authored the peer-reviewed paper on this work (CS & IT-CSCP 2024).',
       ],
       callouts: [
         { text: 'One repetition, pose by pose', anchor: 'sequence' },

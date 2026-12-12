@@ -21,7 +21,7 @@ export const CMUMAPS: RoleStory = {
       span: 2.6,
       eyebrow: 'turning records into a map',
       lines: [
-        'I built a Python geospatial ETL pipeline that turns more than 15,000 OpenStreetMap nodes and ArcGIS facility records into footprints, floor counts, and entrances for 74 campus buildings.',
+        'Built a Python geospatial ETL pipeline that turns more than 15,000 OpenStreetMap nodes and ArcGIS facility records into footprints, floor counts, and entrances for 74 campus buildings.',
         'Scrolling replays the steps. Nodes mark each corner, and a pencil line closes each footprint and writes in its floor count. The floors then stack up a card at a time, and a pin marks each entrance.',
       ],
       // The counts are the role's portfolio.json figures.

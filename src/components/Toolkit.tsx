@@ -188,7 +188,7 @@ export default function Toolkit() {
           <span className="section__eyebrow-icon">&#9670;</span>
           Toolkit
         </p>
-        <h2>Technologies and tools I work with</h2>
+        <h2>Languages, technologies, and platforms</h2>
       </m.header>
 
       {/* A press anywhere on the glass puts the caret in the prompt, like a real terminal window. The custom

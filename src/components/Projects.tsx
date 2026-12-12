@@ -211,7 +211,7 @@ export default function Projects() {
           <span className="section__eyebrow-icon">&#9670;</span>
           Projects
         </p>
-        <h2>Things I’ve built</h2>
+        <h2>Selected work</h2>
       </m.header>
 
       <div className="projects__scenes">

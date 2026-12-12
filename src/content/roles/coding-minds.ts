@@ -13,7 +13,7 @@ export const CODING_MINDS: RoleStory = {
       lines: [
         'Coding Minds Academy',
         'Instructor',
-        'I taught algorithms and competitive problem solving through projects students built in Python, C++, and JavaScript.',
+        'Taught algorithms and competitive problem solving through projects students built in Python, C++, and JavaScript.',
       ],
       callouts: [],
     },
@@ -22,7 +22,7 @@ export const CODING_MINDS: RoleStory = {
       span: 2.6,
       eyebrow: 'learning by building',
       lines: [
-        'I designed the curriculum around coding labs. In each one, students turn an algorithm into a program they write and run themselves.',
+        'Designed the curriculum around coding labs. In each one, students turn an algorithm into a program they write and run themselves.',
         'Each lesson connects the idea behind an algorithm to the code that makes it work.',
       ],
       // The first value is the algorithm the scene draws by default.
@@ -41,7 +41,7 @@ export const CODING_MINDS: RoleStory = {
       span: 1.8,
       eyebrow: 'putting ideas into practice',
       lines: [
-        'I taught at Coding Minds Academy from June 2025 to February 2026.',
+        'Taught at Coding Minds Academy from June 2025 to February 2026.',
         'Each lab ends with a program the student wrote and ran, in Python, C++, or JavaScript.',
       ],
       callouts: [

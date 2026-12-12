@@ -93,7 +93,7 @@ export const AGORIAI: ChapterStory = {
       eyebrow: 'keeping discussions useful',
       lines: [
         'A custom moderation filter checks posts, comments, tags, and messages before they’re saved. It accounts for misspellings, hidden characters, and letter substitutions that can slip past a basic word list.',
-        'We built Agoriai as a team in 36 hours at TartanHacks 2026, and the source is public.',
+        'Built by a team in 36 hours at TartanHacks 2026. The source is public.',
       ],
       callouts: [],
     },

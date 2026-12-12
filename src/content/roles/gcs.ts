@@ -12,7 +12,7 @@ export const GCS: RoleStory = {
       lines: [
         'Game Creation Society',
         'Core Developer',
-        'I worked on a local multiplayer game where each player leaves a trail. Touching an opponent’s trail knocks you out, so movement is part of the fight.',
+        'In this local multiplayer game, each player leaves a trail. Touching an opponent’s trail knocks you out, so movement is part of the fight.',
       ],
       callouts: [],
     },
@@ -21,7 +21,7 @@ export const GCS: RoleStory = {
       span: 2.6,
       eyebrow: 'movement and combat',
       lines: [
-        'I built the grappling, tethering, and combat systems in Blueprints, Unreal Engine 5’s visual scripting system.',
+        'Built the grappling, tethering, and combat systems in Blueprints, Unreal Engine 5’s visual scripting system.',
         'These mechanics tie player movement to physics, collisions, and the state of the match.',
       ],
       // The first value is the player the scene makes the active one by default.

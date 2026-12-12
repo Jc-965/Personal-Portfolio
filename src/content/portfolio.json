@@ -3,10 +3,10 @@
     "name": "Jesse Chen",
     "fullName": "Jesse (Zexi) Chen",
     "eyebrow": "Jesse Chen // Carnegie Mellon SCS",
-    "headline": "I build AI systems, mobile apps, and interactive software.",
+    "headline": "Software engineer building AI systems, mobile apps, and interactive software.",
     "role": "Software engineer, Carnegie Mellon SCS.",
     "claim": "Secure mobile, AI, and full-stack systems.",
-    "description": "I’m a computer science student at Carnegie Mellon. I build AI systems, mobile apps, and interactive software.",
+    "description": "Computer science student at Carnegie Mellon who builds AI systems, mobile apps, and interactive software.",
     "email": "jcchen54@gmail.com",
     "github": "https://github.com/Jc-965",
     "linkedin": "https://www.linkedin.com/in/jessec2/"
@@ -20,7 +20,7 @@
       "track": "AI Agents",
       "period": "Apr 2026 – Present",
       "location": "Pittsburgh, PA",
-      "summary": "I lead 25 engineers as the architect and principal author of Bark, CMU’s campus AI assistant. I work on its agent architecture, persistent memory, and safety systems. Giving the agent only the tools each question needs reduced input tokens by 44%.",
+      "summary": "Lead 25 engineers as architect and principal author of Bark, CMU’s campus AI assistant. Designed its LangGraph agent to fetch live campus data with only the relevant MCP tools, cutting input tokens by 44%. Built its persistent memory and streaming guard.",
       "stack": [
         "LangGraph",
         "FastAPI",
@@ -40,7 +40,7 @@
       "track": "Healthcare",
       "period": "Jun 2026 – Aug 2026",
       "location": "Long Beach, CA",
-      "summary": "I found authentication flaws in an Android app with 500K+ users by building a replay engine that tested 220+ API endpoints. I also moved authentication and credential management to the backend, and redesigned and shipped the billing and payment flows.",
+      "summary": "Uncovered authentication flaws in a 500K+ user Android app by building a replay engine for 220+ API endpoints. Moved authentication and credential management to the backend. Redesigned and shipped the billing and payment flows.",
       "stack": [
         "Android",
         "Kotlin",
@@ -58,7 +58,7 @@
       "track": "Industry",
       "period": "Jan 2026 – May 2026",
       "location": "Remote",
-      "summary": "Over six production releases, I shipped 12 core screens of a Flutter skincare app with 10K+ users. I also built shade matching based on CIELAB color distance and cut homepage load time by about 75%.",
+      "summary": "Developed and modernized 12 core screens across six production releases for a Flutter skincare app with 10K+ users. Built a shade-matching pipeline on CIELAB color distance. Reduced homepage load time by about 75%.",
       "stack": [
         "Flutter",
         "Dart",
@@ -105,7 +105,7 @@
       "track": "Geospatial",
       "period": "Sep 2025 – Apr 2026",
       "location": "Pittsburgh, PA",
-      "summary": "CMUMaps is Carnegie Mellon’s campus map, used by 12K+ people. I wrote the Python pipeline that turns OpenStreetMap and ArcGIS records into building data for 74 campus buildings.",
+      "summary": "Built the Python geospatial ETL pipeline behind CMUMaps, Carnegie Mellon’s campus map with 12K+ users. It turns OpenStreetMap and ArcGIS records into building data for 74 campus buildings.",
       "stack": [
         "Python",
         "OpenStreetMap",
@@ -141,7 +141,7 @@
       "track": "Game Systems",
       "period": "Sep 2025 – Dec 2025",
       "location": "Pittsburgh, PA",
-      "summary": "I built the grappling, tethering, and combat systems for a local multiplayer game in Unreal Engine 5. They keep physics, collision feedback, and eliminations in sync.",
+      "summary": "Built the grappling, tethering, and combat systems for a local multiplayer game in Unreal Engine 5. They keep physics, collision feedback, and eliminations in sync.",
       "stack": [
         "Unreal Engine 5",
         "Blueprints",
@@ -158,7 +158,7 @@
       "track": "Teaching",
       "period": "Jun 2025 – Feb 2026",
       "location": "Remote",
-      "summary": "I designed and taught programming labs in Python, C++, and JavaScript. Students put algorithms into practice by working through competitive programming problems.",
+      "summary": "Designed and taught programming labs in Python, C++, and JavaScript. Students put algorithms into practice by working through competitive programming problems.",
       "stack": [
         "Python",
         "C++",
@@ -175,7 +175,7 @@
       "track": "Research",
       "period": "Jun 2023 – Aug 2024",
       "location": "Pomona, CA",
-      "summary": "I developed a computer vision model that evaluates exercise form for people with Parkinson’s. It reached 95.4% mean accuracy in controlled video trials, and I first-authored the peer-reviewed paper on the research.",
+      "summary": "Developed a computer vision model that evaluates exercise form for people with Parkinson’s, with 95.4% mean accuracy in controlled video trials. First-authored the peer-reviewed paper on the research.",
       "stack": [
         "Python",
         "ML/CV",
@@ -197,7 +197,7 @@
       "bullets": [
         "ParkiWell keeps symptom logs, dose reminders, weekly practice plans, and peer support in one app. It helps people keep up with daily routines and look back at what’s changed.",
         "The motion coach, currently in development, uses the phone’s camera to count reps and give live feedback for 17 seated and standing exercises. Audio and vibration cues help people follow along, with extra time for slower movements.",
-        "I built it with Flutter, a custom motion engine, and a Supabase backend. Health records are encrypted on the phone and stay available offline, with optional account backup. Camera footage stays on the device."
+        "Built with Flutter, a custom motion engine, and a Supabase backend. Health records are encrypted on the phone and stay available offline, with optional account backup. Camera footage stays on the device."
       ],
       "tech": [
         "Flutter",
@@ -281,7 +281,7 @@
       "bullets": [
         "Students can ask questions, browse company discussions, and message peers before deciding whether to share their name. Four visibility settings control which details appear on posts and comments, and names are shared in messages only when both people agree.",
         "The Nexus visualizes connections between students and companies using D3. Links are weighted by connections and company posts, which makes it easier to see who has experience with a company.",
-        "We built it as a team in 36 hours at TartanHacks 2026 with React, a Bun/Elysia backend, and PostgreSQL. A custom moderation filter checks for abusive text, including attempts to disguise it with misspellings or hidden characters."
+        "Built by a team in 36 hours at TartanHacks 2026 with React, a Bun/Elysia backend, and PostgreSQL. A custom moderation filter checks for abusive text, including attempts to disguise it with misspellings or hidden characters."
       ],
       "tech": [
         "React 19",
@@ -333,7 +333,6 @@
         }
       ],
       "caseStudy": {
-        "team": true,
         "role": "Full-stack engineer and product designer",
         "challenge": "Students often want to ask career questions and learn from peers before attaching their real name to a conversation. Agoriai puts those discussions next to company information and a way to find people with relevant experience.",
         "approach": [
@@ -360,7 +359,7 @@
       "bullets": [
         "Players choose a spread, enter a question, and move through a shuffled selection of five illustrated settings. Each scene offers three choices that become part of the final reading.",
         "A React reducer keeps track of the spread, scene order, and answers. An Express backend sends that context and the randomly drawn cards to Claude, which writes the reading in the guide’s voice.",
-        "CSS animations add drifting backgrounds, particles, and tilting cards, with optional background music. We built it as a team of three in two days at HackCMU 2025."
+        "CSS animations add drifting backgrounds, particles, and tilting cards, with optional background music. Built by a team of three in two days at HackCMU 2025."
       ],
       "tech": [
         "React & Vite",
@@ -412,7 +411,6 @@
         }
       ],
       "caseStudy": {
-        "team": true,
         "role": "Front-end engineer and interaction designer",
         "challenge": "The idea was to make a tarot reading feel like a short game, with room to explore before seeing the cards. The final reading had to connect the player’s question and choices to the cards they drew.",
         "approach": [
@@ -439,7 +437,7 @@
       "bullets": [
         "The app has four sections: a troop map, service organizations, current news, and troop profiles. Families who are still exploring can browse as guests.",
         "The map is designed to turn Firebase troop records into Google Maps pins. It fits the pins into view and marks the leader’s own troop in a different color. Location access is optional.",
-        "I built it in Java, with Google Sign-In for troop profiles. The news feed loads New York Times stories through OkHttp and Gson, and Glide caches the article images."
+        "Built in Java, with Google Sign-In for troop profiles. The news feed loads New York Times stories through OkHttp and Gson, and Glide caches the article images."
       ],
       "tech": [
         "Java",

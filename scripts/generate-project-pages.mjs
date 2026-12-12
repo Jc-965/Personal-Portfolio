@@ -178,7 +178,7 @@ ${figure ? `    ${figure}\n` : ''}    <section class="meta" aria-label="Project 
     </section>
     <section class="panel">
       <p class="eyebrow">Approach</p>
-      <h2>${caseStudy.team ? 'How we built it' : 'How I built it'}</h2>
+      <h2>How it was built</h2>
       <ol>${approach}</ol>
     </section>
     <section class="panel">
@@ -206,7 +206,7 @@ const renderIndex = () => {
     .join('\n')
   const title = `Software engineering case studies | ${profile.name}`
   const description =
-    'Case studies of my software projects. Each one covers what the project does, why it exists, and how it was built.'
+    'Software project case studies. Each one covers what the project does, why it exists, and how it was built.'
   const structuredData = jsonLd({
     '@context': 'https://schema.org',
     '@graph': [
