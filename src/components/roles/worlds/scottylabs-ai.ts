@@ -595,11 +595,17 @@ const rounded = (w: number, h: number, r: number) => trace(new THREE.Shape(), w,
 function extrude(shape: THREE.Shape, height: number, bevel: number, curve = 12, steps = 3): THREE.BufferGeometry {
   const geometry = new THREE.ExtrudeGeometry(shape, { depth: height - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: steps, curveSegments: curve })
   // The crease pass matches vertices on a grid of a hundredth of a unit, which is coarser than these edges, so
-  // the shape is enlarged for the pass.
-  geometry.scale(20, 20, 20)
+  // the positions are enlarged for the pass. They are scaled in place, which leaves the normals alone, and the
+  // way back also lifts the shape by its bevel.
+  const position = geometry.getAttribute('position') as THREE.BufferAttribute
+  const points = position.array as Float32Array
+  for (let i = 0; i < points.length; i++) points[i] *= 20
   toCreasedNormals(geometry, 0.7)
-  geometry.scale(0.05, 0.05, 0.05)
-  const position = geometry.getAttribute('position')
+  for (let i = 0; i < points.length; i += 3) {
+    points[i] *= 0.05
+    points[i + 1] *= 0.05
+    points[i + 2] = points[i + 2] * 0.05 + bevel
+  }
   const normal = geometry.getAttribute('normal')
   const a = new THREE.Vector3()
   const b = new THREE.Vector3()
@@ -611,7 +617,7 @@ function extrude(shape: THREE.Shape, height: number, bevel: number, curve = 12, 
     b.cross(c).normalize()
     if (Math.abs(b.z) > 0.999) for (let k = 0; k < 3; k++) normal.setXYZ(i + k, 0, 0, Math.sign(b.z))
   }
-  return geometry.translate(0, 0, bevel)
+  return geometry
 }
 
 /** A closed outline as a shape, with every corner rounded to radius `r`. */
