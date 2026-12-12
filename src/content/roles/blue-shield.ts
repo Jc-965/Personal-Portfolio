@@ -12,7 +12,7 @@ export const BLUE_SHIELD: RoleStory = {
       lines: [
         'Blue Shield of California',
         'Software Engineer Intern',
-        'Worked across Blue Shield’s Android app, which has more than 500,000 users, from the authentication behind its APIs to the screens members use to pay their bills.',
+        'Worked on Blue Shield’s Android app, from the authentication behind its APIs to the screens members use to pay their bills. The app has more than 500,000 users.',
       ],
       callouts: [],
     },
@@ -38,8 +38,8 @@ export const BLUE_SHIELD: RoleStory = {
         'Resolved 12 crash and data-integrity risks and fixed screens that failed to load.',
       ],
       callouts: [
-        { text: 'The billing and payment screens, in order', anchor: 'flow' },
-        { text: 'Twelve lights, one per risk, turn blue when fixed', anchor: 'risks' },
+        { text: 'Each screen of the billing flow', anchor: 'flow' },
+        { text: 'A fixed risk turns its light blue', anchor: 'risks' },
       ],
     },
   ],

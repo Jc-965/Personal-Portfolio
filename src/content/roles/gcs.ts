@@ -42,7 +42,7 @@ export const GCS: RoleStory = {
         'Kept physics, collision feedback, and eliminations in sync. A hit changes what players see and who is still in the round at the same moment.',
       ],
       callouts: [
-        { text: 'Touching the opponent’s trail counts as a hit', anchor: 'contact' },
+        { text: 'Touching a rival’s trail is a hit', anchor: 'contact' },
         { text: 'The round marker fills at the same moment', anchor: 'marker' },
       ],
     },

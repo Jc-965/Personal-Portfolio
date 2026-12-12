@@ -39,12 +39,11 @@ export const SCOTTYLABS_AI: RoleStory = {
       span: 2.2,
       eyebrow: 'safeguards and memory',
       lines: [
-        'Engineered a deterministic guard that screens streamed responses for prompt and secret leaks. It has had zero failures in more than 550,000 tests.',
-        'Built persistent memory that extracts facts from each conversation, retrieves them with pgvector, and lets users delete anything it has saved.',
+        'Engineered a deterministic streaming guard against prompt and secret leaks, with zero failures in more than 550,000 tests.',
+        'Built persistent memory that extracts facts, retrieves them with pgvector, and lets users delete them.',
       ],
       callouts: [
-        { text: 'Every streamed chunk passes under the guard', anchor: 'guard' },
-        { text: 'One card per remembered fact', anchor: 'memory' },
+        { text: 'Every chunk passes the guard', anchor: 'guard' },
       ],
     },
   ],

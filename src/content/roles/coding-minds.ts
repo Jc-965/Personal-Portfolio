@@ -32,8 +32,8 @@ export const CODING_MINDS: RoleStory = {
         { label: 'Binary search', command: 'algorithm', value: 'search' },
       ],
       callouts: [
-        { text: 'Scroll to step through the algorithm', anchor: 'diagram' },
-        { text: 'The marker shows which line is running', anchor: 'code' },
+        { text: 'Scroll to step through it', anchor: 'diagram' },
+        { text: 'The marker shows the running line', anchor: 'code' },
       ],
     },
     {
