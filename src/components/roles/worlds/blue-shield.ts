@@ -1,853 +1,992 @@
 /**
- * The Blue Shield world: the internship as a cyanotype audit drawing. A sheet of Prussian blue paper is pinned to a
- * maple drafting board with brass pins, and a steel rule, an eraser shield, and a red pencil rest by the board's
- * ledge. The sheet holds three figures in white ink. The first is the Android app as an exploded phone whose four
- * layers hover above the paper. The second is the replay engine: two lanes from the phone into the backend, over a
- * matrix of 220 endpoint ticks. The third is a plan of the billing and payment flows beside a register of twelve
- * risks. Findings are marked in red pencil.
+ * The Blue Shield world: an Android app and the endpoints behind it, as a clinical fitting in enamel and chrome.
+ * On a pale tray with a cobalt rim stand a large phone in a dock, a cobalt cabinet of 220 white drawers with a
+ * scanner on a rail across its face, and a cobalt safe. The phone is the app, every drawer is an API endpoint, the
+ * scanner is the replay engine, the brass key hooked to the phone is the credential, and the safe is the backend.
+ * A strip of twelve status lights on the dock stands for the twelve crash and data-integrity risks.
  *
- * In a row the drawing is complete, and its layers spread further under the pointer. On the journey page the sheet
- * starts with only its layout set out in faint line, and the scroll plots the ink over it. The arrival rules the
- * border and the title block, plots the phone, and lifts its layers off the sheet. The work act draws the two lanes,
- * fills the matrix tick by tick with a red ring on every endpoint whose two responses matched, and carries the key
- * from the phone's board into the backend. The last act plots the billing and payment screens in order and strikes
- * the twelve risk marks through. Every stroke has a time on the journey clock, so the drawing stands still whenever
- * the scroll does.
+ * In a row the test has just run: the scanner shows NO TOKEN, the drawers that answered anyway stand open and
+ * red, and three screens of the payment flow stand beside the phone. On the journey page the arrival
+ * opens on the phone and its sign-in screen, widens to the whole tray, and sends the scanner to its starting edge.
+ * The work act sweeps the scanner across the cabinet with the token, and a wave of drawers slides out and back
+ * behind it, each showing a blue tray. The sign turns over, the scanner sweeps back without the token, and the
+ * flawed drawers slide out red and stay out. Then the safe opens, the key travels from the phone into it, the door
+ * shuts, the wheel turns, and the open drawers close one by one, each pull lighting blue. The last act returns to
+ * the phone. Each billing and payment screen pushes onto the display and leaves as a glass card that stands in a
+ * row along a track, one card fills in from its loading skeleton, and the dock's lights turn from amber to blue.
+ * Every motion is a function of the journey clock.
  */
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { Ink, StrokeOptions } from '../worldkit/ink'
-import { glide, lerp, mulberry32, ramp, smooth } from '../worldkit/math'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { clamp01, glide, lerp, linear, mulberry32, ramp, smoother } from '../worldkit/math'
+import { FONT, type Region } from '../worldkit/text'
 import type { Shot } from '../worldkit/rig'
-import { FONT } from '../worldkit/text'
 import { createWorld } from '../worldkit/world'
 import type { IslandFactory } from '../types'
 
-/** A point on the sheet: u across from its centre, v up from its centre. */
-type P2 = readonly [number, number]
-type Put = (points: readonly P2[], options?: StrokeOptions) => void
+/** The palette, as sRGB hex. */
+const WHITE = '#f4f6f8'
+const COBALT = '#143aaf'
+const NAVY = '#14296f'
+const ACCENT = '#2d7ff9'
+const AMBER = '#ff9a14'
+const RED = '#ff3b30'
+const INK = '#12224f'
 
-/** The sheet: its size, where its centre lies on the board, and the height of its face above the board. */
-const SHEET = { w: 4, h: 2.8, z: -0.12, top: 0.006 }
-/**
- * Ink lies this far above the paper. A stroke is a ribbon that faces the camera, so the half of a wide stroke nearer
- * the camera would dip under a sloping sheet if the ink lay any closer to it.
- */
-const INK_Y = SHEET.top + 0.006
-/** A sheet point in world space, `h` above the paper. */
-const at = (u: number, v: number, h = 0) => new THREE.Vector3(u, INK_Y + h, SHEET.z - v)
-const flat = (points: readonly P2[]) => points.map(([u, v]) => at(u, v))
-const aim = (u: number, v: number, h = 0): [number, number, number] => [u, INK_Y + h, SHEET.z - v]
+/** The tray everything stands on. Its floor is y = 0. */
+const TRAY = { x: 0.05, w: 4.7, d: 2.5, z: -0.25, r: 0.46, rim: 0.085 }
 
-const WHITE = '#e9f1ff'
-const RED = '#ff705a'
-/** Stroke weights, as multiples of an ink's width. */
-const HEAVY = 1.8
-const FINE = 0.56
-const HAIR = 0.36
-/** The trim line's and the frame's distance from the sheet's edge. */
-const TRIM = 0.05
-const FRAME = 0.14
-/** The direction to the key lamp, and how far it throws a shadow across the paper per unit of height. */
-const KEY_FROM: [number, number, number] = [-0.35, 1, -0.25]
-const SUN: P2 = [-KEY_FROM[0] / KEY_FROM[1], -KEY_FROM[2] / KEY_FROM[1]]
+/** The cabinet: 22 drawers across and 10 up in a cobalt carcass on a plinth, facing +z. */
+const COLS = 22
+const ROWS = 10
+const DRAWERS = COLS * ROWS
+const PITCH = { x: 0.112, y: 0.092 }
+const CAB = { x: 0.62, w: 2.66, h: 1.34, d: 0.42, face: -1.0, foot: 0.16 }
+const CAB_TOP = CAB.foot + CAB.h
+const FIELD_Y = CAB.foot + 0.06
+const HEADER_Y = FIELD_Y + ROWS * PITCH.y + 0.18
+/** A drawer: its front, the tray behind it, and how far it slides out. Row 0 is the top row. */
+const FRONT = { w: 0.103, h: 0.083, t: 0.022 }
+const BODY = { w: 0.092, h: 0.07, d: 0.2 }
+const TRAVEL = 0.17
+const drawerX = (col: number) => CAB.x + (col - (COLS - 1) / 2) * PITCH.x
+const drawerY = (row: number) => FIELD_Y + (ROWS - 0.5 - row) * PITCH.y
+/** How many drawers answer without the token, and the seed that scatters them. */
+const FLAWED = 17
+const FLAW_SEED = 2206
 
-/** The phone's four layers: where each lies on the sheet, and how far it hovers above the paper once lifted. */
-const LAYERS = [
-  { name: 'BODY', u: -0.95, v: 0.3, h: 0.04 },
-  { name: 'BOARD', u: -1.15, v: 0.38, h: 0.115 },
-  { name: 'SCREEN', u: -1.35, v: 0.46, h: 0.19 },
-  { name: 'GLASS', u: -1.55, v: 0.54, h: 0.27 },
-] as const
-/** The phone is drawn 0.5 wide and 1 tall around each layer's centre, then set on the sheet at this scale. */
-const PHONE_SCALE = 0.82
-const onLayer = (k: number, x: number, y: number): P2 => [LAYERS[k].u + x * PHONE_SCALE, LAYERS[k].v + y * PHONE_SCALE]
-/** Each layer's corners, which the explosion lines join from one layer to the next. */
-const CORNERS: readonly (readonly P2[])[] = [
-  [[-0.229, -0.479], [0.229, -0.479], [0.229, 0.479], [-0.229, 0.479]],
-  [[-0.21, -0.42], [0.21, -0.42], [0.21, 0.44], [-0.21, 0.44]],
-  [[-0.215, -0.465], [0.215, -0.465], [0.215, 0.465], [-0.215, 0.465]],
-  [[-0.229, -0.479], [0.229, -0.479], [0.229, 0.479], [-0.229, 0.479]],
-]
-/** The journey clock times between which the layers rise off the sheet. */
-const LIFT: P2 = [0.46, 0.62]
+/** The scanner: the plane it rides in, the ends of its rail, and the height of its two rails. */
+const SCAN = { z: CAB.face + 0.092, left: CAB.x - 1.29, right: CAB.x + 1.29, low: FIELD_Y - 0.03, high: CAB_TOP - 0.035 }
+const SIGN = { w: 0.56, h: 0.17, y: CAB_TOP + 0.185 }
 
-/** The replay lanes: the node they leave, their two heights, and the token tag each passes through. */
-const NODE: P2 = [-0.6, 0.92]
-const LANES: P2 = [1.0, 0.84]
-const TAG = { u: 0.82, w: 0.22, h: 0.076 }
-const API = { u0: 1.24, u1: 1.7, v0: 0.74, v1: 1.06 }
-const VAULT = { u0: 1.24, u1: 1.7, v0: 0.08, v1: 0.56 }
-/** The endpoint matrix: 22 by 10 cells, one per endpoint. */
-const MATRIX = { u0: -0.5, v1: 0.645, du: 0.066, dv: 0.06, cols: 22, rows: 10 }
-const cell = (col: number, row: number): P2 => [MATRIX.u0 + (col + 0.5) * MATRIX.du, MATRIX.v1 - (row + 0.5) * MATRIX.dv]
-/**
- * The clock times between which the matrix fills, and how many endpoints carry a red ring. The count is a scattering
- * for the drawing. The role's facts give no number of flawed endpoints, so the sheet never letters one.
- */
-const FILL: P2 = [1.25, 1.58]
-const RINGED = 17
-/** The key's seat on the phone's board, its seat in the backend, and the clock times of its flight. */
-const KEY_SEAT: P2 = onLayer(1, 0.135, -0.04)
-const KEY_HOME: P2 = [(VAULT.u0 + VAULT.u1) / 2, 0.28]
-const FLIGHT: P2 = [1.65, 1.81]
+/** The phone and its dock. The screen cards have the display's size. */
+const DOCK = { x: -1.62, z: 0.4, turn: -0.1, w: 1.0, h: 0.3 }
+const SCREEN = { w: 0.52, h: 1.04 }
+const PHONE = { w: 0.565, h: 1.1, t: 0.055, lean: 0.14 }
+const LIGHTS = 12
+/** Where the row of lights lies on the dock's sloped face, measured up the slope from its middle. */
+const LIGHT_Y = 0.08
+/** The screen cards: where each stands in its row, how it leans, and the track under the row. */
+const CARDS = 5
+const ROW = { x: -0.83, pitch: 0.535, z: 0.3, turn: -0.12, lean: 0.16, foot: 0.03 }
+/** The card that first shows a loading skeleton. */
+const SKELETON = 1
+/** The key is drawn a little over its modelled size, so it reads from across the tray. */
+const KEY_SCALE = 1.15
 
-/** The billing and payment plan: five screens in a row. */
-const SCREEN = { w: 0.28, h: 0.54, v: -0.73, u0: -1.6, step: 0.47 }
-/** The risk register above the title block: twelve marks in two rows, and the clock time of each strike. */
-const REGISTER = { u0: 0.66, u1: SHEET.w / 2 - FRAME, v0: -0.76, v1: -0.26, rule: -0.36 }
-const TITLE = { u0: 0.66, u1: SHEET.w / 2 - FRAME, v0: -SHEET.h / 2 + FRAME, v1: -0.76 }
-const RISKS = 12
-const risk = (i: number): P2 => [REGISTER.u0 + 0.1 + (i % 6) * 0.2, i < 6 ? -0.46 : -0.66]
-const struck = (i: number) => 2.58 + i * 0.027
+/** The safe: the backend. Its door hinges on the right and opens toward the front. */
+const SAFE = { x: 1.9, z: 0.62, turn: -0.45, w: 0.7, h: 0.8, d: 0.56, foot: 0.04 }
+const DOOR = { w: 0.5, h: 0.5, y: 0.37, t: 0.05, swing: 1.72 }
 
-/**
- * The row's shot, then the journey's: the whole sheet, the phone, the lanes, the matrix, a step back to watch the key
- * leave, the backend, the billing plan, and the risk register over the title block.
- */
-const HOME: Shot = { at: [0.04, 0, 0.32], span: [5.8, 4.2], yaw: 0.3, pitch: 0.93, pool: 2.6 }
+/** The work act's clock: the pass with the token, the sign's flip, the pass without it, and the fix. */
+const PASS_ONE = [0.03, 0.31] as const
+const FLIP = [0.31, 0.37] as const
+const PASS_TWO = [0.37, 0.62] as const
+const FIX = { unlock: [0.635, 0.68], open: [0.665, 0.745], carry: [0.69, 0.875], close: [0.875, 0.925], lock: [0.915, 0.96], shut: [0.885, 0.955] } as const
+/** How far past the rail's end the wave of drawers runs on, so the last columns finish their slide. */
+const TAIL = 1.0
+/** The work act's progress a row shows: the end of the pass without the token, with every flawed drawer out. */
+const HOME_WORK = 0.6
+/** The last act's clock: when each screen pushes onto the phone, and when the skeleton card fills in. */
+const CARD_AT = [0.06, 0.16, 0.26, 0.36, 0.46]
+const CARD_PUSH = 0.03
+const CARD_FLY = 0.09
+const FILL = [0.63, 0.75] as const
+const LIGHT_AT = (k: number) => 0.1 + k * 0.06
+/** How many pitches each row's drawer trails the one above it, and how long one flawed drawer takes to shut. */
+const STAGGER = 0.16
+const SHUT_SPAN = 0.02
+/** What a row shows of the last act: this many cards out, and this many lights already blue. */
+const HOME_CARDS = 3
+const HOME_LIGHTS = 5
+
+const HOME: Shot = { at: [0.03, 0.65, -0.2], span: [5.0, 2.8], yaw: -0.32, pitch: 0.55, pool: 3.3 }
 const KNOTS = [
-  { t: 0, shot: HOME },
-  { t: 0.22, shot: { at: [-0.1, 0, -0.04], span: [4.4, 2.9], yaw: 0.14, pitch: 1.1, pool: 2.6 } },
-  { t: 0.62, shot: { at: aim(-1.24, 0.4, 0.12), span: [1.62, 1.46], yaw: 0.24, pitch: 0.98, pool: 1.6 } },
-  { t: 0.8, shot: { at: aim(-1.2, 0.4, 0.12), span: [1.56, 1.42], yaw: 0.17, pitch: 1.02, pool: 1.6 } },
-  { t: 1.1, shot: { at: aim(0.36, 0.62), span: [2.5, 1.15], yaw: 0.1, pitch: 1.12, pool: 2 } },
-  { t: 1.45, shot: { at: aim(0.3, 0.38), span: [1.95, 1.05], yaw: 0.04, pitch: 1.2, pool: 1.8 } },
-  { t: 1.63, shot: { at: aim(-0.08, 0.42), span: [2.3, 1.2], yaw: 0.08, pitch: 1.16, pool: 2 } },
-  { t: 1.84, shot: { at: aim(1.28, 0.52), span: [1.55, 1.4], yaw: -0.1, pitch: 1.1, pool: 1.5 } },
-  { t: 2.14, shot: { at: aim(-0.66, -0.72), span: [2.55, 1.2], yaw: 0.1, pitch: 1.15, pool: 2 } },
-  { t: 2.46, shot: { at: aim(-0.52, -0.72), span: [2.4, 1.15], yaw: 0.04, pitch: 1.18, pool: 2 } },
-  { t: 2.66, shot: { at: aim(1.22, -0.74), span: [1.5, 1.25], yaw: -0.1, pitch: 1.1, pool: 1.5 } },
-  { t: 3, shot: { at: aim(1.2, -0.76), span: [1.42, 1.18], yaw: -0.16, pitch: 1.06, pool: 1.5 } },
+  { t: 0, shot: { at: [-1.15, 0.8, 0.2], span: [2.5, 2.0], yaw: -0.28, pitch: 0.24, pool: 2.6 } },
+  { t: 0.62, shot: { at: [0.03, 0.64, -0.2], span: [4.9, 2.6], yaw: -0.25, pitch: 0.44, pool: 3.3 } },
+  { t: 1.1, shot: { at: [CAB.x - 0.42, 0.95, CAB.face], span: [2.2, 1.85], yaw: -0.14, pitch: 0.3, pool: 2.4 } },
+  { t: 1.31, shot: { at: [CAB.x + 0.43, 0.95, CAB.face], span: [2.2, 1.85], yaw: 0.06, pitch: 0.3, pool: 2.4 } },
+  { t: 1.4, shot: { at: [CAB.x + 0.4, 0.93, CAB.face], span: [2.2, 1.85], yaw: 0.1, pitch: 0.26, pool: 2.4 } },
+  { t: 1.57, shot: { at: [CAB.x - 0.22, 0.93, CAB.face], span: [2.75, 1.9], yaw: -0.1, pitch: 0.3, pool: 2.4 } },
+  { t: 1.74, shot: { at: [0.35, 0.7, 0.35], span: [3.75, 1.95], yaw: -0.14, pitch: 0.32, pool: 3 } },
+  { t: 1.87, shot: { at: [1.3, 0.56, 0.4], span: [2.5, 1.65], yaw: -0.32, pitch: 0.3, pool: 2.6 } },
+  { t: 1.96, shot: { at: [0.9, 0.75, -0.3], span: [3.4, 2.1], yaw: -0.22, pitch: 0.32, pool: 3 } },
+  { t: 2.12, shot: { at: [-1.05, 0.76, 0.35], span: [2.4, 1.85], yaw: -0.2, pitch: 0.24, pool: 2.4 } },
+  { t: 2.36, shot: { at: [-0.3, 0.68, 0.3], span: [2.9, 1.75], yaw: -0.08, pitch: 0.28, pool: 2.6 } },
+  { t: 2.58, shot: { at: [-0.15, 0.68, 0.3], span: [3.9, 1.85], yaw: -0.12, pitch: 0.32, pool: 3 } },
+  { t: 2.74, shot: { at: [-0.95, 0.6, 0.4], span: [2.4, 1.7], yaw: -0.24, pitch: 0.3, pool: 2.4 } },
+  { t: 2.95, shot: { at: [0.03, 0.64, -0.2], span: [5.0, 2.75], yaw: -0.3, pitch: 0.52, pool: 3.3 } },
 ] as const
 
-const box = (u0: number, v0: number, u1: number, v1: number): P2[] => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]
-const ring = (u: number, v: number, r: number, steps = 16): P2[] => Array.from({ length: steps }, (_, i) => [u + Math.cos((i / steps) * Math.PI * 2) * r, v + Math.sin((i / steps) * Math.PI * 2) * r] as const)
-/** A rectangle w by h centred on (u, v) with corners of radius r. */
-const pill = (u: number, v: number, w: number, h: number, r: number, steps = 5): P2[] => {
-  const points: P2[] = []
-  const centres: [number, number, number][] = [[u + w / 2 - r, v + h / 2 - r, 0], [u - w / 2 + r, v + h / 2 - r, 0.5], [u - w / 2 + r, v - h / 2 + r, 1], [u + w / 2 - r, v - h / 2 + r, 1.5]]
-  for (const [cu, cv, turn] of centres) {
-    for (let i = 0; i <= steps; i++) {
-      const a = (turn + (i / steps) * 0.5) * Math.PI
-      points.push([cu + Math.cos(a) * r, cv + Math.sin(a) * r])
-    }
-  }
-  return points
+/** Traces a rectangle with rounded corners, centred on (cx, cy), onto `path`. */
+function trace<T extends THREE.Path>(path: T, w: number, h: number, r: number, cx = 0, cy = 0): T {
+  const x = cx - w / 2
+  const y = cy - h / 2
+  path.moveTo(x + r, y)
+  path.lineTo(x + w - r, y)
+  path.absarc(x + w - r, y + r, r, -Math.PI / 2, 0, false)
+  path.lineTo(x + w, y + h - r)
+  path.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2, false)
+  path.lineTo(x + r, y + h)
+  path.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI, false)
+  path.lineTo(x, y + r)
+  path.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5, false)
+  return path
 }
-/** Cuts a path into dashes `on` long with gaps of `off` between them. */
-const dash = (points: readonly P2[], on: number, off: number, closed = false): P2[][] => {
-  const path = closed ? [...points, points[0]] : points
-  const dashes: P2[][] = []
-  let run: P2[] = [path[0]]
-  let drawing = true
-  let left = on
-  for (let i = 1; i < path.length; i++) {
-    let from = path[i - 1]
-    const to = path[i]
-    let length = Math.hypot(to[0] - from[0], to[1] - from[1])
-    while (length > left) {
-      const t = left / length
-      const cut: P2 = [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]
-      if (drawing) dashes.push([...run, cut])
-      run = [cut]
-      drawing = !drawing
-      length -= left
-      from = cut
-      left = drawing ? on : off
-    }
-    left -= length
-    if (drawing) run.push(to)
-  }
-  if (drawing && run.length > 1) dashes.push(run)
-  return dashes
-}
-/** Parallel lines at 45 degrees across a rectangle, `step` apart. */
-const hatch = (u0: number, v0: number, u1: number, v1: number, step: number): P2[][] => {
-  const lines: P2[][] = []
-  const height = v1 - v0
-  for (let c = u0 - height + step; c < u1; c += step) {
-    const a = Math.max(u0, c)
-    const b = Math.min(u1, c + height)
-    lines.push([[a, v0 + (a - c)], [b, v0 + (b - c)]])
-  }
-  return lines
-}
-/** An open arrowhead at `tip`, pointing along (du, dv). */
-const arrow = (tip: P2, du: number, dv: number, size = 0.035): P2[] => [
-  [tip[0] - du * size - dv * size * 0.45, tip[1] - dv * size + du * size * 0.45],
-  tip,
-  [tip[0] - du * size + dv * size * 0.45, tip[1] - dv * size - du * size * 0.45],
-]
+const rounded = (w: number, h: number, r: number) => trace(new THREE.Shape(), w, h, r)
 
 /**
- * Appends the strokes `build` adds to `ink`, drawn one after another at one pen speed between the clock times t0
- * and t1.
+ * A shape extruded from z = 0 to z = `height` with rounded edges. Its sides and edges shade smooth and its two
+ * faces shade flat, so an enamelled face reflects the lamp evenly.
  */
-function plot(ink: Ink, t0: number, t1: number, build: (add: (points: THREE.Vector3[], options?: StrokeOptions) => void) => void) {
-  const strokes: { points: THREE.Vector3[]; options: StrokeOptions; length: number }[] = []
-  build((points, options = {}) => {
-    let length = 0
-    for (let i = 1; i < points.length; i++) length += points[i].distanceTo(points[i - 1])
-    if (options.closed) length += points[0].distanceTo(points[points.length - 1])
-    strokes.push({ points, options, length: Math.max(length, 0.03) })
+function extrude(shape: THREE.Shape, height: number, bevel: number, curve = 12): THREE.BufferGeometry {
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: height - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: curve })
+  // The crease pass matches vertices on a grid of a hundredth of a unit, which is coarser than these edges, so
+  // the shape is enlarged for the pass.
+  geometry.scale(20, 20, 20)
+  toCreasedNormals(geometry, 0.7)
+  geometry.scale(0.05, 0.05, 0.05)
+  const position = geometry.getAttribute('position')
+  const normal = geometry.getAttribute('normal')
+  const a = new THREE.Vector3()
+  const b = new THREE.Vector3()
+  const c = new THREE.Vector3()
+  for (let i = 0; i < position.count; i += 3) {
+    a.fromBufferAttribute(position, i)
+    b.fromBufferAttribute(position, i + 1).sub(a)
+    c.fromBufferAttribute(position, i + 2).sub(a)
+    b.cross(c).normalize()
+    if (Math.abs(b.z) > 0.999) for (let k = 0; k < 3; k++) normal.setXYZ(i + k, 0, 0, Math.sign(b.z))
+  }
+  return geometry.translate(0, 0, bevel)
+}
+
+/** An extruded shape lying on y = 0, with the shape's y toward the back. */
+const lying = (shape: THREE.Shape, height: number, bevel: number, curve?: number) => extrude(shape, height, bevel, curve).rotateX(-Math.PI / 2)
+
+/** A profile turned around y. Points are [radius, y], running up the outside of the form. */
+const lathe = (profile: readonly (readonly [number, number])[], segments = 32) => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segments)
+
+/** A smooth minimum and maximum of two values, which round the corner where one takes over from the other. */
+const smin = (a: number, b: number, k: number) => {
+  const h = clamp01(0.5 + (0.5 * (b - a)) / k)
+  return lerp(b, a, h) - k * h * (1 - h)
+}
+const smax = (a: number, b: number, k: number) => -smin(-a, -b, k)
+
+/** The drawers that answer without the token: a seeded scatter in which no two touch, kept clear of the corners. */
+function pickFlawed(): number[] {
+  const random = mulberry32(FLAW_SEED)
+  const picked: number[] = []
+  for (let tries = 0; picked.length < FLAWED && tries < 4000; tries++) {
+    const col = 1 + Math.floor(random() * (COLS - 2))
+    const row = 1 + Math.floor(random() * (ROWS - 2))
+    if (picked.some((other) => Math.abs((other % COLS) - col) < 2 && Math.abs(Math.floor(other / COLS) - row) < 2)) continue
+    picked.push(row * COLS + col)
+  }
+  // Left to right, so they close in order.
+  return picked.sort((p, q) => (p % COLS) - (q % COLS) || p - q)
+}
+
+/** Capitals with tracking, centred on (x, y) or starting at x. */
+function spaced(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, tracking: number, weight: number, family: string, align: 'center' | 'left' = 'center') {
+  g.font = `${weight} ${size}px ${family}`
+  g.textBaseline = 'middle'
+  g.textAlign = 'left'
+  const gap = size * tracking
+  const widths = Array.from(text, (c) => g.measureText(c).width)
+  let at = align === 'left' ? x : x - (widths.reduce((sum, w) => sum + w, 0) + gap * (text.length - 1)) / 2
+  Array.from(text).forEach((c, i) => {
+    g.fillText(c, at, y)
+    at += widths[i] + gap
   })
-  const total = strokes.reduce((sum, stroke) => sum + stroke.length, 0)
-  let walked = 0
-  for (const stroke of strokes) {
-    const from = t0 + ((t1 - t0) * walked) / total
-    walked += stroke.length
-    ink.line(stroke.points, { ...stroke.options, from, to: t0 + ((t1 - t0) * walked) / total })
+}
+
+/** A filled rectangle with rounded corners. */
+function pill(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill: string) {
+  g.fillStyle = fill
+  g.beginPath()
+  g.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2))
+  g.fill()
+}
+
+/** A key drawn as an icon, its bow at (x, y) and its blade to the right. */
+function keyIcon(g: CanvasRenderingContext2D, x: number, y: number, s: number, color: string) {
+  g.strokeStyle = color
+  g.fillStyle = color
+  g.lineWidth = s * 0.24
+  g.lineCap = 'round'
+  g.beginPath()
+  g.arc(x, y, s * 0.42, 0, Math.PI * 2)
+  g.stroke()
+  g.beginPath()
+  g.moveTo(x + s * 0.42, y)
+  g.lineTo(x + s * 1.75, y)
+  g.stroke()
+  g.fillRect(x + s * 1.2, y, s * 0.2, s * 0.5)
+  g.fillRect(x + s * 1.55, y, s * 0.2, s * 0.38)
+}
+
+/** The screens' colours. */
+const UI = { page: '#eff2f8', card: '#ffffff', title: '#0f1f4d', text: '#5a6788', bar: '#bcc8de', soft: '#d3dcec', dark: '#1b2c5e', blue: ACCENT }
+type Screen = { title: string[]; step: number; button?: string; body: (g: CanvasRenderingContext2D) => void }
+
+/** Paints one 400 by 800 screen: a status bar, the flow's step marks, a large title, a body, and one button. */
+function paintScreen(g: CanvasRenderingContext2D, w: number, h: number, screen: Screen, skeleton = false) {
+  g.fillStyle = UI.page
+  g.fillRect(0, 0, w, h)
+  // The status bar holds plain marks, with room for the camera at its centre.
+  pill(g, 28, 24, 46, 12, 6, UI.bar)
+  pill(g, w - 100, 24, 28, 12, 6, UI.bar)
+  pill(g, w - 64, 22, 36, 16, 5, UI.bar)
+  if (screen.step >= 0) for (let k = 0; k < CARDS; k++) pill(g, 28 + k * 70, 72, 62, 8, 4, k === screen.step ? UI.blue : k < screen.step ? '#9cc3fb' : UI.soft)
+  g.fillStyle = UI.title
+  g.textAlign = 'left'
+  g.textBaseline = 'alphabetic'
+  g.font = `600 58px ${FONT.display}`
+  screen.title.forEach((line, k) => g.fillText(line, 26, 152 + k * 60))
+  if (skeleton) {
+    // The loading skeleton: pale blocks where the content will be, and a spinner that has stopped part way.
+    for (const [y, height] of [[268, 150], [438, 70], [524, 70]]) pill(g, 28, y, w - 56, height, 22, UI.soft)
+    g.lineWidth = 12
+    g.lineCap = 'round'
+    g.strokeStyle = '#c3cee2'
+    g.beginPath()
+    g.arc(w / 2, 343, 38, 0, Math.PI * 2)
+    g.stroke()
+    g.strokeStyle = UI.blue
+    g.beginPath()
+    g.arc(w / 2, 343, 38, -Math.PI / 2, Math.PI * 0.35)
+    g.stroke()
+    pill(g, 28, 684, w - 56, 72, 22, UI.soft)
+    return
+  }
+  screen.body(g)
+  if (screen.button) {
+    pill(g, 28, 684, w - 56, 72, 22, UI.blue)
+    g.fillStyle = '#ffffff'
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.font = `600 30px ${FONT.display}`
+    g.fillText(screen.button, w / 2, 722)
   }
 }
 
-/** The phone's layers as line work, each around its own centre: 0.5 wide and 1 tall. */
-const PHONE: readonly ((put: Put) => void)[] = [
-  // The body: the case and its wall, the camera island, the side keys, the port, and the speaker holes.
-  (put) => {
-    put(pill(0, 0, 0.5, 1, 0.07), { closed: true, width: HEAVY })
-    put(pill(0, 0, 0.452, 0.952, 0.05), { closed: true, width: FINE })
-    put(pill(0.115, 0.33, 0.17, 0.215, 0.04), { closed: true })
-    for (const y of [0.378, 0.288]) {
-      put(ring(0.115, y, 0.034), { closed: true })
-      put(ring(0.115, y, 0.014, 10), { closed: true, width: FINE })
-    }
-    put(box(0.25, 0.04, 0.264, 0.17), { closed: true, width: FINE })
-    put(box(0.25, -0.09, 0.264, -0.02), { closed: true, width: FINE })
-    put(pill(0, -0.452, 0.085, 0.022, 0.01, 3), { closed: true, width: FINE })
-    for (let i = 0; i < 4; i++) put(ring(0.09 + i * 0.025, -0.452, 0.006, 6), { closed: true, width: FINE })
-    for (const y of [-0.39, 0.42]) put([[-0.25, y], [-0.226, y]], { width: FINE })
-  },
-  // The board: the circuit board's outline, the battery, the chips, and the dashed seat the key leaves behind.
-  (put) => {
-    put([[-0.21, 0.44], [0.21, 0.44], [0.21, -0.42], [0.06, -0.42], [0.06, 0.2], [-0.21, 0.2]], { closed: true })
-    put(pill(-0.085, -0.13, 0.25, 0.58, 0.02, 3), { closed: true })
-    for (const line of hatch(-0.2, -0.41, 0.03, 0.15, 0.062)) put(line, { width: HAIR, alpha: 0.7 })
-    put(box(-0.17, 0.27, -0.05, 0.39), { closed: true })
-    put(box(-0.145, 0.295, -0.075, 0.365), { closed: true, width: FINE })
-    for (let i = 0; i < 5; i++) {
-      put([[-0.158 + i * 0.024, 0.39], [-0.158 + i * 0.024, 0.408]], { width: FINE })
-      put([[-0.158 + i * 0.024, 0.27], [-0.158 + i * 0.024, 0.252]], { width: FINE })
-    }
-    put(box(0, 0.3, 0.09, 0.385), { closed: true, width: FINE })
-    put(box(0.12, 0.33, 0.185, 0.395), { closed: true, width: FINE })
-    put(box(0.09, -0.4, 0.185, -0.34), { closed: true, width: FINE })
-    for (const [x, y] of [[-0.185, 0.415], [0.185, 0.415], [0.185, -0.3]] as const) put(ring(x, y, 0.011, 8), { closed: true, width: FINE })
-    for (const piece of dash(pill(0.135, -0.04, 0.12, 0.36, 0.03, 3), 0.026, 0.02, true)) put(piece, { width: FINE, alpha: 0.8 })
-  },
-  // The screen: the display panel, its flex tail, and the app's interface as a wireframe.
-  (put) => {
-    put(pill(0, 0, 0.46, 0.96, 0.05), { closed: true })
-    put(box(-0.205, -0.455, 0.205, 0.455), { closed: true, width: FINE })
-    put([[-0.205, 0.405], [0.205, 0.405]], { width: FINE })
-    put([[-0.17, 0.345], [0.02, 0.345]], { width: HEAVY })
-    put(pill(0, 0.18, 0.35, 0.2, 0.025, 3), { closed: true })
-    put([[-0.14, 0.215], [0.06, 0.215]], { width: FINE })
-    put([[-0.14, 0.165], [0, 0.165]], { width: FINE })
-    for (let i = 0; i < 3; i++) {
-      const y = -i * 0.1
-      put(box(-0.17, y - 0.03, -0.11, y + 0.03), { closed: true, width: FINE })
-      put([[-0.08, y + 0.013], [0.15, y + 0.013]], { width: FINE })
-      put([[-0.08, y - 0.016], [0.05, y - 0.016]], { width: HAIR })
-    }
-    put([[-0.205, -0.37], [0.205, -0.37]], { width: FINE })
-    for (let i = 0; i < 4; i++) put(ring(-0.135 + i * 0.09, -0.412, 0.016, 10), { closed: true, width: FINE })
-    put([[0.08, -0.48], [0.08, -0.535], [0.17, -0.535], [0.17, -0.48]], { width: FINE })
-  },
-  // The glass: its edge, its bevel, the camera's hole, and the short diagonals that mark a pane.
-  (put) => {
-    put(pill(0, 0, 0.5, 1, 0.07), { closed: true, width: HEAVY })
-    put(pill(0, 0, 0.474, 0.974, 0.058), { closed: true, width: HAIR })
-    put(ring(0, 0.445, 0.014, 10), { closed: true, width: FINE })
-    for (let i = 0; i < 3; i++) put([[-0.14 + i * 0.04, 0.16], [-0.06 + i * 0.04, 0.26 - i * 0.012]], { width: FINE })
-    for (let i = 0; i < 2; i++) put([[0.06 + i * 0.04, -0.26], [0.13 + i * 0.04, -0.17]], { width: FINE })
-  },
-]
-
-/** The five screens of the billing and payment plan, each around its own centre. */
-const FLOW: readonly ((put: Put) => void)[] = [
-  // A list of bills: a heading, the amount due, and three rows.
-  (put) => {
-    put([[-0.1, 0.17], [0.02, 0.17]], { width: HEAVY })
-    put(pill(0, 0.075, 0.21, 0.1, 0.016, 2), { closed: true })
-    put([[-0.07, 0.075], [0.03, 0.075]], { width: HEAVY })
-    for (let i = 0; i < 3; i++) {
-      put([[-0.1, -0.04 - i * 0.07], [0.1, -0.04 - i * 0.07]], { width: FINE })
-      put([[-0.1, -0.066 - i * 0.07], [0, -0.066 - i * 0.07]], { width: HAIR })
-    }
-  },
-  // One bill: a statement with a folded corner, and a button.
-  (put) => {
-    put([[-0.1, 0.17], [-0.01, 0.17]], { width: HEAVY })
-    put([[-0.085, 0.12], [0.05, 0.12], [0.085, 0.085], [0.085, -0.1], [-0.085, -0.1]], { closed: true })
-    put([[0.05, 0.12], [0.05, 0.085], [0.085, 0.085]], { width: FINE })
-    for (let i = 0; i < 4; i++) put([[-0.055, 0.06 - i * 0.04], [i === 3 ? 0.01 : 0.055, 0.06 - i * 0.04]], { width: FINE })
-    put(pill(0, -0.175, 0.2, 0.06, 0.03, 3), { closed: true })
-  },
-  // Choosing how to pay: a card and two options, the first selected.
-  (put) => {
-    put([[-0.1, 0.17], [0.03, 0.17]], { width: HEAVY })
-    put(pill(0, 0.065, 0.2, 0.125, 0.018, 2), { closed: true })
-    put([[-0.1, 0.09], [0.1, 0.09]], { width: FINE })
-    put(box(-0.075, 0.025, -0.04, 0.05), { closed: true, width: FINE })
-    for (let i = 0; i < 2; i++) {
-      put(ring(-0.085, -0.06 - i * 0.075, 0.016, 10), { closed: true, width: FINE })
-      put([[-0.05, -0.06 - i * 0.075], [0.09, -0.06 - i * 0.075]], { width: FINE })
-    }
-    put(ring(-0.085, -0.06, 0.005, 6), { closed: true })
-  },
-  // Checking the payment: three lines of a summary, a total under a rule, and the button that sends it.
-  (put) => {
-    put([[-0.1, 0.17], [0, 0.17]], { width: HEAVY })
-    for (let i = 0; i < 3; i++) {
-      put([[-0.1, 0.1 - i * 0.05], [-0.02, 0.1 - i * 0.05]], { width: FINE })
-      put([[0.05, 0.1 - i * 0.05], [0.1, 0.1 - i * 0.05]], { width: FINE })
-    }
-    put([[-0.1, -0.045], [0.1, -0.045]], { width: FINE })
-    put([[0.02, -0.085], [0.1, -0.085]], { width: HEAVY })
-    put(pill(0, -0.175, 0.2, 0.06, 0.03, 3), { closed: true })
-    for (const line of hatch(-0.08, -0.2, 0.08, -0.15, 0.03)) put(line, { width: HAIR })
-  },
-  // Paid: a check in a ring over two short lines.
-  (put) => {
-    put(ring(0, 0.06, 0.075, 24), { closed: true })
-    put([[-0.034, 0.058], [-0.008, 0.03], [0.04, 0.092]], { width: HEAVY })
-    put([[-0.07, -0.07], [0.07, -0.07]], { width: FINE })
-    put([[-0.045, -0.105], [0.045, -0.105]], { width: HAIR })
-  },
-]
-
-/** The key as line work around its own centre, bow up: 0.3 long. */
-const KEY: (put: Put) => void = (put) => {
-  put(ring(0, 0.095, 0.052, 18), { closed: true, width: HEAVY })
-  put(ring(0, 0.095, 0.02, 10), { closed: true, width: FINE })
-  put([[0, 0.043], [0, -0.15]], { width: HEAVY })
-  put([[0, -0.085], [0.04, -0.085], [0.04, -0.108], [0, -0.108]], { width: HEAVY })
-  put([[0, -0.128], [0.05, -0.128], [0.05, -0.15], [0, -0.15]], { width: HEAVY })
+/** A white card on a screen, with a soft shadow under it. */
+function panel(g: CanvasRenderingContext2D, y: number, height: number, selected = false) {
+  g.save()
+  g.shadowColor = 'rgba(20, 40, 100, 0.14)'
+  g.shadowBlur = 18
+  g.shadowOffsetY = 6
+  pill(g, 28, y, 344, height, 22, UI.card)
+  g.restore()
+  if (selected) {
+    g.strokeStyle = UI.blue
+    g.lineWidth = 4
+    g.beginPath()
+    g.roundRect(30, y + 2, 340, height - 4, 20)
+    g.stroke()
+  }
 }
+
+/** A small label in a screen's own type. */
+function label(g: CanvasRenderingContext2D, text: string, x: number, y: number, size = 24, color = UI.text) {
+  g.fillStyle = color
+  g.textAlign = 'left'
+  g.textBaseline = 'middle'
+  g.font = `500 ${size}px ${FONT.display}`
+  g.fillText(text, x, y)
+}
+
+/** The sign-in screen the phone shows first, and the five screens of the billing and payment flow. */
+const SIGN_IN: Screen = {
+  title: ['Sign in'], step: -1, button: 'Sign in',
+  body: (g) => {
+    pill(g, 28, 176, 210, 14, 7, UI.bar)
+    for (const y of [270, 392]) {
+      pill(g, 28, y - 34, 90, 12, 6, UI.bar)
+      g.strokeStyle = '#c3cee3'
+      g.lineWidth = 3
+      g.beginPath()
+      g.roundRect(29, y, 342, 72, 20)
+      g.stroke()
+      if (y === 270) pill(g, 50, y + 28, 170, 16, 8, UI.dark)
+      else for (let k = 0; k < 7; k++) pill(g, 50 + k * 26, y + 27, 16, 16, 8, UI.dark)
+    }
+    pill(g, 130, 600, 140, 12, 6, UI.bar)
+  },
+}
+const FLOW: Screen[] = [
+  {
+    title: ['Billing'], step: 0, button: 'Amount due',
+    body: (g) => {
+      panel(g, 210, 176)
+      pill(g, 52, 238, 120, 12, 6, UI.bar)
+      pill(g, 52, 268, 196, 40, 12, UI.dark)
+      pill(g, 52, 332, 150, 12, 6, UI.bar)
+      pill(g, 286, 326, 62, 26, 13, '#d9e8ff')
+      for (let k = 0; k < 3; k++) {
+        const y = 416 + k * 84
+        panel(g, y, 68)
+        pill(g, 46, y + 16, 36, 36, 18, k === 0 ? '#d9e8ff' : UI.soft)
+        pill(g, 98, y + 18, 130, 12, 6, UI.dark)
+        pill(g, 98, y + 40, 84, 10, 5, UI.bar)
+        pill(g, 290, y + 27, 58, 14, 7, UI.bar)
+      }
+    },
+  },
+  {
+    title: ['Amount due'], step: 1, button: 'Payment method',
+    body: (g) => {
+      panel(g, 216, 220)
+      pill(g, 140, 250, 120, 12, 6, UI.bar)
+      pill(g, 76, 290, 248, 64, 18, UI.dark)
+      pill(g, 120, 382, 160, 12, 6, UI.bar)
+      panel(g, 462, 76, true)
+      pill(g, 50, 486, 28, 28, 14, UI.blue)
+      pill(g, 96, 493, 150, 14, 7, UI.dark)
+      panel(g, 558, 76)
+      g.strokeStyle = UI.bar
+      g.lineWidth = 4
+      g.beginPath()
+      g.arc(64, 596, 12, 0, Math.PI * 2)
+      g.stroke()
+      pill(g, 96, 589, 110, 14, 7, UI.bar)
+    },
+  },
+  {
+    title: ['Payment', 'method'], step: 2, button: 'Review',
+    body: (g) => {
+      for (let k = 0; k < 3; k++) {
+        const y = 262 + k * 132
+        panel(g, y, 108, k === 0)
+        pill(g, 50, y + 30, 70, 48, 10, k === 0 ? UI.blue : UI.soft)
+        pill(g, 58, y + 60, 26, 8, 4, k === 0 ? '#ffffff' : UI.bar)
+        pill(g, 138, y + 34, 132, 14, 7, UI.dark)
+        pill(g, 138, y + 62, 88, 11, 5, UI.bar)
+        g.lineWidth = 4
+        g.strokeStyle = k === 0 ? UI.blue : UI.bar
+        g.beginPath()
+        g.arc(332, y + 54, 14, 0, Math.PI * 2)
+        g.stroke()
+        if (k === 0) pill(g, 324, y + 46, 16, 16, 8, UI.blue)
+      }
+    },
+  },
+  {
+    title: ['Review'], step: 3, button: 'Pay now',
+    body: (g) => {
+      panel(g, 210, 428)
+      label(g, 'Amount due', 52, 256)
+      pill(g, 52, 284, 180, 34, 10, UI.dark)
+      pill(g, 52, 356, 296, 3, 1, UI.soft)
+      label(g, 'Payment method', 52, 400)
+      pill(g, 52, 430, 62, 42, 9, UI.blue)
+      pill(g, 130, 436, 140, 13, 6, UI.dark)
+      pill(g, 130, 458, 90, 10, 5, UI.bar)
+      pill(g, 52, 508, 296, 3, 1, UI.soft)
+      for (let k = 0; k < 2; k++) {
+        pill(g, 52, 544 + k * 40, 110 + k * 30, 12, 6, UI.bar)
+        pill(g, 280, 544 + k * 40, 68, 12, 6, k === 1 ? UI.dark : UI.bar)
+      }
+    },
+  },
+  {
+    title: ['Payment', 'sent'], step: 4,
+    body: (g) => {
+      g.fillStyle = '#dbe9ff'
+      g.beginPath()
+      g.arc(200, 400, 118, 0, Math.PI * 2)
+      g.fill()
+      g.fillStyle = UI.blue
+      g.beginPath()
+      g.arc(200, 400, 88, 0, Math.PI * 2)
+      g.fill()
+      g.strokeStyle = '#ffffff'
+      g.lineWidth = 20
+      g.lineCap = 'round'
+      g.lineJoin = 'round'
+      g.beginPath()
+      g.moveTo(158, 404)
+      g.lineTo(188, 434)
+      g.lineTo(246, 370)
+      g.stroke()
+      panel(g, 566, 150)
+      for (let k = 0; k < 3; k++) {
+        pill(g, 52, 596 + k * 38, 100 + k * 22, 12, 6, UI.bar)
+        pill(g, 264, 596 + k * 38, 84, 12, 6, k === 0 ? UI.dark : UI.bar)
+      }
+    },
+  },
+]
 
 const scene: IslandFactory = (ctx) => {
   const world = createWorld(ctx, {
     look: {
-      keyFrom: KEY_FROM, key: '#fff3e0', keyPower: 1,
-      sky: '#d5def0', ground: '#7d8496', fillPower: 0.42,
-      boxFrom: [0.55, 0.75, 0.45], box: '#e2ebff', boxPower: 0.55, room: 1.5,
-      backdrop: '#000000', fog: [14, 44], ao: [-0.14, 0.13, 0.4], poolDim: 0.94,
+      keyFrom: [-0.42, 0.8, 0.7], key: '#fff9f0', keyPower: 1.5,
+      sky: '#eef4ff', ground: '#b4c6ea', fillPower: 0.5,
+      boxFrom: [0.55, 0.62, 0.55], box: '#eaf2ff', boxPower: 2.3,
+      room: 2.1, backdrop: '#000000', fog: [16, 44], ao: [-0.05, 0.22, 0.26], poolDim: 0.7,
     },
     home: HOME,
     knots: KNOTS,
-    atlas: [2048, 512],
+    atlas: [2048, 2048],
   })
   const { atlas } = world
-  const random = mulberry32(1876)
-
-  const maple = world.surface({ color: '#cfb487', tone: '#ad8d5c', pattern: 'wood', scale: 1.1, roughness: 0.55, coat: 0.12, bump: 0.35 })
-  const mapleEnd = world.surface({ color: '#c6aa7b', tone: '#a38353', pattern: 'wood', scale: 1.1, grain: 2, roughness: 0.55, coat: 0.12, bump: 0.35 })
-  const paper = world.surface({ color: '#0d3274', tone: '#13408a', pattern: 'paper', scale: 1.4, roughness: 0.92, bump: 0.25 })
-  const brass = world.surface({ color: '#caa04a', roughness: 0.22, metalness: 1 })
-  const steel = world.surface({ color: '#b4bac4', pattern: 'brushed', scale: 2.5, roughness: 0.34, metalness: 1, bump: 0.12 })
-  const etched = world.surface({ color: '#000000', map: atlas.texture, mapMode: 'decal', ink: '#1d2129', roughness: 0.6, decal: true })
-
-  // The drafting board: a maple panel between two end cleats, with a pencil ledge along its near edge.
-  const panel = world.box(4.28, 0.14, 3.52, maple, 0.012)
-  panel.position.set(0, -0.07, 0.02)
-  const ledge = world.box(4.6, 0.05, 0.07, maple, 0.012)
-  ledge.position.set(0, 0.025, 1.745)
-  world.scene.add(panel, ledge)
-  for (const side of [-1, 1]) {
-    const cleat = world.box(0.16, 0.14, 3.52, mapleEnd, 0.012)
-    cleat.position.set(side * 2.22, -0.07, 0.02)
-    world.scene.add(cleat)
-  }
-
-  // The sheet, and a brass pin through each corner.
-  const sheet = world.box(SHEET.w, SHEET.top, SHEET.h, paper, 0.001)
-  sheet.position.set(0, SHEET.top / 2, SHEET.z)
-  world.scene.add(sheet)
-  const pins = world.instances(new THREE.SphereGeometry(0.034, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.42, 1), brass, 4)
   const pose = new THREE.Object3D()
-  for (let i = 0; i < 4; i++) {
-    pose.position.set((i % 2 ? 1 : -1) * (SHEET.w / 2 - 0.075), SHEET.top, SHEET.z + (i < 2 ? -1 : 1) * (SHEET.h / 2 - 0.075))
-    pose.updateMatrix()
-    pins.setMatrixAt(i, pose.matrix)
+  const tint = new THREE.Color()
+  const put = <T extends THREE.Object3D>(parent: THREE.Object3D, object: T, x: number, y: number, z: number) => {
+    object.position.set(x, y, z)
+    parent.add(object)
+    return object
   }
-  world.scene.add(pins)
+  /** Sets instance `index` of `mesh` to a position and a scale. */
+  const seat = (mesh: THREE.InstancedMesh, index: number, x: number, y: number, z: number, s = 1) => {
+    pose.position.set(x, y, z)
+    pose.scale.setScalar(s)
+    pose.updateMatrix()
+    mesh.setMatrixAt(index, pose.matrix)
+    mesh.instanceMatrix.needsUpdate = true
+  }
+  const stand = (at: { x: number; z: number; turn?: number }) => {
+    const group = new THREE.Group()
+    group.position.set(at.x, 0, at.z)
+    group.rotation.y = at.turn ?? 0
+    world.scene.add(group)
+    return group
+  }
 
-  // The steel rule on the board below the sheet, its scale etched in centimetres.
-  const RULE = { length: 1.7, width: 0.13, cm: 28 }
-  const scale = atlas.draw(1020, 78, (g, w) => {
+  // Surfaces. Fixed enamel carries a slight orange peel under its clear coat. Parts that slide stay plain, since
+  // a pattern on an instance is placed by the instance's position.
+  const gloss = world.surface({ color: WHITE, roughness: 0.2, coat: 0.85, shadow: 0.35 })
+  const cobalt = world.surface({ color: COBALT, tone: '#12349f', pattern: 'mottled', scale: 1.1, roughness: 0.28, coat: 0.5, bump: 0.1 })
+  const navy = world.surface({ color: NAVY, roughness: 0.45, coat: 0.3 })
+  const pale = world.surface({ color: '#cfdef4', tone: '#a9c0e6', pattern: 'mat', scale: 8, roughness: 0.3, coat: 0.6, bump: 0.05, shadow: 0.85 })
+  const chrome = world.surface({ color: '#eef2f6', roughness: 0.07, metalness: 1 })
+  const steel = world.surface({ color: '#dfe5ec', pattern: 'brushed', scale: 2, roughness: 0.32, metalness: 1, bump: 0.25 })
+  const brass = world.surface({ color: '#e6b548', roughness: 0.2, metalness: 1 })
+  const rubber = world.surface({ color: '#222a3a', roughness: 0.85 })
+  const lettering = (ink: string) => world.surface({ color: '#000000', map: atlas.texture, mapMode: 'decal', ink, roughness: 0.6, coat: 0.1, decal: true })
+  const whiteInk = lettering('#ffffff')
+  const darkInk = lettering(INK)
+  const flat = (geometry: THREE.BufferGeometry) => geometry.rotateX(-Math.PI / 2)
+
+  // Print. The five flow screens come first, then the sign-in screen and the skeleton, then the lettering.
+  const screenPrints = FLOW.map((screen) => atlas.draw(400, 800, (g, w, h) => paintScreen(g, w, h, screen)))
+  const signInPrint = atlas.draw(400, 800, (g, w, h) => paintScreen(g, w, h, SIGN_IN))
+  const skeletonPrint = atlas.draw(400, 800, (g, w, h) => paintScreen(g, w, h, FLOW[SKELETON], true))
+  const CELL = { w: 55, h: 24 }
+  const labelPrint = atlas.draw(COLS * CELL.w, ROWS * CELL.h, (g) => {
     g.fillStyle = '#fff'
-    const cm = (w - 24) / RULE.cm
-    for (let i = 0; i <= RULE.cm * 5; i++) {
-      const long = i % 5 === 0
-      g.fillRect(12 + (i * cm) / 5 - (long ? 1.2 : 0.8), 0, long ? 2.4 : 1.6, long ? 30 : 17)
-    }
-    g.font = `500 20px ${FONT.mono}`
+    g.font = `700 18px ${FONT.mono}`
     g.textAlign = 'center'
     g.textBaseline = 'middle'
-    for (let i = 1; i < RULE.cm; i++) g.fillText(String(i), 12 + i * cm, 47)
+    for (let i = 0; i < DRAWERS; i++) g.fillText(String(i + 1).padStart(3, '0'), ((i % COLS) + 0.5) * CELL.w, (Math.floor(i / COLS) + 0.5) * CELL.h + 1)
   })
-  const rule = new THREE.Group()
-  rule.position.set(-1.08, 0, 1.5)
-  rule.rotation.y = 0.035
-  const blade = world.box(RULE.length, 0.008, RULE.width, steel, 0.002)
-  blade.position.y = 0.004
-  const graduations = world.bare(world.mesh(atlas.plane(scale, RULE.length).rotateX(-Math.PI / 2), etched))
-  graduations.position.y = 0.0085
-  rule.add(blade, graduations)
-  world.scene.add(rule)
-
-  // The eraser shield: a thin steel plate cut with slots, circles, and a triangle.
-  const plate = new THREE.Shape(pill(0, 0, 0.46, 0.28, 0.03, 4).map(([x, y]) => new THREE.Vector2(x, y)))
-  const cut = (points: readonly P2[]) => plate.holes.push(new THREE.Path(points.map(([x, y]) => new THREE.Vector2(x, y))))
-  cut(pill(-0.1, 0.085, 0.2, 0.022, 0.011, 4))
-  cut(pill(-0.12, 0.035, 0.12, 0.034, 0.006, 2))
-  cut(ring(-0.165, -0.055, 0.034, 18))
-  cut(ring(-0.085, -0.07, 0.019, 14))
-  cut(ring(-0.035, -0.08, 0.011, 10))
-  cut(pill(0.075, 0.05, 0.03, 0.12, 0.015, 4))
-  cut(pill(0.13, 0.05, 0.016, 0.12, 0.008, 3))
-  cut([[0.015, -0.1], [0.105, -0.1], [0.015, -0.035]])
-  cut(pill(0.165, -0.065, 0.07, 0.062, 0.008, 2))
-  const shield = world.mesh(new THREE.ExtrudeGeometry(plate, { depth: 0.004, bevelEnabled: false }).rotateX(-Math.PI / 2), world.surface({ color: '#c2c8d0', pattern: 'brushed', scale: 4, grain: 0, roughness: 0.3, metalness: 1, bump: 0.1 }))
-  shield.position.set(0.3, 0.0004, 1.5)
-  shield.rotation.y = -0.16
-  world.scene.add(shield)
-
-  // The red pencil, its point resting on the sheet's margin under the title block.
-  const pencil = new THREE.Group()
-  const lacquer = world.surface({ color: '#c3271d', roughness: 0.3, coat: 0.6 })
-  const part = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number) => {
-    const mesh = world.mesh(geometry.rotateZ(Math.PI / 2), material)
-    mesh.position.x = x
-    pencil.add(mesh)
-  }
-  const hex = (length: number) => {
-    const geometry = new THREE.CylinderGeometry(0.021, 0.021, length, 6).toNonIndexed()
-    geometry.computeVertexNormals()
-    return geometry
-  }
-  part(new THREE.ConeGeometry(0.0065, 0.035, 14), world.surface({ color: '#d4402f', roughness: 0.8 }), 0.0175)
-  part(new THREE.CylinderGeometry(0.0065, 0.0205, 0.085, 24), world.surface({ color: '#dcbf93', tone: '#c19f6c', pattern: 'wood', scale: 9, roughness: 0.7 }), 0.0775)
-  part(hex(0.74), lacquer, 0.49)
-  part(new THREE.CylinderGeometry(0.0216, 0.0216, 0.02, 24), brass, 0.87)
-  part(hex(0.07), world.surface({ color: '#efe7d2', roughness: 0.35, coat: 0.5 }), 0.915)
-  pencil.position.set(1.02, SHEET.top + 0.0184, 1.225)
-  pencil.rotation.y = -Math.atan2(0.36, 0.92)
-  world.scene.add(pencil)
-
-  // Contact shadows: a soft dark line on the board beside the sheet and each instrument, on the side away from the
-  // lamp. The shadow map cannot hold a shadow this thin at a row's distance.
-  const contact = world.ink({ capacity: 200, color: '#24170a', width: 0.007, halo: 2, opacity: 0.42 })
-  contact.mesh.renderOrder = 0
-  const BOARD_Y = 0.0035
-  /** A point of `object`'s own ground plane, moved the way a shadow falls from `height` and set down at y. */
-  const fallen = (object: THREE.Object3D, x: number, z: number, height: number, y = BOARD_Y) => {
-    const point = new THREE.Vector3(x, 0, z).applyMatrix4(object.matrixWorld)
-    return point.set(point.x + SUN[0] * height + 0.002, y, point.z + SUN[1] * height + 0.002)
-  }
-  const cast = (object: THREE.Object3D, points: readonly P2[], height: number) => contact.line(points.map(([x, z]) => fallen(object, x, z, height)), { closed: true })
-  for (const object of [sheet, rule, shield, pencil]) object.updateMatrixWorld()
-  cast(sheet, box(-SHEET.w / 2, -SHEET.h / 2, SHEET.w / 2, SHEET.h / 2), SHEET.top)
-  cast(rule, box(-RULE.length / 2, -RULE.width / 2, RULE.length / 2, RULE.width / 2), 0.008)
-  cast(shield, plate.getPoints().map((p) => [p.x, -p.y] as const), 0.0044)
-  for (const hole of plate.holes) cast(shield, hole.getPoints().map((p) => [p.x, -p.y] as const), 0.0044)
-  // The pencil's point lies over the sheet and the rest of it over the board, so its shadow is laid in two runs.
-  contact.line([fallen(pencil, 0.03, 0.014, 0.02, INK_Y), fallen(pencil, 0.15, 0.014, 0.02, INK_Y)], { width: 2.2 })
-  contact.line([fallen(pencil, 0.15, 0.014, 0.02), fallen(pencil, 0.95, 0.014, 0.02)], { width: 2.2 })
-
-  // Inks. Every white line on the paper is one ink, the red pencil another, and the faint printed grid a third.
-  const crisp = (ink: Ink) => {
-    (ink.mesh.material as THREE.ShaderMaterial).uniforms.uSoft.value = 0.004
-    return ink
-  }
-  const grid = world.ink({ capacity: 64, color: '#9cc0f4', width: 0.004, opacity: 0.15 })
-  grid.mesh.renderOrder = 1
-  const line = crisp(world.ink({ capacity: 1200, color: WHITE, width: 0.0065, chalk: 0.32, grit: 240 }))
-  line.mesh.renderOrder = 4
-  const red = crisp(world.ink({ capacity: 420, color: RED, width: 0.0085, chalk: 0.85, grit: 120 }))
-  red.mesh.renderOrder = 6
-  const INNER = { u: SHEET.w / 2 - FRAME, v: SHEET.h / 2 - FRAME }
-  for (let i = 1; i < 31; i++) grid.line(flat([[-INNER.u + i * 0.12, -INNER.v], [-INNER.u + i * 0.12, INNER.v]]), { alpha: i % 5 ? 0.55 : 1 })
-  for (let i = 1; i < 21; i++) grid.line(flat([[-INNER.u, -INNER.v + i * 0.12], [INNER.u, -INNER.v + i * 0.12]]), { alpha: i % 5 ? 0.55 : 1 })
-  // The sheet was stored folded in eight. Each fold left a pale line where the blue wore off, with a darker line
-  // beside it where the paper dips.
-  const crease = world.ink({ capacity: 8, color: '#86aee8', width: 0.0035, halo: 2.4, opacity: 0.26 })
-  crease.mesh.renderOrder = 1
-  const edge = { u: SHEET.w / 2 - 0.004, v: SHEET.h / 2 - 0.004 }
-  for (const u of [-1, 0, 1]) {
-    crease.line(flat([[u, -edge.v], [u, edge.v]]))
-    crease.line(flat([[u + 0.008, -edge.v], [u + 0.008, edge.v]]), { color: '#051c47' })
-  }
-  crease.line(flat([[-edge.u, 0], [edge.u, 0]]))
-  crease.line(flat([[-edge.u, -0.008], [edge.u, -0.008]]), { color: '#051c47' })
-  // The layout: each figure's outline set out in hard pencil before any ink. The white ink plots over it. The
-  // phone's footprints have an ink of their own, which fades once the layers leave the paper.
-  const layout = world.ink({ capacity: 280, color: '#bcd3f8', width: 0.0042, opacity: 0.34 })
-  layout.mesh.renderOrder = 1
-  const footprints = world.ink({ capacity: 100, color: '#bcd3f8', width: 0.0042, opacity: 0.34 })
-  footprints.mesh.renderOrder = 1
-  for (let k = 0; k < LAYERS.length; k++) footprints.line(flat(pill(0, 0, 0.5, 1, 0.07).map(([x, y]) => onLayer(k, x, y))), { closed: true })
-  layout.line(flat(box(-INNER.u, INNER.v, INNER.u, -INNER.v)), { closed: true })
-  layout.line(flat(box(TITLE.u0, TITLE.v0, TITLE.u1, REGISTER.v1)), { closed: true })
-  layout.line(flat([[TITLE.u0, TITLE.v1], [TITLE.u1, TITLE.v1]]))
-  layout.line(flat(ring(NODE[0], NODE[1], 0.028, 14)), { closed: true })
-  for (const v of LANES) layout.line(flat([[NODE[0] + 0.08, v], [API.u0, v]]))
-  layout.line(flat(pill(1.47, 0.6, 0.66, 1.2, 0.04, 3)), { closed: true })
-  layout.line(flat(box(API.u0, API.v0, API.u1, API.v1)), { closed: true })
-  layout.line(flat(box(VAULT.u0, VAULT.v0, VAULT.u1, VAULT.v1)), { closed: true })
-  layout.line(flat(box(MATRIX.u0, MATRIX.v1, MATRIX.u0 + MATRIX.cols * MATRIX.du, MATRIX.v1 - MATRIX.rows * MATRIX.dv)), { closed: true })
-  for (let i = 0; i < 5; i++) layout.line(flat(pill(SCREEN.u0 + i * SCREEN.step, SCREEN.v, SCREEN.w, SCREEN.h, 0.035, 4)), { closed: true })
-
-  // Lettering. Each print is one mesh of decal quads that fades in between two clock times.
-  interface Print { quads: THREE.BufferGeometry[]; material: THREE.ShaderMaterial; from: number; to: number; parent: THREE.Object3D; order: number; mesh: THREE.Mesh | null }
-  const prints: Print[] = []
-  const print = (from: number, to: number, color = WHITE, parent: THREE.Object3D = world.scene, order = 5): Print => {
-    const material = world.studio.surface({ color: '#000000', map: atlas.texture, mapMode: 'decal', ink: color, style: 'flat', decal: true })
-    const made: Print = { quads: [], material, from, to, parent, order, mesh: null }
-    prints.push(made)
-    return made
-  }
-  /** Canvas pixels per world unit of lettering, and the space between capitals as a share of the type size. */
-  const DENSITY = 720
-  const TRACK = 0.1
-  /** Letters one line of drafting capitals `cap` tall on the sheet, anchored at (u, v). */
-  const letter = (onto: Print, text: string, u: number, v: number, cap: number, align: 'left' | 'centre' | 'right' = 'left') => {
-    const size = (cap / 0.73) * DENSITY
-    const step = size * (0.6 + TRACK)
-    const pad = size * 0.3
-    const w = Math.ceil(step * text.length + pad * 2)
-    const region = atlas.draw(w, Math.ceil(size * 1.25), (g, _w, h) => {
-      g.fillStyle = '#fff'
-      g.font = `500 ${size}px ${FONT.mono}`
-      g.textAlign = 'center'
-      g.textBaseline = 'middle'
-      Array.from(text).forEach((c, i) => g.fillText(c, pad + step * (i + 0.5), h / 2 + size * 0.04))
-    })
-    const width = w / DENSITY
-    const inset = pad / DENSITY
-    const centre = align === 'left' ? u + width / 2 - inset : align === 'right' ? u - width / 2 + inset : u
-    onto.quads.push(atlas.plane(region, width).rotateX(-Math.PI / 2).translate(centre, INK_Y + 0.0006, SHEET.z - v))
-    return width - inset * 2
-  }
-  /** A figure's caption: its number, its title, and a rule under both. */
-  const caption = (number: number, title: string, u: number, v: number, from: number) => {
-    const onto = print(from, from + 0.07)
-    const head = letter(onto, `FIG. ${number}`, u, v, 0.04)
-    const tail = letter(onto, title, u + head + 0.06, v, 0.03)
-    plot(line, from, from + 0.05, (add) => add(flat([[u, v - 0.045], [u + head + 0.06 + tail, v - 0.045]]), { width: FINE }))
-  }
-
-  // The border: a heavy frame, a trim line, zone ticks between them, and a register target on each side.
-  const ZONES = { across: 8, up: 6 }
-  plot(line, 0.008, 0.12, (add) => add(flat(box(-INNER.u, INNER.v, INNER.u, -INNER.v)), { closed: true, width: HEAVY }))
-  plot(line, 0.03, 0.14, (add) => add(flat(box(-SHEET.w / 2 + TRIM, SHEET.h / 2 - TRIM, SHEET.w / 2 - TRIM, -SHEET.h / 2 + TRIM)), { closed: true, width: FINE }))
-  plot(line, 0.09, 0.17, (add) => {
-    const margin = (TRIM + FRAME) / 2
-    for (const side of [1, -1]) {
-      const v = side * (SHEET.h / 2 - margin)
-      for (let i = 1; i < ZONES.across; i++) {
-        const u = -INNER.u + (i * INNER.u * 2) / ZONES.across
-        if (i * 2 !== ZONES.across) add(flat([[u, side * (SHEET.h / 2 - TRIM)], [u, side * INNER.v]]), { width: FINE })
-      }
-      add(flat(ring(0, v, 0.026, 14)), { closed: true, width: FINE })
-      add(flat([[-0.05, v], [0.05, v]]), { width: HAIR })
-      add(flat([[0, v - 0.045], [0, v + 0.045]]), { width: HAIR })
+  const titlePrint = atlas.draw(860, 112, (g, _w, h) => {
+    g.fillStyle = '#fff'
+    spaced(g, 'API ENDPOINTS', 2, h / 2 + 4, 84, 0.1, 700, FONT.display, 'left')
+  })
+  const countPrint = atlas.draw(330, 140, (g, w, h) => {
+    g.fillStyle = '#fff'
+    g.font = `700 132px ${FONT.display}`
+    g.textAlign = 'right'
+    g.textBaseline = 'middle'
+    g.fillText('220+', w - 2, h / 2 + 6)
+  })
+  const signPrint = (text: string, back: string, fore: string, crossed: boolean) => atlas.draw(448, 136, (g, w, h) => {
+    pill(g, 0, 0, w, h, 26, back)
+    keyIcon(g, 50, h / 2 - 6, 26, fore)
+    if (crossed) {
+      g.strokeStyle = fore
+      g.lineWidth = 9
+      g.beginPath()
+      g.moveTo(32, h - 22)
+      g.lineTo(110, 24)
+      g.stroke()
     }
-    for (const side of [-1, 1]) {
-      const u = side * (SHEET.w / 2 - margin)
-      for (let j = 1; j < ZONES.up; j++) {
-        const v = INNER.v - (j * INNER.v * 2) / ZONES.up
-        if (j * 2 !== ZONES.up) add(flat([[side * (SHEET.w / 2 - TRIM), v], [side * INNER.u, v]]), { width: FINE })
-      }
-      add(flat(ring(u, 0, 0.026, 14)), { closed: true, width: FINE })
-      add(flat([[u, -0.05], [u, 0.05]]), { width: HAIR })
-      add(flat([[u - 0.045, 0], [u + 0.045, 0]]), { width: HAIR })
-    }
+    g.fillStyle = fore
+    spaced(g, text, 124, h / 2 + 3, 42, 0.06, 700, FONT.display, 'left')
   })
-  const zones = print(0.12, 0.2)
-  for (let i = 0; i < ZONES.across; i++) {
-    for (const side of [1, -1]) letter(zones, String(i + 1), -INNER.u + ((i + 0.5) * INNER.u * 2) / ZONES.across, side * (SHEET.h / 2 - (TRIM + FRAME) / 2), 0.034, 'centre')
-  }
-  for (let j = 0; j < ZONES.up; j++) {
-    for (const side of [-1, 1]) letter(zones, 'ABCDEF'[j], side * (SHEET.w / 2 - (TRIM + FRAME) / 2), INNER.v - ((j + 0.5) * INNER.v * 2) / ZONES.up, 0.034, 'centre')
-  }
+  const withPrint = signPrint('WITH TOKEN', ACCENT, '#ffffff', false)
+  const withoutPrint = signPrint('NO TOKEN', AMBER, INK, true)
+  const plate = (text: string, size: number) => atlas.draw(Math.round(text.length * size * 0.78 + 40), Math.round(size * 1.5), (g, w, h) => {
+    g.fillStyle = '#fff'
+    spaced(g, text, w / 2, h / 2 + 3, size, 0.14, 700, FONT.display)
+  })
+  const replayPrint = plate('REPLAY ENGINE', 40)
+  const appPrint = plate('APP', 72)
+  const backendPrint = plate('BACKEND', 64)
+  const credentialPrint = plate('CREDENTIAL', 36)
+  const chevronPrint = atlas.draw(96, 96, (g, w, h) => {
+    g.strokeStyle = '#fff'
+    g.lineWidth = 16
+    g.lineCap = 'round'
+    g.lineJoin = 'round'
+    g.beginPath()
+    g.moveTo(w * 0.34, h * 0.2)
+    g.lineTo(w * 0.68, h * 0.5)
+    g.lineTo(w * 0.34, h * 0.8)
+    g.stroke()
+  })
 
-  // The title block in the frame's lower right corner.
-  const ROWS = [TITLE.v1 - 0.17, TITLE.v1 - 0.34]
-  const CELLS = [TITLE.u0 + 0.6, TITLE.u0 + 0.96]
-  plot(line, 0.16, 0.26, (add) => {
-    add(flat([[TITLE.u0, TITLE.v0], [TITLE.u0, TITLE.v1], [TITLE.u1, TITLE.v1]]), { width: HEAVY })
-    for (const v of ROWS) add(flat([[TITLE.u0, v], [TITLE.u1, v]]))
-    for (const u of CELLS) add(flat([[u, ROWS[1]], [u, TITLE.v0]]))
-  })
-  const title = print(0.22, 0.32)
-  const middle = (TITLE.u0 + TITLE.u1) / 2
-  letter(title, 'BLUE SHIELD OF CALIFORNIA', middle, (TITLE.v1 + ROWS[0]) / 2, 0.04, 'centre')
-  letter(title, 'TITLE', TITLE.u0 + 0.03, ROWS[0] - 0.035, 0.015)
-  letter(title, 'ANDROID APP. SECURITY AND BILLING', middle, ROWS[0] - 0.105, 0.028, 'centre')
-  const fields: [string, string, number][] = [['ROLE', 'SOFTWARE ENGINEER INTERN', TITLE.u0], ['DATE', 'JUN TO AUG 2026', CELLS[0]], ['USERS', '500,000+', CELLS[1]]]
-  for (const [name, value, u] of fields) {
-    letter(title, name, u + 0.03, ROWS[1] - 0.035, 0.015)
-    letter(title, value, u + 0.03, ROWS[1] - 0.105, 0.02)
-  }
+  // The tray: a pale enamel floor inside a rolled cobalt rim, floating on the page.
+  put(world.scene, world.mesh(lying(rounded(TRAY.w - 0.1, TRAY.d - 0.1, TRAY.r - 0.05), 0.12, 0.01, 14), pale), TRAY.x, -0.12, TRAY.z)
+  const rim = rounded(TRAY.w, TRAY.d, TRAY.r)
+  rim.holes.push(trace(new THREE.Path(), TRAY.w - TRAY.rim * 2, TRAY.d - TRAY.rim * 2, TRAY.r - TRAY.rim))
+  put(world.scene, world.mesh(lying(rim, 0.21, 0.03, 14), cobalt), TRAY.x, -0.16, TRAY.z)
 
-  // Figure 1, the exploded phone. Each layer has its own ink, a film it is drawn on, a soft shadow on the paper,
-  // and its name, and the whole layer rises as one.
-  const outline = new THREE.Shape(pill(0, 0, 0.5, 1, 0.07).map(([x, y]) => new THREE.Vector2(x, y)))
-  const layers = LAYERS.map((layer, k) => {
-    const group = new THREE.Group()
-    world.scene.add(group)
-    const from = 0.26 + k * 0.055
-    const local = (points: readonly P2[]) => flat(points.map(([x, y]) => onLayer(k, x, y)))
-    const ink = crisp(world.ink({ capacity: 320, color: WHITE, width: 0.0065, chalk: 0.32, grit: 240 }))
-    ink.mesh.renderOrder = 11 + k * 2
-    group.add(ink.mesh)
-    plot(ink, from, from + 0.055, (add) => PHONE[k]((points, options) => add(local(points), options)))
-    const shade = world.ink({ capacity: 200, color: '#04122e', width: 0.009, halo: 1.6, opacity: 0 })
-    shade.mesh.renderOrder = 2
-    PHONE[k]((points, options = {}) => {
-      if ((options.width ?? 1) >= 1) shade.line(local(points), { closed: options.closed })
-    })
-    const film = world.studio.surface({ color: '#a9c6f5', roughness: 0.55, opacity: 0.04, shadow: 0 })
-    const pane = world.bare(world.mesh(new THREE.ShapeGeometry(outline).scale(PHONE_SCALE, PHONE_SCALE, 1).rotateX(-Math.PI / 2).translate(layer.u, INK_Y - 0.0006, SHEET.z - layer.v), film))
-    pane.renderOrder = 10 + k * 2
-    group.add(pane)
-    const name = print(from + 0.04, from + 0.09, WHITE, group, 11 + k * 2)
-    letter(name, layer.name, layer.u + 0.25 * PHONE_SCALE - 0.18, layer.v + 0.545 * PHONE_SCALE, 0.03)
-    return { ...layer, group, ink, shade, film, pane, from }
-  })
-  // The explosion lines: a dash and dot line from each layer's corner to the same corner of the next layer.
-  const links = crisp(world.ink({ capacity: 72, color: WHITE, width: 0.0065 }))
-  links.mesh.renderOrder = 20
-  const DASHES: readonly P2[] = [[0, 0.2], [0.28, 0.32], [0.4, 0.6], [0.68, 0.72], [0.8, 1]]
-  const joints: { k: number; corner: number; t0: number; t1: number; index: number }[] = []
-  for (let k = 0; k < LAYERS.length - 1; k++) {
-    for (let corner = 0; corner < 4; corner++) {
-      for (const [t0, t1] of DASHES) {
-        const index = links.line([at(0, 0), at(0, 0.01)], { from: 0.44 + k * 0.02 + t0 * 0.02, to: 0.44 + k * 0.02 + t1 * 0.02, width: HAIR, alpha: 0.8 })
-        joints.push({ k, corner, t0, t1, index })
-      }
-    }
-  }
-  caption(1, 'ANDROID APP, EXPLODED', -1.8, -0.19, 0.5)
+  // The cabinet: a cobalt carcass on an inset plinth, a darker field behind the drawers, and the header's lettering.
+  const carcassZ = CAB.face - CAB.d / 2
+  put(world.scene, world.box(CAB.w, CAB.h, CAB.d, cobalt, 0.035), CAB.x, CAB.foot + CAB.h / 2, carcassZ)
+  put(world.scene, world.box(CAB.w - 0.16, CAB.foot, CAB.d - 0.1, navy, 0.01), CAB.x, CAB.foot / 2, carcassZ)
+  put(world.scene, world.bare(world.mesh(new THREE.PlaneGeometry(COLS * PITCH.x + 0.024, ROWS * PITCH.y + 0.024), navy)), CAB.x, FIELD_Y + (ROWS * PITCH.y) / 2, CAB.face + 0.0015)
+  put(world.scene, world.bare(world.mesh(atlas.plane(titlePrint, 1.5), whiteInk)), CAB.x - 0.31, HEADER_Y, CAB.face + 0.002)
+  put(world.scene, world.bare(world.mesh(atlas.plane(countPrint, 0.56), whiteInk)), CAB.x + 0.93, HEADER_Y, CAB.face + 0.002)
 
-  // The key: the credential bundled in the app. It has an ink of its own, so it can leave the phone.
-  const key = crisp(world.ink({ capacity: 48, color: WHITE, width: 0.0065 }))
-  key.mesh.renderOrder = 21
-  key.mesh.scale.setScalar(PHONE_SCALE)
-  const keyShade = world.ink({ capacity: 48, color: '#04122e', width: 0.009, halo: 1.6, opacity: 0 })
-  keyShade.mesh.renderOrder = 3
-  keyShade.mesh.scale.setScalar(PHONE_SCALE)
-  const own = (points: readonly P2[]) => points.map(([x, y]) => new THREE.Vector3(x, 0, -y))
-  plot(key, 0.35, 0.375, (add) => KEY((points, options) => add(own(points), options)))
-  KEY((points, options = {}) => keyShade.line(own(points), { closed: options.closed }))
-
-  // Figure 2, the replay engine. A node by the phone feeds two lanes: one carries the service token and the other
-  // an empty tag. Both end at the API, inside the dashed boundary of the backend.
-  caption(2, 'REPLAY ENGINE', MATRIX.u0, -0.19, 0.9)
-  plot(line, 0.95, 1.02, (add) => {
-    for (const piece of dash([onLayer(0, 0.258, 0.4), [NODE[0] - 0.024, NODE[1] - 0.018]], 0.03, 0.018)) add(flat(piece), { width: FINE })
-    add(flat(ring(NODE[0], NODE[1], 0.028, 14)), { closed: true })
-    add(flat(ring(NODE[0], NODE[1], 0.008, 6)), { closed: true, width: HEAVY })
-  })
-  LANES.forEach((v, k) => {
-    plot(line, 1.07 + k * 0.06, 1.13 + k * 0.06, (add) => {
-      add(flat([[NODE[0] + 0.02, NODE[1] + (k ? -0.02 : 0.02)], [NODE[0] + 0.08, v], [TAG.u - TAG.w / 2, v]]))
-      if (k === 0) add(flat(pill(TAG.u, v, TAG.w, TAG.h, 0.02, 3)), { closed: true })
-      else for (const piece of dash(pill(TAG.u, v, TAG.w, TAG.h, 0.02, 3), 0.024, 0.018, true)) add(flat(piece), { width: FINE })
-      add(flat([[TAG.u + TAG.w / 2, v], [API.u0 - 0.012, v]]))
-      add(flat(arrow([API.u0 - 0.008, v], 1, 0)))
-    })
-  })
-  const lanes = print(1.1, 1.2)
-  letter(lanes, 'SAME SESSION, WITH SERVICE JWT', NODE[0] + 0.12, LANES[0] + 0.052, 0.032)
-  letter(lanes, 'SAME SESSION, WITHOUT SERVICE JWT', NODE[0] + 0.12, LANES[1] - 0.052, 0.032)
-  letter(lanes, 'JWT', TAG.u, LANES[0], 0.03, 'centre')
-  plot(line, 1.05, 1.17, (add) => {
-    for (const piece of dash(pill(1.47, 0.6, 0.66, 1.2, 0.04, 3), 0.05, 0.03, true)) add(flat(piece), { width: FINE })
-    add(flat(box(API.u0, API.v0, API.u1, API.v1)), { closed: true, width: HEAVY })
-    for (let i = 0; i < 3; i++) {
-      add(flat([[API.u0 + 0.06, API.v0 + 0.05 + i * 0.03], [API.u1 - 0.12, API.v0 + 0.05 + i * 0.03]]), { width: HAIR })
-      add(flat(ring(API.u1 - 0.07, API.v0 + 0.05 + i * 0.03, 0.007, 6)), { closed: true, width: FINE })
-    }
-  })
-  const backend = print(1.12, 1.2)
-  letter(backend, 'BACKEND', 1.47, 1.135, 0.036, 'centre')
-  letter(backend, 'API', (API.u0 + API.u1) / 2, API.v0 + 0.21, 0.05, 'centre')
-
-  // The endpoint matrix: a ruled box of 220 ticks that fill in reading order. A seeded pick of them gets a red
-  // pencil ring just after its tick lands.
-  plot(line, 1.2, 1.25, (add) => {
-    add(flat(box(MATRIX.u0, MATRIX.v1, MATRIX.u0 + MATRIX.cols * MATRIX.du, MATRIX.v1 - MATRIX.rows * MATRIX.dv)), { closed: true, width: FINE })
-    for (let col = 2; col < MATRIX.cols; col += 2) add(flat([[MATRIX.u0 + col * MATRIX.du, MATRIX.v1], [MATRIX.u0 + col * MATRIX.du, MATRIX.v1 + 0.014]]), { width: HAIR })
-  })
-  const header = print(1.2, 1.27)
-  letter(header, 'API ENDPOINTS TESTED', MATRIX.u0, MATRIX.v1 + 0.05, 0.03)
-  letter(header, '220+', MATRIX.u0 + MATRIX.cols * MATRIX.du, MATRIX.v1 + 0.05, 0.03, 'right')
-  const count = MATRIX.cols * MATRIX.rows
-  const flagged = new Set<number>()
-  while (flagged.size < RINGED) flagged.add(Math.floor(random() * count))
-  /** A ring as a hand draws it: a little out of round, and run on past where it began. */
-  const scrawl = (u: number, v: number, r: number): P2[] => {
-    const start = random() * Math.PI * 2
-    const wobble = random() * Math.PI * 2
-    return Array.from({ length: 17 }, (_, i) => {
-      const a = start + (i / 15) * Math.PI * 2
-      const reach = r * (1 + 0.1 * Math.sin(a * 2 + wobble) + i * 0.006)
-      return [u + Math.cos(a) * reach, v + Math.sin(a) * reach * 0.92] as const
-    })
-  }
-  for (let i = 0; i < count; i++) {
-    const [u, v] = cell(i % MATRIX.cols, Math.floor(i / MATRIX.cols))
-    const t = lerp(FILL[0], FILL[1], i / count)
-    line.line(flat([[u, v - 0.012], [u, v + 0.012]]), { from: t, to: t + 0.002, width: 1.2 })
-    if (flagged.has(i)) red.line(flat(scrawl(u, v, 0.025)), { from: t + 0.004, to: t + 0.018, width: 0.85 })
-  }
-  red.line(flat(scrawl(MATRIX.u0 + 0.03, -0.055, 0.025)), { from: 1.49, to: 1.51, width: 0.85 })
-  const legend = print(1.5, 1.57, RED)
-  letter(legend, 'RESPONSES MATCHED. TOKEN IGNORED.', MATRIX.u0 + 0.09, -0.055, 0.028)
-
-  // The credential store in the backend: a box with a dashed seat for the key, joined to the API above it.
-  plot(line, 1.55, 1.63, (add) => {
-    add(flat(box(VAULT.u0, VAULT.v0, VAULT.u1, VAULT.v1)), { closed: true, width: HEAVY })
-    for (const piece of dash(pill(KEY_HOME[0], KEY_HOME[1], 0.14, 0.33, 0.03, 3), 0.026, 0.02, true)) add(flat(piece), { width: FINE, alpha: 0.8 })
-    add(flat([[KEY_HOME[0], VAULT.v1 + 0.02], [KEY_HOME[0], API.v0 - 0.02]]))
-    add(flat(arrow([KEY_HOME[0], VAULT.v1 + 0.012], 0, -1)))
-    add(flat(arrow([KEY_HOME[0], API.v0 - 0.012], 0, 1)))
-  })
-  const vault = print(1.58, 1.65)
-  letter(vault, 'CREDENTIALS', KEY_HOME[0], VAULT.v1 - 0.052, 0.026, 'centre')
-  letter(vault, 'AUTH', KEY_HOME[0] + 0.04, (VAULT.v1 + API.v0) / 2, 0.026)
-  // Once the key has gone, a red cross marks its empty seat on the phone's board. The cross rides the board's layer.
-  // When the key is seated in the backend, a red tick goes beside it.
-  const cross = crisp(world.ink({ capacity: 2, color: RED, width: 0.0085, chalk: 0.85, grit: 120 }))
-  cross.mesh.renderOrder = 14
-  layers[1].group.add(cross.mesh)
-  for (const side of [-1, 1]) {
-    cross.line(flat([[KEY_SEAT[0] - side * 0.06, KEY_SEAT[1] - 0.115], [KEY_SEAT[0] + side * 0.06, KEY_SEAT[1] + 0.115]]), { from: 1.75 + (side + 1) * 0.01, to: 1.77 + (side + 1) * 0.01 })
-  }
-  red.line(flat([[VAULT.u1 - 0.125, 0.17], [VAULT.u1 - 0.1, 0.138], [VAULT.u1 - 0.04, 0.225]]), { from: 1.812, to: 1.83, width: 1.2 })
-
-  // Figure 3, the billing and payment plan: five screens joined by arrows and plotted in order, under two brackets.
-  caption(3, 'BILLING AND PAYMENT FLOWS', -1.8, -1.15, 1.94)
-  const screenU = (i: number) => SCREEN.u0 + i * SCREEN.step
-  FLOW.forEach((draw, i) => {
-    const from = 2.04 + i * 0.085
-    const local = (points: readonly P2[]) => flat(points.map(([x, y]) => [screenU(i) + x, SCREEN.v + y] as const))
-    plot(line, from, from + 0.07, (add) => {
-      add(local(pill(0, 0, SCREEN.w, SCREEN.h, 0.035, 4)), { closed: true, width: HEAVY })
-      add(local([[-0.14, 0.222], [0.14, 0.222]]), { width: FINE })
-      add(local([[-0.035, -0.246], [0.035, -0.246]]))
-      draw((points, options) => add(local(points), options))
-    })
-    if (i < FLOW.length - 1) {
-      plot(line, from + 0.07, from + 0.085, (add) => {
-        add(flat([[screenU(i) + SCREEN.w / 2 + 0.03, SCREEN.v], [screenU(i + 1) - SCREEN.w / 2 - 0.034, SCREEN.v]]))
-        add(flat(arrow([screenU(i + 1) - SCREEN.w / 2 - 0.03, SCREEN.v], 1, 0)))
-      })
-    }
-  })
-  const bracket = (label: string, first: number, last: number, from: number) => {
-    const u0 = screenU(first) - SCREEN.w / 2
-    const u1 = screenU(last) + SCREEN.w / 2
-    const v = SCREEN.v + SCREEN.h / 2 + 0.055
-    plot(line, from, from + 0.04, (add) => add(flat([[u0, v - 0.025], [u0, v], [u1, v], [u1, v - 0.025]]), { width: FINE }))
-    letter(print(from + 0.01, from + 0.07), label, (u0 + u1) / 2, v + 0.048, 0.032, 'centre')
-  }
-  bracket('BILLING', 0, 1, 2.2)
-  bracket('PAYMENT', 2, 4, 2.44)
-  letter(print(2.46, 2.53), 'REDESIGNED AND SHIPPED', screenU(4) + SCREEN.w / 2, -1.15, 0.026, 'right')
-
-  // The risk register: a ruled box above the title block with twelve numbered red triangles. Each is struck
-  // through in turn, and a note closes the count.
-  plot(line, 2.38, 2.46, (add) => {
-    add(flat([[REGISTER.u0, REGISTER.v0], [REGISTER.u0, REGISTER.v1], [REGISTER.u1, REGISTER.v1]]), { width: HEAVY })
-    add(flat([[REGISTER.u0, REGISTER.rule], [REGISTER.u1, REGISTER.rule]]))
-    add(flat([[REGISTER.u0, -0.56], [REGISTER.u1, -0.56]]), { width: HAIR })
-    for (let i = 1; i < 6; i++) add(flat([[REGISTER.u0 + i * 0.2, REGISTER.rule], [REGISTER.u0 + i * 0.2, REGISTER.v0]]), { width: HAIR })
-  })
-  letter(print(2.42, 2.5), 'CRASH AND DATA-INTEGRITY RISKS', REGISTER.u0 + 0.03, (REGISTER.v1 + REGISTER.rule) / 2, 0.024)
-  const numbers = print(2.46, 2.56, RED)
-  for (let i = 0; i < RISKS; i++) {
-    const [u, v] = risk(i)
-    const lean = (random() - 0.5) * 0.012
-    red.line(flat([[u - 0.068 + lean, v - 0.05], [u + 0.068 + lean, v - 0.048], [u + lean * 2, v + 0.068]]), { closed: true, from: 2.44 + i * 0.008, to: 2.452 + i * 0.008 })
-    letter(numbers, String(i + 1), u, v - 0.012, 0.024, 'centre')
-    red.line(flat([[u - 0.088, v - 0.052 + lean], [u + 0.09, v + 0.06 - lean]]), { from: struck(i), to: struck(i) + 0.016, width: 1.3 })
-  }
-  letter(print(2.9, 2.95, RED), 'ALL 12 FIXED', REGISTER.u1 - 0.03, (REGISTER.v1 + REGISTER.rule) / 2, 0.024, 'right')
-
-  // Every print becomes one mesh on its parent.
-  for (const made of prints) {
-    made.mesh = world.bare(world.mesh(mergeGeometries(made.quads), made.material))
-    made.mesh.renderOrder = made.order
-    made.parent.add(made.mesh)
+  // The drawers. Each is a white front with a chrome pull and a label holder, on an open blue tray with a lit
+  // lining. A drawer's pull lights blue while it answers as it should. A flawed drawer also has a red shell that
+  // shows while it answers without the token.
+  // Every part of a drawer shares one position, so sliding a drawer writes one number into each part's matrix.
+  const flawed = pickFlawed()
+  const flawOf = new Int16Array(DRAWERS).fill(-1)
+  flawed.forEach((drawer, k) => { flawOf[drawer] = k })
+  const faceZ = 0.003 + FRONT.t
+  const WALL = 0.006
+  const fronts = world.instances(new RoundedBoxGeometry(FRONT.w, FRONT.h, FRONT.t, 1, 0.007).translate(0, 0, 0.003 + FRONT.t / 2), gloss, DRAWERS)
+  const bodies = world.instances(mergeGeometries([
+    new THREE.BoxGeometry(WALL, BODY.h, BODY.d).translate(-BODY.w / 2 + WALL / 2, 0, -BODY.d / 2),
+    new THREE.BoxGeometry(WALL, BODY.h, BODY.d).translate(BODY.w / 2 - WALL / 2, 0, -BODY.d / 2),
+    new THREE.BoxGeometry(BODY.w, BODY.h, WALL).translate(0, 0, -BODY.d + WALL / 2),
+    new THREE.BoxGeometry(BODY.w, WALL, BODY.d).translate(0, -BODY.h / 2 + WALL / 2, -BODY.d / 2),
+  ]).translate(0, -0.004, 0.004), gloss, DRAWERS)
+  const linings = world.instances(new THREE.BoxGeometry(BODY.w - WALL * 2, 0.05, BODY.d - WALL - 0.004).translate(0, -0.01, -BODY.d / 2 + 0.004), world.surface({ color: '#000000', emissive: '#ffffff', glow: 1, roughness: 1, shadow: 0 }), DRAWERS)
+  const pulls = world.instances(lathe([[0.0085, 0], [0.0085, 0.003], [0.0045, 0.006], [0.0045, 0.012], [0.0115, 0.016], [0.0125, 0.021], [0.009, 0.0255], [0, 0.027]], 12).rotateX(Math.PI / 2).translate(0, -0.02, faceZ), chrome, DRAWERS)
+  const holders = world.instances(new THREE.BoxGeometry(0.066, 0.03, 0.004).translate(0, 0.019, faceZ + 0.002), chrome, DRAWERS)
+  const beacons = world.instances(new THREE.SphereGeometry(0.0175, 10, 6).scale(1, 1, 0.8).translate(0, -0.02, faceZ + 0.018), world.surface({ color: '#0a1a40', emissive: '#3d8bff', glow: 2.2, roughness: 0.3, shadow: 0 }), DRAWERS)
+  const alarms = world.instances(new THREE.BoxGeometry(BODY.w + 0.003, BODY.h + 0.003, BODY.d).translate(0, -0.004, -BODY.d / 2 + 0.004), world.surface({ color: '#3a0605', emissive: RED, glow: 1.5, roughness: 0.5, shadow: 0 }), FLAWED)
+  const drawerParts = [fronts, bodies, linings, pulls, holders]
+  world.scene.add(fronts, bodies, world.bare(linings), world.bare(pulls), world.bare(holders), world.bare(beacons), world.bare(alarms))
+  const LINING = [0.04, 0.3, 1.35] as const
+  const random = mulberry32(31)
+  for (let i = 0; i < DRAWERS; i++) {
+    const x = drawerX(i % COLS)
+    const y = drawerY(Math.floor(i / COLS))
+    for (const part of drawerParts) seat(part, i, x, y, CAB.face)
+    seat(beacons, i, x, y, CAB.face, 0)
+    fronts.setColorAt(i, tint.setScalar(0.955 + random() * 0.045))
+    linings.setColorAt(i, tint.setRGB(...LINING))
+    bodies.setColorAt(i, tint.setRGB(0.1, 0.36, 1))
   }
 
-  const inks = [line, red, links, key, cross, ...layers.map((layer) => layer.ink)]
-  const anchors = { lanes: at(0.2, (LANES[0] + LANES[1]) / 2), vault: at(KEY_HOME[0], VAULT.v0 + 0.06), flow: at(screenU(2), SCREEN.v + SCREEN.h / 2), risks: at(risk(3)[0], risk(3)[1] + 0.06) }
-  const a = new THREE.Vector3()
-  const b = new THREE.Vector3()
-  const p = new THREE.Vector3()
-  const q = new THREE.Vector3()
-  let lifted = -1
+  // The label cards: one mesh of 220 paper cards, each printed with its endpoint's number. A card's four corners
+  // move with its drawer.
+  const CARD_Z = CAB.face + faceZ + 0.0046
+  const labelPosition = new Float32Array(DRAWERS * 12)
+  const labelUv = new Float32Array(DRAWERS * 8)
+  const labelIndex: number[] = []
+  for (let i = 0; i < DRAWERS; i++) {
+    const col = i % COLS
+    const row = Math.floor(i / COLS)
+    const x = drawerX(col)
+    const y = drawerY(row) + 0.019
+    const u0 = lerp(labelPrint.u0, labelPrint.u1, col / COLS)
+    const u1 = lerp(labelPrint.u0, labelPrint.u1, (col + 1) / COLS)
+    const vTop = lerp(labelPrint.v1, labelPrint.v0, row / ROWS)
+    const vLow = lerp(labelPrint.v1, labelPrint.v0, (row + 1) / ROWS)
+    labelPosition.set([x - 0.029, y - 0.0115, CARD_Z, x + 0.029, y - 0.0115, CARD_Z, x + 0.029, y + 0.0115, CARD_Z, x - 0.029, y + 0.0115, CARD_Z], i * 12)
+    labelUv.set([u0, vLow, u1, vLow, u1, vTop, u0, vTop], i * 8)
+    labelIndex.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3)
+  }
+  const labelGeometry = new THREE.BufferGeometry()
+  const labelAttribute = new THREE.BufferAttribute(labelPosition, 3).setUsage(THREE.DynamicDrawUsage)
+  labelGeometry.setAttribute('position', labelAttribute)
+  labelGeometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(DRAWERS * 12).map((_, k) => (k % 3 === 2 ? 1 : 0)), 3))
+  labelGeometry.setAttribute('uv', new THREE.BufferAttribute(labelUv, 2))
+  labelGeometry.setIndex(labelIndex)
+  const labels = world.bare(world.mesh(labelGeometry, world.surface({ color: '#fbf8ef', tone: '#ece5d3', pattern: 'paper', scale: 9, roughness: 0.85, bump: 0.15, map: atlas.texture, mapMode: 'ink', ink: INK, shadow: 0.35 })))
+  labels.frustumCulled = false
+  world.scene.add(labels)
+
+  // Glows: soft additive light around the scanner's strip, the status lights, and the safe's lamp.
+  const glow = world.ink({ capacity: 40, color: '#ffffff', width: 0.012, blend: 'light', power: 1.1, halo: 6, minPx: 0.5 })
+  const origin = new THREE.Vector3()
+
+  // The rail: two chrome rods across the cabinet's face, held off it by a bracket at each end.
+  const railLength = CAB.w + 0.02
+  const rod = () => new THREE.CylinderGeometry(0.011, 0.011, railLength, 14).rotateZ(Math.PI / 2)
+  const railParts: THREE.BufferGeometry[] = [rod().translate(CAB.x, SCAN.low, SCAN.z), rod().translate(CAB.x, SCAN.high, SCAN.z)]
+  for (const x of [CAB.x - CAB.w / 2 + 0.02, CAB.x + CAB.w / 2 - 0.02]) for (const y of [SCAN.low, SCAN.high]) railParts.push(new THREE.BoxGeometry(0.03, 0.05, 0.11).translate(x, y, SCAN.z - 0.045))
+  world.scene.add(world.mesh(mergeGeometries(railParts), chrome))
+
+  // The scanner, which is the replay engine: a bar between the rails with a lit strip down its face, a carriage
+  // with its name plate, and a sign in a yoke above the cabinet that turns over to change its state.
+  const scanner = put(world.scene, new THREE.Group(), SCAN.left, 0, SCAN.z)
+  const barLength = SCAN.high - SCAN.low
+  const barY = (SCAN.high + SCAN.low) / 2
+  put(scanner, world.box(0.068, barLength + 0.06, 0.036, cobalt, 0.012), 0, barY, -0.004)
+  const stripMaterial = world.studio.surface({ color: '#05102e', emissive: '#ffffff', glow: 1, roughness: 0.4, shadow: 0 })
+  put(scanner, world.bare(world.mesh(new THREE.PlaneGeometry(0.03, barLength - 0.12), stripMaterial)), 0, barY - 0.01, 0.0145)
+  put(scanner, world.box(0.46, 0.1, 0.07, cobalt, 0.014), 0, SCAN.high, 0)
+  put(scanner, world.box(0.13, 0.05, 0.06, cobalt, 0.012), 0, SCAN.low, 0)
+  put(scanner, world.bare(world.box(0.42, 0.07, 0.006, steel, 0.002)), 0, SCAN.high, 0.037)
+  put(scanner, world.bare(world.mesh(atlas.plane(replayPrint, 0.39), darkInk)), 0, SCAN.high, 0.0405)
+  const yokeY = SCAN.high + 0.06
+  const post = SIGN.y - yokeY
+  put(scanner, world.mesh(mergeGeometries([
+    new THREE.BoxGeometry(SIGN.w + 0.1, 0.022, 0.03).translate(0, yokeY, 0),
+    new THREE.CylinderGeometry(0.009, 0.009, post, 10).translate(-SIGN.w / 2 - 0.035, yokeY + post / 2, 0),
+    new THREE.CylinderGeometry(0.009, 0.009, post, 10).translate(SIGN.w / 2 + 0.035, yokeY + post / 2, 0),
+    new THREE.CylinderGeometry(0.012, 0.012, SIGN.w + 0.09, 10).rotateZ(Math.PI / 2).translate(0, SIGN.y, 0),
+  ]), chrome), 0, 0, 0)
+  const sign = put(scanner, new THREE.Group(), 0, SIGN.y, 0)
+  sign.add(world.box(SIGN.w, SIGN.h, 0.032, gloss, 0.012))
+  const lit = world.surface({ color: '#000000', map: atlas.texture, mapMode: 'print', style: 'flat', shadow: 0 })
+  put(sign, world.bare(world.mesh(atlas.plane(withPrint, SIGN.w - 0.03), lit)), 0, 0, 0.0166)
+  put(sign, world.bare(world.mesh(atlas.plane(withoutPrint, SIGN.w - 0.03).rotateX(Math.PI), lit)), 0, 0, -0.0166)
+  const scanGlow = [ACCENT, AMBER].map((color) => glow.line([origin, origin], { color, width: 1.5 }))
+  const BLUE_LIGHT = linear('#58a2ff')
+  const AMBER_LIGHT = linear(AMBER)
+
+
+  // The dock: a cobalt block with a sloped front that carries the twelve status lights and the name plate, and a
+  // wedge that the phone leans on.
+  const easel = stand(DOCK)
+  const dockProfile = new THREE.Shape([new THREE.Vector2(-0.34, 0), new THREE.Vector2(0.26, 0), new THREE.Vector2(0.26, DOCK.h), new THREE.Vector2(-0.12, DOCK.h), new THREE.Vector2(-0.34, 0.07)])
+  const run = 0.5 * Math.tan(PHONE.lean)
+  const wedgeProfile = new THREE.Shape([new THREE.Vector2(0.03, DOCK.h - 0.01), new THREE.Vector2(0.24, DOCK.h - 0.01), new THREE.Vector2(0.08 + run, DOCK.h + 0.5), new THREE.Vector2(0.03 + run, DOCK.h + 0.5)])
+  easel.add(world.mesh(extrude(dockProfile, DOCK.w, 0.016, 4).rotateY(Math.PI / 2).translate(-DOCK.w / 2, 0, 0), cobalt))
+  easel.add(world.mesh(extrude(wedgeProfile, 0.26, 0.012, 4).rotateY(Math.PI / 2).translate(-0.13, 0, 0), cobalt))
+  put(easel, world.box(0.5, 0.03, 0.022, chrome, 0.008), 0, DOCK.h + 0.015, -0.03 + PHONE.t + 0.022)
+  const slope = put(easel, new THREE.Group(), 0, 0.185, 0.23)
+  slope.rotation.x = -0.763
+  put(slope, world.box(0.92, 0.078, 0.008, world.surface({ color: '#0c1633', roughness: 0.15, coat: 0.8 }), 0.003), 0, LIGHT_Y, 0.003)
+  put(slope, world.bare(world.box(0.4, 0.125, 0.008, steel, 0.003)), 0, -0.07, 0.003)
+  put(slope, world.bare(world.mesh(atlas.plane(appPrint, 0.2), darkInk)), 0, -0.07, 0.0075)
+  const lights = world.instances(new THREE.SphereGeometry(0.024, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.75), world.surface({ color: '#0d1322', emissive: '#ffffff', glow: 1, roughness: 0.25, coat: 0.6, shadow: 0 }), LIGHTS)
+  const lightX = (k: number) => (k - (LIGHTS - 1) / 2) * 0.072
+  for (let k = 0; k < LIGHTS; k++) seat(lights, k, lightX(k), LIGHT_Y, 0.007)
+  slope.add(world.bare(lights))
+  const LIGHT = { amber: linear(AMBER).map((c) => c * 1.9), blue: linear('#3f8cff').map((c) => c * 2.4) }
+
+  // The phone: a metal body, a dark face, the screens stacked behind a mask with rounded corners, a camera, a
+  // glass, and a hook on its side that holds the key.
+  const phone = put(easel, new THREE.Group(), 0, DOCK.h, -0.03)
+  phone.rotation.x = -PHONE.lean
+  const face = rounded(PHONE.w - 0.02, PHONE.h - 0.02, 0.05)
+  const mask = rounded(PHONE.w - 0.02, PHONE.h - 0.02, 0.05)
+  mask.holes.push(trace(new THREE.Path(), SCREEN.w - 0.008, SCREEN.h - 0.008, 0.036))
+  const black = world.surface({ color: '#0b0d12', roughness: 0.12, coat: 1 })
+  const metal = world.surface({ color: '#cfd8e6', roughness: 0.3, metalness: 0.85 })
+  put(phone, world.mesh(extrude(rounded(PHONE.w, PHONE.h, 0.06), PHONE.t, 0.014, 12), metal), 0, PHONE.h / 2, 0)
+  put(phone, world.bare(world.mesh(new THREE.ShapeGeometry(face, 12), black)), 0, PHONE.h / 2, PHONE.t + 0.0006)
+  put(phone, world.bare(world.mesh(new THREE.ShapeGeometry(mask, 12), black)), 0, PHONE.h / 2, PHONE.t + 0.0056)
+  put(phone, world.bare(world.mesh(new THREE.CircleGeometry(0.014, 20), black)), 0, PHONE.h / 2 + SCREEN.h / 2 - 0.034, PHONE.t + 0.006)
+  put(phone, world.bare(world.mesh(new THREE.ShapeGeometry(face, 12), world.surface({ color: '#ffffff', opacity: 0.02, roughness: 0.03, coat: 1, shadow: 0 }))), 0, PHONE.h / 2, PHONE.t + 0.0064).renderOrder = 12
+  for (const [y, length] of [[0.74, 0.16], [0.56, 0.09]]) put(phone, world.bare(world.box(0.012, length, 0.02, metal, 0.005)), PHONE.w / 2 + 0.002, y, PHONE.t / 2)
+  const HOOK = { x: PHONE.w / 2 + 0.11, y: 0.93 }
+  put(phone, world.mesh(mergeGeometries([
+    new THREE.BoxGeometry(0.13, 0.02, 0.012).translate(PHONE.w / 2 + 0.055, HOOK.y, PHONE.t / 2),
+    new THREE.CylinderGeometry(0.009, 0.009, 0.06, 10).rotateX(Math.PI / 2).translate(HOOK.x, HOOK.y, PHONE.t / 2 + 0.03),
+    new THREE.SphereGeometry(0.013, 10, 8).translate(HOOK.x, HOOK.y, PHONE.t / 2 + 0.06),
+  ]), chrome), 0, 0, 0)
+  // Every screen hangs from the display's right edge, so a new one pushes in from the right as a page does.
+  const screenPlane = (region: Region, k: number) => {
+    const material = world.studio.surface({ color: '#000000', map: atlas.texture, mapMode: 'print', style: 'flat', shadow: 0 })
+    const mesh = put(phone, world.bare(world.mesh(atlas.fit(new THREE.PlaneGeometry(SCREEN.w, SCREEN.h).translate(-SCREEN.w / 2, 0, 0), region), material)), SCREEN.w / 2, PHONE.h / 2, PHONE.t + 0.0016 + k * 0.0006)
+    mesh.renderOrder = 2 + k
+    return { mesh, material, region }
+  }
+  const signIn = screenPlane(signInPrint, 0)
+  const pages = screenPrints.map((region, k) => screenPlane(k === SKELETON ? skeletonPrint : region, k + 1))
+
+  // The screen cards: glass slabs the size of the display, each printed with one screen of the flow. They stand
+  // between two chrome rails on a track whose chevrons join each screen to the next.
+  easel.updateWorldMatrix(true, true)
+  const phoneTurn = phone.getWorldQuaternion(new THREE.Quaternion())
+  const cardStart = phone.localToWorld(new THREE.Vector3(0, PHONE.h / 2, PHONE.t + 0.0225))
+  const cardTurn = new THREE.Quaternion().setFromEuler(new THREE.Euler(-ROW.lean, ROW.turn, 0, 'YXZ'))
+  const cardRest = Array.from({ length: CARDS }, (_, k) => new THREE.Vector3(0, SCREEN.h / 2 + 0.015, 0).applyQuaternion(cardTurn).add(new THREE.Vector3(ROW.x + k * ROW.pitch, ROW.foot, ROW.z)))
+  const slab = world.keep(extrude(rounded(SCREEN.w + 0.03, SCREEN.h + 0.03, 0.045), 0.014, 0.005, 10).translate(0, 0, -0.014))
+  const glassEdge = world.surface({ color: '#5f9bf5', roughness: 0.1, coat: 1 })
+  const printed = world.surface({ color: '#000000', map: atlas.texture, mapMode: 'print', roughness: 0.22, coat: 0.7 })
+  const fillMaterial = world.studio.surface({ color: '#000000', map: atlas.texture, mapMode: 'print', roughness: 0.22, coat: 0.7 })
+  // A lit print is dimmed through its vertex colour, so the lamp does not bleach a screen's pale greys.
+  const shaded = <G extends THREE.BufferGeometry>(geometry: G) => geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 3).fill(0.74), 3)) as G
+  const cards = Array.from({ length: CARDS }, (_, k) => {
+    const card = put(world.scene, new THREE.Group(), 0, 0, 0)
+    card.add(new THREE.Mesh(slab, glassEdge))
+    put(card, world.bare(world.mesh(shaded(atlas.plane(k === SKELETON ? skeletonPrint : screenPrints[k], SCREEN.w)), printed)), 0, 0, 0.0008).renderOrder = 3
+    return card
+  })
+  // The skeleton card's content hangs from its top edge and fills downward over the skeleton.
+  const fill = put(cards[SKELETON], world.bare(world.mesh(shaded(atlas.fit(new THREE.PlaneGeometry(SCREEN.w, SCREEN.h).translate(0, -SCREEN.h / 2, 0), screenPrints[SKELETON])), fillMaterial)), 0, SCREEN.h / 2, 0.0014)
+  fill.renderOrder = 4
+  const TRACK = { x0: DOCK.x + DOCK.w / 2 + 0.02, x1: ROW.x + (CARDS - 1) * ROW.pitch + 0.36, z: ROW.z + 0.2 }
+  const trackX = (TRACK.x0 + TRACK.x1) / 2
+  const trackLength = TRACK.x1 - TRACK.x0
+  put(world.scene, world.box(trackLength, 0.018, 0.4, cobalt, 0.008), trackX, 0.009, ROW.z + 0.1)
+  world.scene.add(world.mesh(mergeGeometries([
+    new THREE.BoxGeometry(trackLength - 0.04, 0.03, 0.03).translate(trackX, 0.033, ROW.z - 0.045),
+    new THREE.BoxGeometry(trackLength - 0.04, 0.016, 0.02).translate(trackX, 0.026, ROW.z + 0.035),
+  ]), chrome))
+  world.scene.add(world.bare(world.mesh(mergeGeometries(Array.from({ length: CARDS }, (_, k) => flat(atlas.plane(chevronPrint, 0.11)).translate(ROW.x + (k - 0.5) * ROW.pitch, 0.0186, TRACK.z))), whiteInk)))
+
+  // The key, which is the credential: brass, with a paper tag that hangs level however the key turns.
+  const key = put(world.scene, new THREE.Group(), 0, 0, 0)
+  key.add(world.mesh(mergeGeometries([
+    new THREE.TorusGeometry(0.062, 0.017, 12, 36),
+    new THREE.CylinderGeometry(0.014, 0.014, 0.27, 14).rotateZ(-Math.PI / 2).translate(0.2, 0, 0),
+    new THREE.CylinderGeometry(0.022, 0.022, 0.014, 16).rotateZ(-Math.PI / 2).translate(0.092, 0, 0),
+    new THREE.CylinderGeometry(0.02, 0.02, 0.012, 16).rotateZ(-Math.PI / 2).translate(0.112, 0, 0),
+    new THREE.BoxGeometry(0.03, 0.085, 0.016).translate(0.305, -0.05, 0),
+    new THREE.BoxGeometry(0.03, 0.06, 0.016).translate(0.262, -0.038, 0),
+    new THREE.SphereGeometry(0.017, 12, 8).translate(0.338, 0, 0),
+  ]), brass))
+  key.scale.setScalar(KEY_SCALE)
+  const tag = put(key, new THREE.Group(), 0, 0, 0)
+  const tagCard = put(tag, new THREE.Group(), 0.1, -0.14, 0.02)
+  tagCard.rotation.z = -0.25
+  tagCard.add(world.box(0.17, 0.062, 0.004, world.surface({ color: '#fbf8ef', tone: '#e9e1cd', pattern: 'paper', scale: 6, roughness: 0.85, bump: 0.2 }), 0.0015))
+  put(tagCard, world.bare(world.mesh(atlas.plane(credentialPrint, 0.14), darkInk)), 0.008, 0, 0.0026)
+  put(tag, world.mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.085, 6).rotateZ(0.75).translate(0.045, -0.085, 0.02), cobalt), 0, 0, 0)
+  const tagTurn = new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP, -0.25)
+  const hang = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2)
+
+  // The safe, which is the backend: a cobalt shell with a lit lining, an engraved plate, a status lamp, rubber
+  // feet, and a door on two hinges with a knurled chrome wheel.
+  const safe = stand(SAFE)
+  const shell = rounded(SAFE.w, SAFE.h, 0.05)
+  shell.holes.push(trace(new THREE.Path(), DOOR.w, DOOR.h, 0.02, 0, DOOR.y - SAFE.foot - SAFE.h / 2))
+  put(safe, world.mesh(extrude(shell, SAFE.d, 0.016, 12), cobalt), 0, SAFE.foot + SAFE.h / 2, -SAFE.d / 2)
+  put(safe, world.box(SAFE.w - 0.04, SAFE.h - 0.04, 0.03, cobalt, 0.01), 0, SAFE.foot + SAFE.h / 2, -SAFE.d / 2 + 0.02)
+  put(safe, world.bare(world.mesh(new THREE.BoxGeometry(DOOR.w + 0.02, DOOR.h + 0.02, SAFE.d - 0.07), world.surface({ color: '#dfe9fb', roughness: 0.5, emissive: '#b9d1ff', glow: 0.4, side: THREE.BackSide, shadow: 0 }))), 0, DOOR.y, 0.012)
+  safe.add(world.mesh(mergeGeometries([-1, 1].flatMap((sx) => [-1, 1].map((sz) => new THREE.CylinderGeometry(0.05, 0.055, SAFE.foot, 16).translate(sx * 0.26, SAFE.foot / 2, sz * 0.19)))), rubber))
+  const plateY = SAFE.foot + SAFE.h - 0.11
+  put(safe, world.bare(world.box(0.5, 0.12, 0.01, steel, 0.004)), -0.045, plateY, SAFE.d / 2 + 0.003)
+  put(safe, world.bare(world.mesh(atlas.plane(backendPrint, 0.42), darkInk)), -0.045, plateY, SAFE.d / 2 + 0.0085)
+  const lampMaterial = world.studio.surface({ color: '#0d1322', emissive: '#ffffff', glow: 1, roughness: 0.25, coat: 0.6, shadow: 0 })
+  put(safe, world.bare(world.mesh(new THREE.SphereGeometry(0.024, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), lampMaterial)), 0.275, plateY, SAFE.d / 2 + 0.002)
+  const hingeX = DOOR.w / 2 + 0.03
+  safe.add(world.mesh(mergeGeometries([
+    new THREE.CylinderGeometry(0.017, 0.017, 0.1, 14).translate(hingeX, DOOR.y + 0.15, SAFE.d / 2 + 0.02),
+    new THREE.CylinderGeometry(0.017, 0.017, 0.1, 14).translate(hingeX, DOOR.y - 0.15, SAFE.d / 2 + 0.02),
+    new THREE.CylinderGeometry(0.008, 0.008, 0.08, 8).rotateX(Math.PI / 2).translate(0, 0.535 + 0.045 * KEY_SCALE, -0.07),
+  ]), chrome))
+  const door = put(safe, new THREE.Group(), hingeX, DOOR.y, SAFE.d / 2 + 0.004)
+  const doorX = -hingeX
+  put(door, world.mesh(extrude(rounded(DOOR.w + 0.06, DOOR.h + 0.06, 0.035), DOOR.t, 0.012, 10), cobalt), doorX, 0, 0)
+  put(door, world.box(DOOR.w - 0.05, DOOR.h - 0.05, 0.022, steel, 0.006), doorX, 0, -0.01)
+  door.add(world.bare(world.mesh(mergeGeometries([-1, 1].flatMap((sx) => [-1, 1].map((sy) => new THREE.SphereGeometry(0.014, 10, 8).scale(1, 1, 0.5).translate(doorX + sx * (DOOR.w / 2 - 0.02), sy * (DOOR.h / 2 - 0.02), DOOR.t)))), chrome)))
+  const wheel = put(door, new THREE.Group(), doorX, 0, DOOR.t + 0.045)
+  wheel.add(world.mesh(new THREE.TorusGeometry(0.125, 0.017, 14, 48), world.surface({ color: '#eef2f6', pattern: 'knurl', scale: 110, roughness: 0.28, metalness: 1, bump: 0.6 })))
+  wheel.add(world.mesh(mergeGeometries([
+    ...[0, 1, 2].map((k) => new THREE.CylinderGeometry(0.009, 0.009, 0.25, 10).rotateZ((k * Math.PI) / 3)),
+    new THREE.CylinderGeometry(0.04, 0.045, 0.05, 24).rotateX(Math.PI / 2),
+    new THREE.CylinderGeometry(0.02, 0.02, 0.05, 12).rotateX(Math.PI / 2).translate(0, 0, -0.035),
+  ]), chrome))
+  const lampGlow = glow.dot(safe.localToWorld(new THREE.Vector3(0.275, plateY, SAFE.d / 2 + 0.03)), { color: '#4d9bff', width: 1.6, alpha: 0 })
+
+  // Each of the dock's lights has an amber glow and a blue one.
+  slope.updateWorldMatrix(true, false)
+  const lightGlow = Array.from({ length: LIGHTS }, (_, k) => {
+    const at = slope.localToWorld(new THREE.Vector3(lightX(k), LIGHT_Y, 0.03))
+    return [glow.dot(at, { color: AMBER, width: 1.25 }), glow.dot(at, { color: '#3f8cff', width: 1.25, alpha: 0 })]
+  })
+
+  // The key's trip: off the hook, across the tray in an arc, down in front of the safe, and onto the peg inside.
+  safe.updateWorldMatrix(true, false)
+  const safeTurn = safe.getWorldQuaternion(new THREE.Quaternion())
+  const keyAt = [
+    phone.localToWorld(new THREE.Vector3(HOOK.x, HOOK.y - 0.045 * KEY_SCALE, PHONE.t / 2 + 0.03)),
+    new THREE.Vector3(),
+    new THREE.Vector3(),
+    safe.localToWorld(new THREE.Vector3(-0.02, 0.535, SAFE.d / 2 + 0.32)),
+    safe.localToWorld(new THREE.Vector3(0, 0.535, -0.05)),
+  ]
+  keyAt[1].copy(keyAt[0]).add(new THREE.Vector3(0.3, 0.5, 0.35))
+  // The arc ends moving straight into the safe, so the key does not turn a corner at its mouth.
+  keyAt[2].copy(keyAt[3]).sub(keyAt[4]).normalize().multiplyScalar(0.42).add(keyAt[3]).add(new THREE.Vector3(-0.2, 0.32, 0))
+  const keyTurn = [phoneTurn.clone().multiply(hang), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -0.2), safeTurn.clone().multiply(hang)]
+
+  // What was last written for each moving part, so a frame writes only what changed.
+  const drawn = new Float32Array(DRAWERS).fill(-1)
+  const shone = new Float32Array(DRAWERS)
+  const partArrays = drawerParts.map((part) => part.instanceMatrix.array)
+  const shutAt = (k: number) => lerp(FIX.shut[0], FIX.shut[1] - SHUT_SPAN, k / (FLAWED - 1))
+  const point = new THREE.Vector3()
+  const pointB = new THREE.Vector3()
+  const alarmed = new Float32Array(FLAWED).fill(-1)
+  let lightsAt = -1
+  let scanAt = NaN
+  let flipAt = -1
+  let sealedAt = -1
+  const anchorReplay = new THREE.Vector3()
+  const anchorSafe = safe.localToWorld(new THREE.Vector3(0, SAFE.foot + SAFE.h + 0.03, 0.1))
+  const anchorFlow = new THREE.Vector3()
+  const anchorRisks = slope.localToWorld(new THREE.Vector3(0.25, LIGHT_Y, 0.03))
+
+  /** Slides drawer `i` to `out` world units in front of the cabinet's face. Returns whether it moved. */
+  const slide = (i: number, out: number) => {
+    if (Math.abs(out - drawn[i]) < 1e-5) return false
+    drawn[i] = out
+    for (const array of partArrays) array[i * 16 + 14] = CAB.face + out
+    for (let corner = 0; corner < 4; corner++) labelPosition[i * 12 + corner * 3 + 2] = CARD_Z + out
+    return true
+  }
 
   return world.finish((state) => {
-    // A row shows the finished drawing, which is the journey's last moment.
-    const journey = state.frame.mode === 'journey'
-    const time = journey ? state.clock : 4
-    for (let i = 0; i < inks.length; i++) inks[i].reveal(time)
-    for (let i = 0; i < prints.length; i++) {
-      const made = prints[i]
-      const shown = glide(time, made.from, made.to)
-      made.material.uniforms.uOpacity.value = shown
-      if (made.mesh) made.mesh.visible = shown > 0
-    }
+    const { frame } = state
+    const journey = frame.mode === 'journey'
+    const arrival = journey ? state.act('arrival') : 1
+    const work = journey ? state.act('work') : HOME_WORK
+    const impact = journey ? state.act('impact') : 0
 
-    // The phone's layers rise off the sheet, each with its shadow sliding out from under it. On a row they spread
-    // further while the pointer is over the world.
-    const lift = glide(time, LIFT[0], LIFT[1]) * (journey ? 1 : 1 + 0.4 * state.frame.hover)
-    for (let i = 0; i < layers.length; i++) {
-      const layer = layers[i]
-      const height = lift * layer.h
-      layer.group.position.y = height
-      layer.shade.mesh.position.set(SUN[0] * height, -0.0005, SUN[1] * height)
-      layer.shade.opacity(0.7 * smooth(ramp(height, 0.004, 0.05)))
-      const drawn = ramp(time, layer.from, layer.from + 0.055)
-      layer.film.uniforms.uOpacity.value = 0.04 * drawn
-      layer.pane.visible = drawn > 0
-    }
-    footprints.opacity(0.34 * Math.max(0, 1 - lift))
-    if (lift !== lifted) {
-      lifted = lift
-      for (let i = 0; i < joints.length; i++) {
-        const joint = joints[i]
-        const lower = LAYERS[joint.k]
-        const upper = LAYERS[joint.k + 1]
-        const from = CORNERS[joint.k][joint.corner]
-        const to = CORNERS[joint.k + 1][joint.corner]
-        a.set(lower.u + from[0] * PHONE_SCALE, INK_Y + lift * lower.h, SHEET.z - lower.v - from[1] * PHONE_SCALE)
-        b.set(upper.u + to[0] * PHONE_SCALE, INK_Y + lift * upper.h, SHEET.z - upper.v - to[1] * PHONE_SCALE)
-        links.move(joint.index, p.lerpVectors(a, b, joint.t0), q.lerpVectors(a, b, joint.t1))
+    // The scanner. A front runs along the rail on each pass, and the scanner follows it between the rail's ends.
+    const front1 = lerp(SCAN.left - 0.2, SCAN.right + TAIL, ramp(work, PASS_ONE[0], PASS_ONE[1]))
+    const front2 = lerp(SCAN.right + 0.2, SCAN.left - TAIL, ramp(work, PASS_TWO[0], PASS_TWO[1]))
+    const second = work >= FLIP[0]
+    const flip = glide(work, FLIP[0], FLIP[1])
+    scanner.position.x = work <= 0
+      ? lerp(SCAN.left + 1.7, SCAN.left, glide(arrival, 0.25, 0.62))
+      : second ? smax(smin(front2, SCAN.right, 0.2), SCAN.left, 0.2) : smin(smax(front1, SCAN.left, 0.2), SCAN.right, 0.2)
+    sign.rotation.x = flip * Math.PI
+    stripMaterial.uniforms.uEmissive.value.set(lerp(BLUE_LIGHT[0], AMBER_LIGHT[0], flip), lerp(BLUE_LIGHT[1], AMBER_LIGHT[1], flip), lerp(BLUE_LIGHT[2], AMBER_LIGHT[2], flip)).multiplyScalar(lerp(1.7, 1.45, flip))
+    if (scanner.position.x !== scanAt || flip !== flipAt) {
+      scanAt = scanner.position.x
+      flipAt = flip
+      point.set(scanAt, barY - 0.01 - (barLength - 0.14) / 2, SCAN.z + 0.03)
+      pointB.set(scanAt, barY - 0.01 + (barLength - 0.14) / 2, SCAN.z + 0.03)
+      for (let k = 0; k < 2; k++) {
+        glow.move(scanGlow[k], point, pointB)
+        glow.fade(scanGlow[k], k === 0 ? 1 - flip : flip * 0.5)
       }
     }
 
-    // The key rides the phone's board until the work act carries it over the sheet and sets it down in the backend.
-    const flown = glide(time, FLIGHT[0], FLIGHT[1])
-    const aloft = lift * LAYERS[1].h * (1 - flown) + Math.sin(Math.PI * flown) * 0.3
-    const u = lerp(KEY_SEAT[0], KEY_HOME[0], flown)
-    const v = lerp(KEY_SEAT[1], KEY_HOME[1], flown)
-    key.mesh.position.set(u, INK_Y + aloft, SHEET.z - v)
-    key.mesh.rotation.y = Math.sin(Math.PI * flown) * 0.5
-    keyShade.mesh.position.set(u + SUN[0] * aloft, INK_Y - 0.0005, SHEET.z - v + SUN[1] * aloft)
-    keyShade.mesh.rotation.y = key.mesh.rotation.y
-    keyShade.opacity(0.7 * smooth(ramp(aloft, 0.004, 0.05)) * ramp(time, 0.35, 0.375))
+    // The drawers. With the token, every column slides out and back behind the scanner, each drawer a little
+    // after the one above it, its pull lit blue. Without it, a drawer only stirs, except the flawed ones, which
+    // come out and stay until the fix shuts them one by one and lights their pulls.
+    let moved = false
+    for (let i = 0; i < DRAWERS; i++) {
+      const x = CAB.x + ((i % COLS) - (COLS - 1) / 2) * PITCH.x
+      const lag = Math.floor(i / COLS) * STAGGER
+      let out = 0
+      let light = 0
+      if (!second) {
+        const d = (front1 - x) / PITCH.x - lag
+        out = smoother(ramp(d, 1.4, 3.4)) * (1 - smoother(ramp(d, 4.4, 7.2)))
+        light = Math.min(1, out * 4)
+      } else {
+        const d = (x - front2) / PITCH.x - lag
+        const k = flawOf[i]
+        if (k >= 0) {
+          out = smoother(ramp(d, 1.4, 3.6)) * (1 - smoother(ramp(work, shutAt(k), shutAt(k) + SHUT_SPAN)))
+          light = glide(work, shutAt(k) + SHUT_SPAN - 0.004, shutAt(k) + SHUT_SPAN + 0.01)
+        } else {
+          const stir = Math.sin(Math.PI * ramp(d, 1.2, 2.6))
+          out = 0.07 * stir * stir
+        }
+      }
+      const slid = slide(i, out * TRAVEL)
+      if (slid) moved = true
+      // The pull's light rides on the drawer, so it is written when the drawer moves while lit.
+      if (light !== shone[i] || (slid && light > 0)) {
+        shone[i] = light
+        seat(beacons, i, x, drawerY(Math.floor(i / COLS)), CAB.face + out * TRAVEL, light)
+      }
+    }
+    if (moved) {
+      for (const part of drawerParts) part.instanceMatrix.needsUpdate = true
+      labelAttribute.needsUpdate = true
+    }
+    for (let k = 0; k < FLAWED; k++) {
+      const drawer = flawed[k]
+      // A flawed drawer that answers without the token glows red.
+      const out = second ? drawn[drawer] : 0
+      if (out === alarmed[k]) continue
+      alarmed[k] = out
+      seat(alarms, k, drawerX(drawer % COLS), drawerY(Math.floor(drawer / COLS)), CAB.face + out, out > 0.0005 ? 1 : 0)
+    }
 
-    world.anchors.set('lanes', anchors.lanes)
-    world.anchors.set('vault', time > 1.58 ? anchors.vault : null)
-    world.anchors.set('flow', anchors.flow)
-    world.anchors.set('risks', time > 2.44 ? anchors.risks : null)
+    // The safe: the wheel spins free, the door swings open, and after the key is in it shuts and the wheel locks.
+    const unlock = glide(work, FIX.unlock[0], FIX.unlock[1])
+    const open = glide(work, FIX.open[0], FIX.open[1]) * (1 - glide(work, FIX.close[0], FIX.close[1]))
+    const sealed = glide(work, FIX.lock[0], FIX.lock[1])
+    door.rotation.y = open * DOOR.swing
+    wheel.rotation.z = (sealed - unlock) * Math.PI * 1.5
+    lampMaterial.uniforms.uEmissive.value.set(lerp(0.2, LIGHT.blue[0], sealed), lerp(0.22, LIGHT.blue[1], sealed), lerp(0.26, LIGHT.blue[2], sealed))
+    if (sealed !== sealedAt) {
+      sealedAt = sealed
+      glow.fade(lampGlow, sealed)
+    }
+
+    // The key leaves its hook, turns level, crosses in an arc, turns to hang, and goes in onto the peg.
+    const carry = glide(work, FIX.carry[0], FIX.carry[1])
+    const along = Math.min(1, carry / 0.8)
+    const back = 1 - along
+    key.position.set(0, 0, 0)
+      .addScaledVector(keyAt[0], back * back * back)
+      .addScaledVector(keyAt[1], 3 * back * back * along)
+      .addScaledVector(keyAt[2], 3 * back * along * along)
+      .addScaledVector(keyAt[3], along * along * along)
+    if (carry > 0.8) key.position.lerp(keyAt[4], (carry - 0.8) / 0.2)
+    key.quaternion.copy(keyTurn[0]).slerp(keyTurn[1], glide(carry, 0.02, 0.26)).slerp(keyTurn[2], glide(carry, 0.48, 0.8))
+    tag.quaternion.copy(key.quaternion).invert().multiply(tagTurn)
+    key.visible = carry < 1 || open > 0.001
+
+    // The phone brightens on its sign-in screen. In the last act each screen of the flow pushes onto the display,
+    // then leaves as a glass card that crosses in front of the row and stands on the track.
+    const wake = journey ? lerp(0.88, 1, glide(arrival, 0, 0.2)) : 1
+    let covered = 0
+    for (let k = CARDS - 1; k >= 0; k--) {
+      const begin = CARD_AT[k]
+      const shown = journey ? glide(impact, begin, begin + CARD_PUSH) : k < HOME_CARDS ? 1 : 0
+      const flown = journey ? glide(impact, begin + CARD_PUSH, begin + CARD_PUSH + CARD_FLY) : k < HOME_CARDS ? 1 : 0
+      const page = pages[k]
+      page.mesh.visible = shown > 0.001 && covered < 1
+      covered = Math.max(covered, shown)
+      page.mesh.scale.x = Math.max(shown, 0.001)
+      page.material.uniforms.uMapST.value.set(shown, 1, page.region.u0 * (1 - shown), 0)
+      const card = cards[k]
+      card.visible = flown > 0.0005
+      card.position.lerpVectors(cardStart, cardRest[k], flown)
+      const arc = Math.sin(Math.PI * flown)
+      card.position.z += 0.3 * arc
+      card.position.y += 0.04 * arc
+      card.quaternion.copy(phoneTurn).slerp(cardTurn, flown)
+    }
+    signIn.mesh.visible = wake > 0.003 && covered < 1
+    signIn.material.uniforms.uOpacity.value = wake
+
+    // The skeleton card fills in from the top once it stands in the row.
+    const filled = journey ? glide(impact, FILL[0], FILL[1]) : 1
+    fill.visible = filled > 0.001
+    fill.scale.y = Math.max(filled, 0.001)
+    fillMaterial.uniforms.uMapST.value.set(1, filled, 0, screenPrints[SKELETON].v1 * (1 - filled))
+
+    // The dock's twelve lights turn from amber to blue, one after another.
+    const lightsNow = journey ? impact : -2
+    if (lightsAt !== lightsNow) {
+      lightsAt = lightsNow
+      for (let k = 0; k < LIGHTS; k++) {
+        const fixed = journey ? glide(impact, LIGHT_AT(k), LIGHT_AT(k) + 0.03) : k < HOME_LIGHTS ? 1 : 0
+        // A light dims out of amber before it comes up blue, so it never passes through a washed-out mix.
+        const amber = (1 - fixed) * (1 - fixed)
+        const blue = fixed * fixed
+        lights.setColorAt(k, tint.setRGB(LIGHT.amber[0] * amber + LIGHT.blue[0] * blue, LIGHT.amber[1] * amber + LIGHT.blue[1] * blue, LIGHT.amber[2] * amber + LIGHT.blue[2] * blue))
+        glow.fade(lightGlow[k][0], amber)
+        glow.fade(lightGlow[k][1], blue)
+      }
+      lights.instanceColor!.needsUpdate = true
+    }
+
+    anchorReplay.set(scanner.position.x, SIGN.y + SIGN.h / 2 + 0.02, SCAN.z)
+    world.anchors.set('replay', anchorReplay)
+    world.anchors.set('safe', anchorSafe)
+    anchorFlow.copy(cards[SKELETON].position).y += SCREEN.h / 2
+    world.anchors.set('flow', anchorFlow)
+    world.anchors.set('risks', anchorRisks)
   })
 }
 
