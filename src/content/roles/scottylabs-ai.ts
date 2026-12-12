@@ -12,17 +12,17 @@ export const SCOTTYLABS_AI: RoleStory = {
       lines: [
         'ScottyLabs AI',
         'Head of Agent Engineering',
-        'Bark answers CMU students’ questions about campus maps, courses, dining, and transit. It fetches live campus data inside the conversation and remembers earlier chats.',
+        'Bark is CMU’s campus AI assistant. Students ask it about courses, dining, transit, and getting around campus, and it grounds every answer in live university data.',
       ],
       callouts: [],
     },
     {
       key: 'work',
       span: 2.6,
-      eyebrow: 'plugging in the right tool',
+      eyebrow: 'building Bark',
       lines: [
         'Lead 25 engineers as Bark’s architect and principal author.',
-        'The LangGraph agent fetches live campus data through MCP tools. Connecting only the tools each question needs reduced input tokens by 44%.',
+        'Designed the LangGraph agent to fetch live campus data through MCP tools. It loads only the tools a question needs, which cut input tokens by 44%.',
       ],
       // The first value is the cartridge the scene seats by default.
       choices: [
@@ -31,16 +31,16 @@ export const SCOTTYLABS_AI: RoleStory = {
         { label: 'Dining', command: 'tool', value: 'dining' },
         { label: 'Transit', command: 'tool', value: 'transit' },
       ],
-      readout: ['Frame batching cut frontend re-renders 88% while streaming'],
-      callouts: [{ text: 'Choose the tool a question needs', anchor: 'tool' }],
+      readout: ['Frame batching cut frontend re-renders by 88% while streaming'],
+      callouts: [{ text: 'Choose a tool to plug into Bark', anchor: 'tool' }],
     },
     {
       key: 'impact',
       span: 2.2,
-      eyebrow: 'guard and memory',
+      eyebrow: 'safeguards and memory',
       lines: [
-        'A deterministic guard checks every streamed chunk for prompt and secret leakage. It recorded zero failures in more than 550,000 tests.',
-        'Memory extracts facts from conversations automatically, retrieves them with pgvector, and lets the user delete any of them.',
+        'Engineered a deterministic guard that screens streamed responses for prompt and secret leaks. It has had zero failures in more than 550,000 tests.',
+        'Built persistent memory that extracts facts from each conversation, retrieves them with pgvector, and lets users delete anything it has saved.',
       ],
       callouts: [
         { text: 'Every streamed chunk passes under the guard', anchor: 'guard' },

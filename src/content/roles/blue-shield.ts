@@ -12,7 +12,7 @@ export const BLUE_SHIELD: RoleStory = {
       lines: [
         'Blue Shield of California',
         'Software Engineer Intern',
-        'Blue Shield’s Android app has more than 500,000 users. From June to August 2026, the work covered the security of the APIs behind the app and its billing and payment flows.',
+        'Worked across Blue Shield’s Android app, which has more than 500,000 users, from the authentication behind its APIs to the screens members use to pay their bills.',
       ],
       callouts: [],
     },
@@ -21,12 +21,12 @@ export const BLUE_SHIELD: RoleStory = {
       span: 2.2,
       eyebrow: 'securing the APIs',
       lines: [
-        'A replay engine tested more than 220 API endpoints. It sent each request with the same app session, first with the service JWT and then without it.',
-        'Matching responses showed that an endpoint ignored the token. Moving authentication and credential management to the backend eliminated client-side credential exposure.',
+        'Built a replay engine that tested more than 220 API endpoints. It sent each request twice from the same app session, once with the service token and once without.',
+        'Uncovered endpoints that ignored the token, then moved authentication and credential management to the backend so credentials no longer ship inside the app.',
       ],
       callouts: [
-        { text: 'Every endpoint is tried with the token, then without it', anchor: 'replay' },
-        { text: 'The credential leaves the app for the backend', anchor: 'safe' },
+        { text: 'Each endpoint is tried with the token, then without it', anchor: 'replay' },
+        { text: 'The credential moves from the app to the backend', anchor: 'safe' },
       ],
     },
     {
@@ -34,12 +34,12 @@ export const BLUE_SHIELD: RoleStory = {
       span: 2.2,
       eyebrow: 'billing and payments',
       lines: [
-        'Redesigned and shipped the billing and payment flows.',
-        'Fixed 12 crash and data-integrity risks, along with screen-loading failures.',
+        'Redesigned and shipped the billing and payment flows, from reviewing a bill to making a payment.',
+        'Resolved 12 crash and data-integrity risks and fixed screens that failed to load.',
       ],
       callouts: [
-        { text: 'The billing and payment screens, laid out in order', anchor: 'flow' },
-        { text: 'Twelve lights, one for each risk, turn blue once fixed', anchor: 'risks' },
+        { text: 'The billing and payment screens, in order', anchor: 'flow' },
+        { text: 'Twelve lights, one per risk, turn blue when fixed', anchor: 'risks' },
       ],
     },
   ],

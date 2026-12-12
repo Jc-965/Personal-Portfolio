@@ -12,7 +12,7 @@ export const GCS: RoleStory = {
       lines: [
         'Game Creation Society',
         'Core Developer',
-        'In this local multiplayer game, each player leaves a trail. Touching an opponent’s trail knocks you out, so movement is part of the fight.',
+        'A local multiplayer game where every player leaves a trail as they move. Touching an opponent’s trail knocks a player out, so movement is part of the fight.',
       ],
       callouts: [],
     },
@@ -22,7 +22,7 @@ export const GCS: RoleStory = {
       eyebrow: 'movement and combat',
       lines: [
         'Built the grappling, tethering, and combat systems in Blueprints, Unreal Engine 5’s visual scripting system.',
-        'These mechanics tie player movement to physics, collisions, and the state of the match.',
+        'These mechanics connect player movement with the game’s physics, its collisions, and the state of the match.',
       ],
       // The first value is the player the scene makes the active one by default.
       choices: [
@@ -39,7 +39,7 @@ export const GCS: RoleStory = {
       span: 1.8,
       eyebrow: 'keeping the match in sync',
       lines: [
-        'Physics, collision feedback, and eliminations update together. A hit shows on screen and updates who is still in the round at the same moment.',
+        'Kept physics, collision feedback, and eliminations in sync. A hit changes what players see and who is still in the round at the same moment.',
       ],
       callouts: [
         { text: 'Touching the opponent’s trail counts as a hit', anchor: 'contact' },

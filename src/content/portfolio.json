@@ -20,7 +20,7 @@
       "track": "AI Agents",
       "period": "Apr 2026 – Present",
       "location": "Pittsburgh, PA",
-      "summary": "Lead 25 engineers as architect and principal author of Bark, CMU’s campus AI assistant. Designed its LangGraph agent to fetch live campus data with only the relevant MCP tools, cutting input tokens by 44%. Built its persistent memory and streaming guard.",
+      "summary": "Lead 25 engineers as architect and principal author of Bark, CMU’s campus AI assistant. Designed its LangGraph agent, memory, and safeguards, and cut input tokens by 44%.",
       "stack": [
         "LangGraph",
         "FastAPI",
@@ -40,7 +40,7 @@
       "track": "Healthcare",
       "period": "Jun 2026 – Aug 2026",
       "location": "Long Beach, CA",
-      "summary": "Uncovered authentication flaws in a 500K+ user Android app by building a replay engine for 220+ API endpoints. Moved authentication and credential management to the backend. Redesigned and shipped the billing and payment flows.",
+      "summary": "Built a replay engine for 220+ API endpoints that uncovered authentication flaws in an Android app with 500K+ users. Moved authentication and credentials to the backend. Redesigned and shipped the billing and payment flows.",
       "stack": [
         "Android",
         "Kotlin",
@@ -58,7 +58,7 @@
       "track": "Industry",
       "period": "Jan 2026 – May 2026",
       "location": "Remote",
-      "summary": "Developed and modernized 12 core screens across six production releases for a Flutter skincare app with 10K+ users. Built a shade-matching pipeline on CIELAB color distance. Reduced homepage load time by about 75%.",
+      "summary": "Developed and modernized 12 core screens across six releases of a Flutter skincare app with 10K+ users. Engineered search across 80K+ products, built shade matching, and cut homepage load time by about 75%.",
       "stack": [
         "Flutter",
         "Dart",
@@ -105,7 +105,7 @@
       "track": "Geospatial",
       "period": "Sep 2025 – Apr 2026",
       "location": "Pittsburgh, PA",
-      "summary": "Built the Python geospatial ETL pipeline behind CMUMaps, Carnegie Mellon’s campus map with 12K+ users. It turns OpenStreetMap and ArcGIS records into building data for 74 campus buildings.",
+      "summary": "Built the Python geospatial pipeline that powers CMUMaps for 12K+ users. It turns OpenStreetMap and ArcGIS records into footprints, floor counts, and entrances for 74 campus buildings.",
       "stack": [
         "Python",
         "OpenStreetMap",
@@ -141,7 +141,7 @@
       "track": "Game Systems",
       "period": "Sep 2025 – Dec 2025",
       "location": "Pittsburgh, PA",
-      "summary": "Built the grappling, tethering, and combat systems for a local multiplayer game in Unreal Engine 5. They keep physics, collision feedback, and eliminations in sync.",
+      "summary": "Built grappling, tethering, and combat for a local multiplayer game in Unreal Engine 5, keeping physics, collision feedback, and eliminations in sync.",
       "stack": [
         "Unreal Engine 5",
         "Blueprints",
@@ -158,7 +158,7 @@
       "track": "Teaching",
       "period": "Jun 2025 – Feb 2026",
       "location": "Remote",
-      "summary": "Designed and taught programming labs in Python, C++, and JavaScript. Students put algorithms into practice by working through competitive programming problems.",
+      "summary": "Designed and taught programming labs that help students put algorithms into practice, working through competitive problems in Python, C++, and JavaScript.",
       "stack": [
         "Python",
         "C++",
@@ -175,7 +175,7 @@
       "track": "Research",
       "period": "Jun 2023 – Aug 2024",
       "location": "Pomona, CA",
-      "summary": "Developed a computer vision model that evaluates exercise form for people with Parkinson’s, with 95.4% mean accuracy in controlled video trials. First-authored the peer-reviewed paper on the research.",
+      "summary": "Developed a computer vision model that assesses exercise form for Parkinson’s care, reaching 95.4% mean accuracy in controlled video trials. First-authored a peer-reviewed paper on the research.",
       "stack": [
         "Python",
         "ML/CV",
@@ -197,7 +197,7 @@
       "bullets": [
         "ParkiWell keeps symptom logs, dose reminders, weekly practice plans, and peer support in one app. It helps people keep up with daily routines and look back at what’s changed.",
         "The motion coach, currently in development, uses the phone’s camera to count reps and give live feedback for 17 seated and standing exercises. Audio and vibration cues help people follow along, with extra time for slower movements.",
-        "Built with Flutter, a custom motion engine, and a Supabase backend. Health records are encrypted on the phone and stay available offline, with optional account backup. Camera footage stays on the device."
+        "Independently built with Flutter, a custom motion engine, and a Supabase backend. Health records are encrypted on the phone and stay available offline, with optional account backup. Camera footage stays on the device."
       ],
       "tech": [
         "Flutter",
@@ -227,7 +227,7 @@
         "approach": [
           "Designed the symptom logs, dose reminders, weekly practice plans, and optional community for everyday use. The controls are large, the screens support screen readers, and forms ignore accidental repeat taps.",
           "Built a motion coach, still in development, that uses MediaPipe to track 33 body points through the phone’s camera. A custom Dart engine counts reps and gives feedback through text, speech, and vibration, and processes each frame in about 40 ms at the 95th percentile. Camera footage stays on the device.",
-          "Stored health records on the phone with AES-256 encryption, so tracking works offline. Changes sync to Supabase when a connection returns, and PostgreSQL row-level security keeps each account’s records separate."
+          "Stored health records on the phone with AES-256 encryption, so tracking works offline. Changes sync to Supabase when a connection returns, through a protocol with versioned writes, conflict resolution, and idempotent replay. PostgreSQL row-level security keeps each account’s records separate."
         ],
         "outcomes": [
           "Daily symptom and dose tracking that works offline",

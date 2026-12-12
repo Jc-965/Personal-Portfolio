@@ -60,37 +60,37 @@ A hidden Three.js scene with procedurally generated terrain that you can sculpt 
   <tr>
     <td valign="middle"><strong>ScottyLabs AI</strong><br/><sub>Head of Agent Engineering · Apr 2026 to Present</sub></td>
     <td align="center" valign="middle"><img title="Python · FastAPI · React · TypeScript · PostgreSQL" alt="Python, FastAPI, React, TypeScript, PostgreSQL" height="28" src="https://skillicons.dev/icons?i=py,fastapi,react,ts,postgresql" />&nbsp;<img title="LangGraph" alt="LangGraph" height="28" width="28" src="https://cdn.simpleicons.org/langchain/00A67E" /></td>
-    <td valign="middle">Lead 25 engineers as architect and principal author of Bark, CMU's campus AI assistant. Designed its LangGraph agent to fetch live campus data with only the relevant MCP tools, cutting input tokens by 44%. Engineered a deterministic streaming guard against prompt and secret leaks, and built persistent memory with pgvector retrieval.</td>
+    <td valign="middle">Lead 25 engineers as architect and principal author of Bark, CMU's campus AI assistant. Designed its LangGraph agent to fetch live campus data with only the tools each question needs, which cut input tokens by 44%. Engineered a streaming guard against prompt and secret leaks, and built persistent memory with pgvector retrieval.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>Blue Shield of California</strong><br/><sub>Software Engineer Intern · Summer 2026</sub></td>
     <td align="center" valign="middle"><img title="Android · Kotlin · Security" alt="Android, Kotlin, Security" height="28" src="https://skillicons.dev/icons?i=androidstudio,kotlin" /></td>
-    <td valign="middle">Uncovered authentication flaws in a 500K+ user Android app by building a replay engine for 220+ API endpoints. Moved authentication and credential management to the backend, and redesigned and shipped the billing and payment flows.</td>
+    <td valign="middle">Built a replay engine for 220+ API endpoints that uncovered authentication flaws in an Android app with 500K+ users. Moved authentication and credential management to the backend. Redesigned and shipped the billing and payment flows.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>Sorcea Labs</strong><br/><sub>Software Engineer Intern · Jan 2026 to May 2026</sub></td>
     <td align="center" valign="middle"><img title="Flutter · Dart" alt="Flutter, Dart" height="28" src="https://skillicons.dev/icons?i=flutter,dart" /></td>
-    <td valign="middle">Developed and modernized 12 core screens across six production releases for a Flutter skincare app with 10K+ users. Built a shade-matching pipeline on CIELAB color distance and reduced homepage load time by about 75%.</td>
+    <td valign="middle">Developed and modernized 12 core screens across six production releases of a Flutter skincare app with 10K+ users. Engineered debounced search across 80K+ products, built shade matching, and cut homepage load time by about 75%.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>CMUMaps</strong><br/><sub>Data &amp; Software Engineer · Sep 2025 to Apr 2026</sub></td>
     <td align="center" valign="middle"><img title="Python · AWS" alt="Python, AWS" height="28" src="https://skillicons.dev/icons?i=py,aws" />&nbsp;<img title="OpenStreetMap" alt="OpenStreetMap" height="28" width="28" src="https://cdn.simpleicons.org/openstreetmap/7EBC6F" />&nbsp;<img title="ArcGIS" alt="ArcGIS" height="28" width="28" src="https://cdn.simpleicons.org/arcgis/2C7AC3" /></td>
-    <td valign="middle">Built the Python geospatial ETL pipeline behind CMUMaps, Carnegie Mellon's campus map with 12K+ users. It turns 15K+ OpenStreetMap nodes and ArcGIS facility records into footprints, floor counts, and entrances for 74 campus buildings.</td>
+    <td valign="middle">Built the Python geospatial pipeline that powers CMUMaps for 12K+ users. It turns 15K+ OpenStreetMap nodes and ArcGIS facility records into footprints, floor counts, and entrances for 74 campus buildings.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>Game Creation Society</strong><br/><sub>Core Developer · Fall 2025</sub></td>
     <td align="center" valign="middle"><img title="Unreal Engine 5" alt="Unreal Engine 5" height="28" src="https://skillicons.dev/icons?i=unreal" /></td>
-    <td valign="middle">Built the grappling, tethering, and combat systems for a local multiplayer game in Unreal Engine 5 Blueprints. They keep physics, collision feedback, and eliminations in sync.</td>
+    <td valign="middle">Built grappling, tethering, and combat for a local multiplayer game in Unreal Engine 5 Blueprints, keeping physics, collision feedback, and eliminations in sync.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>Coding Minds Academy</strong><br/><sub>Instructor · Jun 2025 to Feb 2026</sub></td>
     <td align="center" valign="middle"><img title="Python · C++ · JavaScript" alt="Python, C++, JavaScript" height="28" src="https://skillicons.dev/icons?i=py,cpp,js" /></td>
-    <td valign="middle">Designed and taught a project-based curriculum in Python, C++, and JavaScript, centered on algorithms and competitive problem solving.</td>
+    <td valign="middle">Designed and taught programming labs that help students put algorithms into practice, working through competitive problems in Python, C++, and JavaScript.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>SoftCom Lab, Cal Poly Pomona</strong><br/><sub>Machine Learning Research Intern · Jun 2023 to Aug 2024</sub></td>
     <td align="center" valign="middle"><img title="Python · OpenCV · NumPy" alt="Python, OpenCV, NumPy" height="28" src="https://skillicons.dev/icons?i=py,opencv,numpy" /></td>
-    <td valign="middle">Developed a computer vision model that evaluates exercise form for people with Parkinson's, with 95.4% mean accuracy in controlled video trials. First-authored the peer-reviewed paper (CS &amp; IT-CSCP 2024).</td>
+    <td valign="middle">Developed a computer vision model that assesses exercise form for Parkinson's care, reaching 95.4% mean accuracy in controlled video trials. First-authored a peer-reviewed paper on the research (CS &amp; IT-CSCP 2024).</td>
   </tr>
 </table>
 

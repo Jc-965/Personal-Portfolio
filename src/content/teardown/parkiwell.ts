@@ -118,7 +118,7 @@ export const PARKIWELL: TeardownStory = {
     {
       key: 'close', span: 2.8, backdrop: 3,
       lines: [
-        'Built with Flutter, a custom motion engine, and a Supabase backend.',
+        'Independently built with Flutter, a custom motion engine, and a Supabase backend.',
         'Coming to iPhone and Android.',
       ],
       callouts: [],

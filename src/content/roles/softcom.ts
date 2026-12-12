@@ -22,8 +22,8 @@ export const SOFTCOM: RoleStory = {
       span: 2.6,
       eyebrow: 'understanding the movement',
       lines: [
-        'Developed a computer vision model that evaluates exercise form from video.',
-        'It tracks body keypoints such as the shoulders, elbows, and knees from frame to frame, so it can judge form across a whole movement.',
+        'Developed a computer vision model that assesses exercise form from video.',
+        'It tracks body keypoints such as the shoulders, elbows, and knees from frame to frame, so it can follow how a movement unfolds over time.',
       ],
       readout: ['95.4% mean accuracy in controlled video trials'],
       callouts: [
@@ -36,8 +36,7 @@ export const SOFTCOM: RoleStory = {
       span: 1.6,
       eyebrow: 'sharing the research',
       lines: [
-        'The model reached 95.4% mean accuracy in controlled video trials.',
-        'First-authored the peer-reviewed paper on this work (CS & IT-CSCP 2024).',
+        'First-authored a peer-reviewed paper on the mobile platform for Parkinson’s care, published in CS & IT-CSCP 2024.',
       ],
       callouts: [
         { text: 'One repetition, pose by pose', anchor: 'sequence' },
