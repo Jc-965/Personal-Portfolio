@@ -1,6 +1,5 @@
 /**
- * Scalar helpers every role world shares: clamps, ramps, eases, and a seeded generator. This module imports
- * nothing.
+ * Scalar helpers the role worlds share: clamps, ramps, eases, a seeded generator, and sRGB to linear conversion.
  */
 
 export const clamp01 = (v: number) => Math.min(1, Math.max(0, v))

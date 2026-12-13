@@ -16,8 +16,8 @@
  * layer's place on the scroll changes, so the stacking needs no shader of its own and the shadow pass follows it.
  */
 import * as THREE from 'three'
-import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { easeOut, glide, mulberry32, ramp, seat, smooth } from '../worldkit/math'
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { clamp01, easeOut, glide, mulberry32, ramp, seat, smooth } from '../worldkit/math'
 import { FONT } from '../worldkit/text'
 import type { Shot } from '../worldkit/rig'
 import { createWorld } from '../worldkit/world'
@@ -36,11 +36,17 @@ const MAT = { w: 4.96, d: 3.46, t: 0.1, r: 0.15 }
 const FIELD = { w: 4.5, d: 3, cell: 0.1 }
 /** The base sheet: its centre on the mat, its size, and its thickness. */
 const SHEET = { x: -0.38, z: -0.12, w: 3.44, d: 2.56, t: 0.04 }
-/** The clean margin the base sheet keeps around the streets and lawns. */
+/** The clean margin the base sheet keeps around the streets and lawns, and the neatline inside it where they stop. */
 const MARGIN = 0.06
+const NEAT = {
+  x0: SHEET.x - SHEET.w / 2 + MARGIN,
+  x1: SHEET.x + SHEET.w / 2 - MARGIN,
+  z0: SHEET.z - SHEET.d / 2 + MARGIN,
+  z1: SHEET.z + SHEET.d / 2 - MARGIN,
+}
 /** The height of the base sheet's top, which the campus stands on. */
 const GROUND = SHEET.t
-/** World units per floor: one card layer. About three times the model's true scale, so the floor counts read. */
+/** World units per floor: one card layer. About three times true scale, so the floors are easy to count. */
 const FLOOR = 0.034
 /** The lawn card's thickness, and the street strips' by rank, so a wider street lies over a narrower one. */
 const LAWN = 0.013
@@ -146,6 +152,17 @@ const counterClockwise = (ring: number[]) => {
   const reversed: number[] = []
   for (let i = ring.length - 2; i >= 0; i -= 2) reversed.push(ring[i], ring[i + 1])
   return reversed
+}
+/** Whether (x, z) lies inside a footprint of one or more rings, by the even-odd rule. */
+function insideFootprint(rings: readonly (readonly number[])[], x: number, z: number) {
+  let inside = false
+  for (let r = 0; r < rings.length; r++) {
+    const ring = rings[r]
+    for (let k = 0, j = ring.length - 2; k < ring.length; j = k, k += 2) {
+      if (ring[k + 1] > z !== ring[j + 1] > z && x < ((ring[j] - ring[k]) * (z - ring[k + 1])) / (ring[j + 1] - ring[k + 1]) + ring[k]) inside = !inside
+    }
+  }
+  return inside
 }
 
 /**
@@ -411,7 +428,8 @@ const scene: IslandFactory = (ctx) => {
     const dz = Math.sin(heading) * half
     marks.line([new THREE.Vector3(x - dx, markY, z - dz), new THREE.Vector3(x + dx, markY, z + dz)], { color: '#6fa58a', width: 0.45, alpha: 0.55 })
   }
-  // The grid's numbers, every fifth cell along the near and left margins.
+  // The grid's numbers, every fifth cell along the near and left margins. They share one mesh, so the mat's lettering
+  // is one draw call.
   const prints: THREE.BufferGeometry[] = []
   const numeral = (value: number, x: number, z: number) => {
     const region = atlas.draw(64, 40, (g, w, h) => {
@@ -425,27 +443,8 @@ const scene: IslandFactory = (ctx) => {
   }
   for (let i = 0; i <= 45; i += 5) numeral(i, -fx + i * FIELD.cell, fz + 0.125)
   for (let i = 5; i <= 30; i += 5) numeral(i, -fx - 0.14, fz - i * FIELD.cell)
-  const numerals = new THREE.BufferGeometry()
-  {
-    // The quads share one mesh, so the mat's lettering is one draw call.
-    const position: number[] = []
-    const normal: number[] = []
-    const uv: number[] = []
-    const index: number[] = []
-    for (const quad of prints) {
-      const base = position.length / 3
-      position.push(...(quad.getAttribute('position').array as Float32Array))
-      normal.push(...(quad.getAttribute('normal').array as Float32Array))
-      uv.push(...(quad.getAttribute('uv').array as Float32Array))
-      for (const i of quad.getIndex()!.array) index.push(base + i)
-      quad.dispose()
-    }
-    numerals.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
-    numerals.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
-    numerals.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
-    numerals.setIndex(index)
-  }
-  world.scene.add(world.bare(world.mesh(numerals, matPrint)))
+  world.scene.add(world.bare(world.mesh(mergeGeometries(prints), matPrint)))
+  for (const quad of prints) quad.dispose()
 
   // The base sheet the campus stands on.
   const sheet = world.box(SHEET.w, SHEET.t, SHEET.d, sheetCard, 0.004)
@@ -454,10 +453,7 @@ const scene: IslandFactory = (ctx) => {
 
   // The neatline: a pencil frame where the streets and lawns stop short of the sheet's edge.
   {
-    const x0 = SHEET.x - SHEET.w / 2 + MARGIN
-    const x1 = SHEET.x + SHEET.w / 2 - MARGIN
-    const z0 = SHEET.z - SHEET.d / 2 + MARGIN
-    const z1 = SHEET.z + SHEET.d / 2 - MARGIN
+    const { x0, x1, z0, z1 } = NEAT
     const y = GROUND + 0.001
     marks.line([new THREE.Vector3(x0, y, z0), new THREE.Vector3(x1, y, z0), new THREE.Vector3(x1, y, z1), new THREE.Vector3(x0, y, z1)], { closed: true, color: INK.graphite, width: 0.7 })
   }
@@ -754,10 +750,7 @@ const scene: IslandFactory = (ctx) => {
     campus.add(stacks)
 
     // Lawns and streets, cut at the neatline that leaves the sheet a clean margin.
-    const x0 = SHEET.x - SHEET.w / 2 + MARGIN
-    const x1 = SHEET.x + SHEET.w / 2 - MARGIN
-    const z0 = SHEET.z - SHEET.d / 2 + MARGIN
-    const z1 = SHEET.z + SHEET.d / 2 - MARGIN
+    const { x0, x1, z0, z1 } = NEAT
     const lawns = createShell()
     for (const area of data.green) {
       const flat: number[] = []
@@ -832,14 +825,14 @@ const scene: IslandFactory = (ctx) => {
         for (let gz = 1; gz < 12; gz++) {
           const x = bounds[i * 4] + ((bounds[i * 4 + 1] - bounds[i * 4]) * gx) / 12
           const z = bounds[i * 4 + 2] + ((bounds[i * 4 + 3] - bounds[i * 4 + 2]) * gz) / 12
-          if (!within(i, x, z)) continue
+          if (!insideFootprint(footprints[i], x, z)) continue
           let clear = Infinity
           for (const ring of footprints[i]) {
             for (let k = 0; k < ring.length; k += 2) {
               const j = (k + 2) % ring.length
               const dx = ring[j] - ring[k]
               const dz = ring[j + 1] - ring[k + 1]
-              const t = Math.min(1, Math.max(0, ((x - ring[k]) * dx + (z - ring[k + 1]) * dz) / (dx * dx + dz * dz || 1)))
+              const t = clamp01(((x - ring[k]) * dx + (z - ring[k + 1]) * dz) / (dx * dx + dz * dz || 1))
               clear = Math.min(clear, Math.hypot(x - ring[k] - dx * t, z - ring[k + 1] - dz * t))
             }
           }
@@ -878,7 +871,7 @@ const scene: IslandFactory = (ctx) => {
             const dx = ring[j] - ring[k]
             const dz = ring[j + 1] - ring[k + 1]
             const length = Math.hypot(dx, dz) || 1
-            const t = Math.min(1, Math.max(0, ((x - ring[k]) * dx + (z - ring[k + 1]) * dz) / (length * length)))
+            const t = clamp01(((x - ring[k]) * dx + (z - ring[k + 1]) * dz) / (length * length))
             const distance = Math.hypot(x - ring[k] - dx * t, z - ring[k + 1] - dz * t)
             if (distance < best) {
               best = distance
@@ -951,17 +944,6 @@ const scene: IslandFactory = (ctx) => {
   // still being stacked counts to the height it has reached, and a bare footprint to a single card.
   const origin = new THREE.Vector3()
   const direction = new THREE.Vector3()
-  const within = (b: number, x: number, z: number) => {
-    let inside = false
-    const rings = footprints[b]
-    for (let r = 0; r < rings.length; r++) {
-      const ring = rings[r]
-      for (let k = 0, j = ring.length - 2; k < ring.length; j = k, k += 2) {
-        if (ring[k + 1] > z !== ring[j + 1] > z && x < ((ring[j] - ring[k]) * (z - ring[k + 1])) / (ring[j + 1] - ring[k + 1]) + ring[k]) inside = !inside
-      }
-    }
-    return inside
-  }
   const pick = (x: number, y: number) => {
     origin.setFromMatrixPosition(world.camera.matrixWorld)
     direction.set(x, y, 0.5).unproject(world.camera).sub(origin).normalize()
@@ -989,7 +971,7 @@ const scene: IslandFactory = (ctx) => {
       // The ray crosses the bounds. It meets the building where a point along that crossing is over the footprint.
       for (let k = 0; k <= 8; k++) {
         const t = t0 + ((t1 - t0) * k) / 8
-        if (!within(b, origin.x + direction.x * t, origin.z + direction.z * t)) continue
+        if (!insideFootprint(footprints[b], origin.x + direction.x * t, origin.z + direction.z * t)) continue
         nearest = t
         best = b
         break

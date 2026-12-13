@@ -1,7 +1,3 @@
-/**
- * Exercise-assessment research and its publication, grounded in the supplied resumes. The accuracy figure is always
- * tied to the controlled video trials, and the copy makes no clinical claim.
- */
 import type { RoleStory } from '../../components/roles/types.ts'
 
 export const SOFTCOM: RoleStory = {

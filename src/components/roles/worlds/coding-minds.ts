@@ -30,9 +30,10 @@ const board = (u: number, v: number, w = 0): [number, number, number] => {
   return [p.x, p.y, p.z]
 }
 
-/** The slate's size and the v of its centre, the top of the ledge, and the heights of chalk above the stone. */
+/** The slate's size and the v of its centre, and the top of the ledge. */
 const SLATE = { w: 3.4, h: 2.1, v: 1.33 }
 const LEDGE_V = 0.19
+/** How far each layer lies out from the stone: the print, the chalk lines, the stone's pits, and the haze. */
 const W_TEXT = 0.002
 const W_INK = 0.003
 const W_PITS = 0.004
@@ -54,8 +55,12 @@ const LESSON = 1
 const HEADING = 2
 const LANGUAGES = 3
 
-/** The code block: its left edge, the centre of its first line, and its line and letter heights. */
+/**
+ * The code block: its left edge, the centre of its first line, and its line height in world units, then its font size
+ * and line height in atlas pixels.
+ */
 const CODE = { u: 0.2, v: 1.94, line: 0.094, px: 36, linePx: 54 }
+/** World units per atlas pixel of the code. */
 const CODE_UNIT = CODE.line / CODE.linePx
 
 type Point = readonly [number, number]
@@ -391,7 +396,6 @@ interface LetterStyle {
  * rubbed out from its left edge as a wipe passes.
  */
 interface Letters {
-  mesh: THREE.Mesh
   /** Adds print `height` world units tall at (u, v), v its centre, and returns its index. It starts unwritten. */
   add(region: Region, u: number, v: number, height: number, style?: LetterStyle): number
   /** Sets how much is written, 0 to 1 from the left. */
@@ -433,7 +437,6 @@ function createLetters(world: World, parent: THREE.Object3D, capacity: number, m
   let count = 0
   let dirty = true
   return {
-    mesh,
     add(region, u, v, height, style = {}) {
       const i = count++
       const [top, bottom] = style.band ?? [0, 1]
@@ -521,6 +524,7 @@ interface Lesson {
   line(step: number): number
 }
 
+const blend = (c: number, yellow: number, blue: number, pink: number) => lerp(lerp(lerp(WHITE[c], YELLOW[c], yellow), BLUE[c], blue), PINK[c], pink)
 /**
  * Tints a print between the chalks: white, then yellow, blue, and pink by their shares, each laid over the one
  * before. `faded` dims it toward the stone.
@@ -529,7 +533,6 @@ function shade(print: Letters, index: number, yellow: number, blue: number, pink
   const k = 1 - 0.68 * faded
   print.tint(index, blend(0, yellow, blue, pink) * k, blend(1, yellow, blue, pink) * k, blend(2, yellow, blue, pink) * k)
 }
-const blend = (c: number, yellow: number, blue: number, pink: number) => lerp(lerp(lerp(WHITE[c], YELLOW[c], yellow), BLUE[c], blue), PINK[c], pink)
 
 const HOME: Shot = { at: board(0.02, 1.3), span: [3.72, 2.62], yaw: 0.44, pitch: 0.1 }
 const KNOTS = [
@@ -657,7 +660,7 @@ const scene: IslandFactory = (ctx) => {
     felt.setColorAt(i, tint.setScalar(i % 2 ? 0.62 : 1))
   }
   eraser.add(grip, cap, felt)
-  /** Where the eraser rests before the arrival's wipe and after it, and its centre's height on the ledge. */
+  /** Where the eraser rests before the arrival's wipe and after it, and its centre's v and w on the ledge. */
   const REST = { before: -1.4, after: 1.3, v: LEDGE_V + 0.035, w: 0.176 }
 
   // Print: the haze of old chalk and every word and numeral, painted once into the atlas. Chalk is drawn unlit in
@@ -792,6 +795,8 @@ const scene: IslandFactory = (ctx) => {
   pits.wrapS = THREE.RepeatWrapping
   pits.wrapT = THREE.RepeatWrapping
   pits.anisotropy = 8
+  // Its own material, since its texture repeat is set below and world.surface shares materials between equal
+  // descriptions.
   const pitted = world.studio.surface({ color: '#000000', map: pits, mapMode: 'decal', ink: '#30383d', roughness: 0.78, decal: true })
   pitted.uniforms.uMapST.value.set(SLATE.w / 0.26, SLATE.h / 0.26, 0, 0)
   const stone = on(world.bare(world.mesh(new THREE.PlaneGeometry(SLATE.w - 0.03, SLATE.h - 0.03), pitted)), 0, SLATE.v, W_PITS)
@@ -800,6 +805,7 @@ const scene: IslandFactory = (ctx) => {
   // The haze lies over the chalk. What the arrival's wipe leaves behind is a second layer that fades in with it.
   const haze = on(world.bare(world.mesh(atlas.plane(hazePrint, SLATE.w - 0.04), hazeMaterial)), 0, SLATE.v, W_HAZE)
   haze.renderOrder = 5
+  // The update fades the smear, so it cannot share the haze's material through world.surface.
   const smearMaterial = world.studio.surface({ color: '#000000', map: atlas.texture, mapMode: 'decal', ink: '#c6cdd1', roughness: 1, decal: true })
   const smear = on(world.bare(world.mesh(atlas.plane(smearPrint, 3.3), smearMaterial)), 0, 1.2, W_HAZE)
   smear.renderOrder = 6

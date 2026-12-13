@@ -538,6 +538,7 @@ const scene: IslandFactory = (ctx) => {
   // A trail is a tube along its path, drawn up to the player, with a round cap on the open end.
   const tones = [CYAN, MAGENTA].map((pair) => pair.map((hex) => new THREE.Vector3(...linear(hex))))
   const trail = (path: Path) => {
+    // Each trail has its own material, since the update recolours the two trails separately.
     const material = world.studio.surface({ style: 'toon', color: CYAN[0], tone: CYAN[1], third: '#ffffff', coat: 1 })
     const geometry = createTube(path)
     const tube = world.mesh(geometry, material)
@@ -675,7 +676,7 @@ const scene: IslandFactory = (ctx) => {
   burst.add(starMesh, ko)
   world.scene.add(burst)
 
-  // The frame's working state. The visitor's choice is the only state that outlives a frame.
+  // The visitor's choice of active player, and `swap`, which eases toward it. The rest is scratch for each frame.
   let chosen = 0
   let swap = 0
   const poseA: Pose = { p: new THREE.Vector3(), lean: 0, face: 0, sy: 1, show: 1, aside: 0, tag: 1 }

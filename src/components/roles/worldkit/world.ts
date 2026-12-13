@@ -10,7 +10,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { createInk, type Ink, type InkOptions } from './ink'
-import { createRig, type Knot, type Posed, type Shot } from './rig'
+import { createRig, type Knot, type Shot } from './rig'
 import { NO_SHADOW_LAYER, createStudio, type Studio, type StudioLook, type Surface } from './studio'
 import { createAtlas, type Atlas } from './text'
 import type { IslandContext, IslandFrame, IslandOutput, IslandPanel, IslandScene } from '../types'
@@ -33,8 +33,6 @@ export interface WorldFrame {
   clock: number
   /** Progress through one act, 0 before it and 1 after it. */
   act(key: string): number
-  /** The camera's pose for this frame. */
-  posed: Posed
   /** Set to keep the loop drawing while something a press or a choice started is still settling. */
   busy: boolean
   /** Set false while something the pose shows is still loading. */
@@ -42,7 +40,6 @@ export interface WorldFrame {
 }
 
 export interface World {
-  ctx: IslandContext
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   studio: Studio
@@ -57,7 +54,7 @@ export interface World {
   cylinder(top: number, bottom: number, height: number, material: THREE.Material, segments?: number): THREE.Mesh
   /** A mesh of a kept geometry. */
   mesh(geometry: THREE.BufferGeometry, material: THREE.Material): THREE.Mesh
-  /** An instanced mesh with per-instance colours, kept, which the shadow pass never culls. */
+  /** An instanced mesh with per-instance colours, kept and never frustum culled. */
   instances(geometry: THREE.BufferGeometry, material: THREE.Material, count: number): THREE.InstancedMesh
   /** An ink added to the scene. */
   ink(options: InkOptions): Ink
@@ -94,13 +91,12 @@ export function createWorld(ctx: IslandContext, options: WorldOptions): World {
   const anchors = new Map<string, THREE.Vector3 | null>()
   const panels: IslandPanel[] = []
   const bounds: IslandOutput['bounds'] = []
-  const output: IslandOutput = { anchors, panels, bounds, focusY: 0.5, busy: false, ready: true }
+  const output: IslandOutput = { anchors, panels, bounds, busy: false, ready: true }
   const still = () => 0
   const focused = new THREE.Vector4(NaN, 0, 0, 0)
   let disposed = false
 
   const world: World = {
-    ctx,
     scene,
     camera,
     studio,
@@ -153,7 +149,7 @@ export function createWorld(ctx: IslandContext, options: WorldOptions): World {
       const prepared = atlas.settle().then(() => {
         if (!disposed) ctx.renderer.initTexture(atlas.texture)
       })
-      const state: WorldFrame = { frame: null as unknown as IslandFrame, clock: 0, act: still, posed: null as unknown as Posed, busy: false, ready: true }
+      const state: WorldFrame = { frame: null as unknown as IslandFrame, clock: 0, act: still, busy: false, ready: true }
       return {
         scene,
         camera,
@@ -170,7 +166,6 @@ export function createWorld(ctx: IslandContext, options: WorldOptions): World {
           state.frame = frame
           state.clock = clock
           state.act = frame.mode === 'journey' ? frame.local : still
-          state.posed = posed
           state.busy = false
           state.ready = true
           update(state)

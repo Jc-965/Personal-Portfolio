@@ -1,18 +1,18 @@
 /**
- * Behaviour every pinned chapter shares around its stage: the title's print gate, the pinned state with the page
- * background's cover signal, the wheel detents at rest points, the renderer's boot gate, and focus into a hidden
- * act. The ParkiWell teardown and the generic chapters use the same hooks, so their scroll and loading behave
- * alike.
+ * Behaviour the pinned stages share around their canvas: the title's print gate, the pinned state with the page
+ * background's cover signal, the wheel detents at rest points, the renderer's boot gate, focus into a hidden act,
+ * and the push past a journey's end. The teardown, the project chapters, and the role journeys use these hooks, so
+ * their scrolling and loading behave alike.
  */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { lenisRef } from '../../scroll/lenisRef'
 import { pageScrollY } from '../../scroll/scrollSignal'
 import { setCovering } from '../hero/heroCover'
 
-/** Which track a chapter scrolls through: the home page's arrival preview or the full journey. */
+/** Which track a project stage scrolls through: the home page's arrival preview or the full journey. */
 export type ChapterView = 'preview' | 'journey'
 
-/** What a chapter can ask of its running canvas. */
+/** What a stage component can ask of its running canvas. */
 export interface StageControl {
   /** Plays the launch bump: the camera eases closer and back and the lit body flares, over LAUNCH_MS. */
   pulse(): void
@@ -21,16 +21,21 @@ export interface StageControl {
    * after setting the scroll, so no frame draws with the old track or glides between the views.
    */
   sync(): void
-  /** Forwards a choice from the copy to the scene. Only the generic chapters' canvas implements it. */
+  /** Forwards a choice from the copy to the scene. Only ChapterCanvas implements it. */
   command?(name: string, value: string): void
 }
 
 /**
+ * Milliseconds of the launch bump that answers the click opening the journey. The canvas plays the push as a
+ * sine over this time, and useJourneyView holds Lenis for as long.
+ */
+export const LAUNCH_MS = 800
+
+/**
  * Scroll detents. At each rest point the wheel moves the page by 1 - DETENT_DEPTH of its usual distance, easing
  * back to full over about DETENT_WIDTH viewport heights either side, so leaving a finished state for the next
- * section takes a little more scrolling. Nothing ever moves the page on its own: an earlier lock that eased the
- * page to the nearest rest after a pause read as snappy. Lenis applies the detent, so touch scrolling, which Lenis
- * leaves native, has none.
+ * section takes a little more scrolling. The detent only scales wheel input and never moves the page on its own.
+ * Lenis applies it, so touch scrolling, which Lenis leaves native, has none.
  */
 const DETENT_DEPTH = 0.4
 const DETENT_WIDTH = 0.35
@@ -54,13 +59,14 @@ export function usePrintGate() {
 /**
  * The root carries teardown-pinned while the track spans the whole viewport, which is when the sticky stage is
  * pinned and covers it. base.css then dims the vintage overlay's scanlines and fades the page background out, and
- * the chapter claims the background's cover signal (heroCover.ts) under `coverKey`, so the grid and graph never
- * show anywhere on the pinned stage and the background stops painting. The class never outlives the chapter. The
- * same measurement requests the heading's print once the stage's top third is on screen, so the title is typing as
- * the stage arrives instead of waiting for the pin. The track's page offset and height are measured only when the
- * track or the page resizes, and each frame derives the rect from the scroll offset, because this runs after the
- * canvas has written the frame's copy and overlay and a rect read here would force a second layout pass. Returns
- * the measure, which a view swap calls in the swap's frame.
+ * the stage claims the background's cover signal (heroCover.ts) under `coverKey`, so the grid and graph never show
+ * on the pinned stage and the background stops painting. The class never outlives the stage.
+ *
+ * The same measurement requests the heading's print once the stage's top third is on screen, so the title is
+ * typing as the stage arrives instead of waiting for the pin. The track's page offset and height are measured only
+ * when the track or the page resizes, and each frame derives the rect from the scroll offset. This runs after the
+ * canvas has written the frame's copy and overlay, so reading a rect here would force a second layout pass.
+ * Returns the measure, which a view swap calls in the swap's frame.
  */
 export function usePinnedStage(track: HTMLElement | null, enabled: boolean, coverKey: string, requestPrint: () => void): RefObject<() => void> {
   const measureRef = useRef<() => void>(() => {})
@@ -111,7 +117,7 @@ export function usePinnedStage(track: HTMLElement | null, enabled: boolean, cove
 /**
  * The wheel meets a soft detent at each finished state. The hook runs on every wheel event before Lenis applies
  * it and scales the delta by how close the page is heading to a rest point. `rests` returns the rest points as
- * fractions of the current track's travel. Lenis can mount after the chapter, so the hook attaches once it exists.
+ * fractions of the current track's travel. Lenis can mount after the stage, so the hook attaches once it exists.
  */
 export function useWheelDetent(track: HTMLElement | null, stageRef: RefObject<HTMLElement | null>, enabled: boolean, rests: () => number[]) {
   useEffect(() => {
@@ -152,15 +158,15 @@ const RELEASE_MARGIN = '350% 0px'
 /**
  * The renderer boots once the track is within 1.5 viewports and the page has been scrolled, or at once on the
  * journey page. The first load of the home page never fetches the three.js chunk or the screens, even when a short
- * initial layout puts the chapter that close. With `release`, the home page drops the renderer again once the track
- * is more than 3.5 viewports away and boots it on the next approach. A track is about 2.7 viewports tall, so
- * neighbouring chapters do hold their contexts and textures at the same time. The largest allocation, the product
+ * initial layout puts the stage that close. With `release`, the home page drops the renderer again once the track
+ * is more than 3.5 viewports away and boots it on the next approach. A preview track is about 2.7 viewports tall,
+ * so neighbouring stages hold their contexts and textures at the same time. The largest allocation, the product
  * target, has its own tighter rule in the canvas (TARGET_BAND in gpu.ts). The journey page never releases.
  *
- * Another chapter's or role's journey hides this chapter, which leaves it without a box, and the far observer then
+ * Another project's or role's journey hides this stage, which leaves it without a box, and the far observer then
  * reports it as far. The renderer is kept through that journey, because dropping it there costs a teardown on open
- * and a full boot on close. The canvas sleeps while it has no box. The distance is taken again when the journey
- * closes.
+ * and a full boot on close. The canvas sleeps while it has no box, and the distance is measured again when the
+ * journey closes.
  */
 export function useNearBoot(track: HTMLElement | null, enabled: boolean, viewRef: RefObject<ChapterView>, release = false): boolean {
   const [near, setNear] = useState(false)
@@ -251,7 +257,7 @@ export function useFocusAct(
  * Scrolling on past the journey's end returns to the home page. The push counts only after the page has rested
  * at the bottom for RETURN_ARM ms, fills after RETURN_PUSH viewport-heights of input, and drains after
  * RETURN_DRAIN ms without input, so a flick's momentum that reaches the end does not carry the reader out. The bar
- * follows the push on a RETURN_EASE second ease, so it fills and drains smoothly between wheel events.
+ * follows the push with a RETURN_EASE second time constant, so it fills and drains smoothly between wheel events.
  */
 const RETURN_ARM = 250
 const RETURN_PUSH = 0.6

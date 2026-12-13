@@ -1,19 +1,19 @@
 /**
- * Maestro Tarocchi, the app's guide, as a jointed 3D voxel figure for Tarocchi's chapter, modelled after the app's
- * wizard sprite: a bell-shaped purple robe sewn with gold stars, a dark face with gold eyes, a curled mustache and a
- * pointed beard, a tall hat whose tip bends and nods, two arms jointed at shoulder and elbow, and a staff whose
- * crystal glows. Lengths inside the figure are in voxels (VOXEL world units each at scale 1), with the origin at the
- * hem's centre, +x to the viewer's right, and the face toward +z.
+ * Maestro Tarocchi, the Tarocchi app's guide, as a jointed voxel figure modelled on the app's wizard sprite: a
+ * bell-shaped robe sewn with stars, a bearded head under a bent hat, two arms jointed at shoulder and elbow, and a
+ * staff with a glowing crystal. Lengths inside the figure are in voxels (VOXEL world units each at scale 1), with
+ * the origin at the hem's centre, +x to the viewer's right, and the face toward +z.
  *
  * The caller blends three gestures by act: conjure (the near hand raised to the card, flicking out each dealt card),
  * channel (the staff raised over the scenes), and present (both arms open for the reading). Under them the figure
  * floats, its hem ripples, its hat nods, it blinks, and its head follows the pointer, while sparks circle it over a
  * turning rune circle and a stream runs from the conjuring hand to the card. A press makes it thrust the staff and
- * burst sparks from the crystal. The motion runs from the frame time, so the figure animates for as long as it is
+ * burst sparks from the crystal. The motion runs on the frame time, so the figure animates for as long as it is
  * shown, and the caller reports the chapter busy while it is.
  */
 import * as THREE from 'three'
 import type { SceneContext } from '../types'
+import { mulberry32 } from './math'
 
 /** One voxel's side in world units at scale 1, and the figure's height in voxels, hem to hat tip. */
 export const VOXEL = 0.04
@@ -25,7 +25,7 @@ const FORE = 6.5
 /** The staff's length in voxels, and where along it the hand grips, from its foot. */
 const STAFF = 36
 const GRIP = 15
-/** Sparks in the circling aura, the stream, the spell's burst, and the two hand lights. */
+/** Spark counts of the circling aura, the stream, and the spell's burst. Two more sparks light the hand and crystal. */
 const AURA = 320
 const STREAM = 140
 const BURST = 200
@@ -54,16 +54,6 @@ const COLOUR = {
   woodDeep: colour('#4e301a'),
 }
 
-function mulberry32(seed: number) {
-  let state = seed >>> 0
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0
-    let t = state
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 /** A stable hash of a voxel's place, 0 to 1, so the stars sit in the same places on every visit. */
 const hash3 = (x: number, y: number, z: number) => {
   const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453
@@ -235,7 +225,7 @@ void main() {
   home.y += sin(uTime * 2.7 + around * 4.0) * 0.25 * aFlags.x;
   home.x += sin(uTime * 1.5) * 1.6 * aFlags.y * aFlags.y;
   home.z += cos(uTime * 1.2) * 0.8 * aFlags.y * aFlags.y;
-  // The eyes close for a blink.
+  // A voxel grows to full size as it assembles, and the eyes close for a blink.
   vec3 size = vec3(0.96) * mix(1.0, 0.6, 1.0 - smoothstep(0.0, 1.0, clamp(uAssemble * 1.7 - aSeed.x * 0.7, 0.0, 1.0)));
   size.y *= mix(1.0, 0.15, uBlink * aFlags.w);
   // Assembly: each voxel spirals in from a swirl around its part, its own moment set by its seed.
@@ -419,8 +409,10 @@ void main() {
 type V3 = readonly [number, number, number]
 /** An arm's pose: the upper arm's and the forearm's directions in the figure's space, normalised when applied. */
 interface ArmPose { upper: V3; fore: V3 }
+/** The poses mixDir blends, in the order of its weights. */
+const GESTURES = ['rest', 'conjure', 'channel', 'present', 'thrust'] as const
 /** The conjuring arm (the viewer's left) and the staff arm (the viewer's right) for each gesture. */
-const POSES: Record<'rest' | 'conjure' | 'channel' | 'present' | 'thrust', { near: ArmPose; staff: ArmPose }> = {
+const POSES: Record<(typeof GESTURES)[number], { near: ArmPose; staff: ArmPose }> = {
   rest: { near: { upper: [-0.25, -1, 0.15], fore: [0.1, -0.6, 0.8] }, staff: { upper: [0.25, -1, 0.1], fore: [0.05, 0.1, 1] } },
   conjure: { near: { upper: [-0.65, 0.55, 0.45], fore: [-0.25, 0.9, 0.35] }, staff: { upper: [0.25, -1, 0.1], fore: [0.05, 0.1, 1] } },
   channel: { near: { upper: [-0.5, 0, 0.85], fore: [0.5, 0.2, 0.85] }, staff: { upper: [0.65, 0.65, 0.3], fore: [0.35, 0.9, 0.2] } },
@@ -543,6 +535,7 @@ export function createWizard(ctx: SceneContext): Wizard {
     for (let j = 0; j < 4; j++) sparkSeed[i * 4 + j] = random()
     sparkKind[i] = i < AURA ? 0 : i < AURA + STREAM ? 1 : i < AURA + STREAM + BURST ? 2 : 3
   }
+  // The two lights: a seed x below 0.5 places one at the conjuring hand, and above 0.5 at the crystal.
   sparkSeed[(sparkCount - 2) * 4] = 0.25
   sparkSeed[(sparkCount - 1) * 4] = 0.75
   const sparkGeometry = new THREE.BufferGeometry()
@@ -594,8 +587,7 @@ export function createWizard(ctx: SceneContext): Wizard {
   /** Sets `out` to the weighted sum of the gestures' directions for one arm and one segment. */
   const mixDir = (out: THREE.Vector3, pick: (pose: { near: ArmPose; staff: ArmPose }) => V3, weights: [number, number, number, number, number]) => {
     out.set(0, 0, 0)
-    const keys = ['rest', 'conjure', 'channel', 'present', 'thrust'] as const
-    keys.forEach((key, i) => {
+    GESTURES.forEach((key, i) => {
       const v = pick(POSES[key])
       out.add(work.set(v[0], v[1], v[2]).normalize().multiplyScalar(weights[i]))
     })

@@ -1,6 +1,3 @@
-/**
- * The campus map's data pipeline, grounded in the supplied resumes and portfolio.json.
- */
 import type { RoleStory } from '../../components/roles/types.ts'
 
 export const CMUMAPS: RoleStory = {

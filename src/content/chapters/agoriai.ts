@@ -1,10 +1,8 @@
 /**
- * Agoriai's chapter, grounded in the Agoriai repository (backend/src/index.ts, backend/src/db/schema.ts,
- * backend/src/db/seed.ts, frontend/src/pages/Nexus.tsx, frontend/src/components/ui/GlassShatterOverlay.tsx) and
- * output/chapter-assets/agoriai.md, as recorded on 2026-10-11. The constellation is the app's own /api/graph
- * response for its seed data. No copy repeats the portfolio's relationship-signal or edge counts, which the
- * repository does not support, and none says the visibility levels cover every response, since the user endpoints
- * return school and year at every level. The levels are claimed for posts and comments only.
+ * Agoriai's chapter. Its facts and figures come from the Agoriai repository (backend/src/index.ts,
+ * backend/src/db/schema.ts, backend/src/db/seed.ts, frontend/src/pages/Nexus.tsx,
+ * frontend/src/components/ui/GlassShatterOverlay.tsx). The constellation is the app's own /api/graph response for
+ * its seed data.
  */
 import type { ChapterStory } from '../../components/chapter/types.ts'
 
@@ -24,8 +22,8 @@ export const AGORIAI: ChapterStory = {
       ],
       callouts: [],
     },
-    // SwiftCedar leaves the graph by 0.24 of the act and the messages pane is in place by 0.4. The pane breaks on
-    // its own from 0.74 if the reader has not clicked it. The rest point sits before that, with both in view.
+    // SwiftCedar is out of the graph at 24% of the act and the messages pane is in place at 40%. Without a click
+    // the pane breaks on its own from 74%. The rest point comes before that, with both in view.
     {
       key: 'identity',
       span: 2.8,
@@ -47,7 +45,7 @@ export const AGORIAI: ChapterStory = {
         { text: 'Click to preview a mutual reveal', anchor: 'glass' },
       ],
     },
-    // The two components are apart by 0.4 of the act, and the readout has typed by about 0.4.
+    // The two components are apart at 40% of the act, and the readout finishes typing at about 48%.
     {
       key: 'nexus',
       span: 2.6,
@@ -57,7 +55,6 @@ export const AGORIAI: ChapterStory = {
         'Find people through the companies they’re connected to.',
         'The Nexus uses D3 to turn student connections and company discussions into an interactive map. Stronger links bring related people and companies closer together, making it easier to explore who has experience with a company.',
       ],
-      // Describe the graph's inputs and keep the seed counts explicitly labelled as demo data.
       readout: [
         'Students and companies in one graph',
         'Links weighted by connections and posts',
@@ -68,8 +65,8 @@ export const AGORIAI: ChapterStory = {
         { text: 'Click to trace a connection', anchor: 'pluck' },
       ],
     },
-    // The graph has sunk into its tables by 0.3 of the act, and the scrolled request lands back on its screen by
-    // 0.64. The rest point holds the finished trip with its tables lit.
+    // The graph has sunk into its tables at 30% of the act, and the scrolled request completes its round trip at
+    // 64%. The rest point holds the finished trip with its tables lit.
     {
       key: 'stack',
       span: 2.8,

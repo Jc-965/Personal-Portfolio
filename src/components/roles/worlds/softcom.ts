@@ -1,9 +1,8 @@
 /**
  * The SoftCom Lab world: a chronophotograph drawn in light. A black glass photographic plate stands in two cast
  * iron feet and leans back a little. A figure of thirteen body keypoints is recorded on it as points and thin lines
- * of light over a faint measuring grid, and that light is the only light in the frame. The exercise is one
- * repetition of a squat followed by a press overhead, posed from a few key poses with fixed bone lengths and planted
- * feet.
+ * of light over a faint measuring grid. The exercise is one repetition of a squat followed by a press overhead,
+ * posed from a few key poses with fixed bone lengths and planted feet.
  *
  * In a row the plate rests finished, with every exposure of the repetition on it, and the bright figure follows the
  * pointer along the row of exposures. On the journey page the arrival shows one standing figure as points of light,
@@ -67,6 +66,8 @@ const KEYPOINTS = 13
 const NECK = KEYPOINTS
 /** Bones as pairs of points with their brightness. The far side of the body is drawn dimmer. */
 const BONES: readonly (readonly [number, number, number])[] = [[0, NECK, 0.9], [1, 2, 0.7], [1, 3, 0.5], [3, 5, 0.5], [2, 4, 1], [4, 6, 1], [1, 7, 0.5], [2, 8, 1], [7, 8, 0.7], [7, 9, 0.5], [9, 11, 0.5], [8, 10, 1], [10, 12, 1]]
+/** Each keypoint's brightness: the nose and the near (right) side are full, and the far (left) side is dimmer. */
+const KEYPOINT_BRIGHT = Float32Array.from({ length: KEYPOINTS }, (_, i) => (i % 2 === 0 ? 1 : 0.6))
 /** The keypoints whose angle is measured: the near elbow and the near knee, each with the two keypoints beside it. */
 const MEASURES: readonly (readonly [number, number, number])[] = [[4, 2, 6], [10, 8, 12]]
 /** How far each measure's numerals sit from the joint, outside the angle and opposite the arc. */
@@ -373,7 +374,7 @@ const scene: IslandFactory = (ctx) => {
   const tints = lettering.geometry.getAttribute('color') as THREE.BufferAttribute
   tints.setUsage(THREE.DynamicDrawUsage)
 
-  // The angle readouts: two rows of up to four numerals, laid beside their joints every frame.
+  // The angle readouts: two numbers of up to three digits and a degree sign, laid beside their joints every frame.
   const READOUTS = MEASURES.length
   const GLYPHS = 4
   const DEGREES = 0.05
@@ -402,8 +403,8 @@ const scene: IslandFactory = (ctx) => {
   readout.frustumCulled = false
   plate.add(readout)
   /**
-   * Writes readout `r` as `degrees` centred on (u, v), at `size` of its full size. A value under 100 leaves the
-   * fourth numeral folded away.
+   * Writes readout `r` as `degrees` centred on (u, v), at `size` of its full size. A value under 100 needs three
+   * glyphs, and the unused fourth quad collapses to a point.
    */
   const writeDegrees = (r: number, degrees: number, u: number, v: number, size: number) => {
     const long = degrees >= 100
@@ -441,7 +442,7 @@ const scene: IslandFactory = (ctx) => {
   plate.add(trail.mesh)
   const trailBright = new Float32Array(PER)
   BONES.forEach((bone, k) => { trailBright[k] = bone[2] })
-  for (let i = 0; i < KEYPOINTS; i++) trailBright[BONES.length + i] = i === 0 || i % 2 === 0 ? 1 : 0.6
+  trailBright.set(KEYPOINT_BRIGHT, BONES.length)
   const trailAt: number[] = []
   for (let j = 0; j < STATIONS; j++) {
     pose(j / (STATIONS - 1), rel)
@@ -473,7 +474,6 @@ const scene: IslandFactory = (ctx) => {
   const hoverAt = live.dot(origin, { width: 8.5, alpha: 0 })
   const scanAt = live.line([origin, origin], { width: 0.55, color: GREY, alpha: 0 })
   const arcAt = MEASURES.map(() => live.line(Array.from({ length: ARC + 1 }, () => origin), { width: 0.85, color: AMBER, alpha: 0 }))
-  const dotBright = Float32Array.from({ length: KEYPOINTS }, (_, i) => (i === 0 || i % 2 === 0 ? 1 : 0.6))
   const measured = new Float32Array(KEYPOINTS)
   for (const [joint] of MEASURES) measured[joint] = 1
   /** The scan line's v as the arrival starts and ends: above the head, and below the feet. */
@@ -488,6 +488,7 @@ const scene: IslandFactory = (ctx) => {
   /** How near a pointer and a press must be to a keypoint, as shares of half the frame's height. */
   const HOVER_REACH = 0.06
   const PRESS_REACH = 0.09
+  /** A keypoint panel's half height in world units. The stage hangs the label about that far below the keypoint. */
   const LABEL_DROP = 0.05
   const projected = new THREE.Vector3()
   let aspect = 1
@@ -573,7 +574,7 @@ const scene: IslandFactory = (ctx) => {
       const flare = sweeping * Math.max(0, 1 - Math.abs(p.y - scanV) / 0.07)
       const amber = Math.max(flare, measured[i] * measuring)
       live.move(dotAt[i], p, p)
-      live.fade(dotAt[i], dotBright[i] * (1 - 0.85 * amber))
+      live.fade(dotAt[i], KEYPOINT_BRIGHT[i] * (1 - 0.85 * amber))
       live.move(amberAt[i], p, p)
       live.fade(amberAt[i], amber)
       joints[i].copy(p).applyMatrix4(FACE)

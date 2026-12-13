@@ -1,11 +1,11 @@
-import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type MutableRefObject, type Ref } from 'react'
+import { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type Ref, type RefObject } from 'react'
 import Printed from '../hero/Printed'
 import { sceneProgress } from '../hero/world'
-import { usePinnedStage, usePrintGate, useWheelDetent } from '../chapter/stageHooks'
-import { setStyle } from '../chapter/dom'
-import { layoutLabelRows } from '../teardown/labels'
-import { routeLeaders, type Box, type Point } from '../teardown/leaders'
-import { RIDE_FADE, actAt, actCopyRide, actWindows, ramp, totalSpan } from '../teardown/timeline'
+import { usePinnedStage, usePrintGate, useWheelDetent } from '../stage/stageHooks'
+import { setStyle } from '../stage/dom'
+import { layoutLabelRows } from '../stage/labels'
+import { routeLeaders, type Box, type Point } from '../stage/leaders'
+import { RIDE_FADE, actAt, actCopyRide, actWindows, ramp, totalSpan } from '../stage/timeline'
 import type { StageFrame } from './RolesStage'
 import type { RoleFacts, RoleStory } from './types'
 import '../../styles/teardown.css'
@@ -24,6 +24,8 @@ const LINE_END = 0.24
 const LINE_STEP = 0.025
 /** Milliseconds per character of the title's print, as the chapters'. */
 const PRINT_SPEED = 14
+/** Milliseconds after the world's first ready frame before the title may print. */
+const PRINT_DELAY = 500
 
 export interface RoleJourneyHandle {
   onFrame(frame: StageFrame): void
@@ -36,8 +38,8 @@ export interface RoleJourneyProps {
   roles: readonly { id: string; company: string; accent: string }[]
   isStatic: boolean
   /** Set during the commit, before the section's layout effects attach the stage to this journey. */
-  trackRef: MutableRefObject<HTMLElement | null>
-  stageRef: MutableRefObject<HTMLDivElement | null>
+  trackRef: RefObject<HTMLElement | null>
+  stageRef: RefObject<HTMLDivElement | null>
   handle: Ref<RoleJourneyHandle>
   returnRef: Ref<HTMLParagraphElement | null>
   /** The start's hint, whose bar fills as input keeps pushing up at the journey's start. */
@@ -89,7 +91,7 @@ function RoleJourney({ story, facts, roles, isStatic, trackRef, stageRef, handle
   useWheelDetent(track, localStage, !isStatic, rests)
 
   // Rides every act's card with the scroll (--copy-y in svh, --copy-o), as Chapter.rideCopy. On phones the copy
-  // region starts at the island's floor.
+  // region starts FLOOR_GAP below the island's lowest projected point.
   const rideCopy = useCallback((progress: number) => {
     const stage = localStage.current
     const rail = railRef.current
@@ -118,6 +120,7 @@ function RoleJourney({ story, facts, roles, isStatic, trackRef, stageRef, handle
     const current = actAt(windows, progress)
     setAct(current.index)
     rideCopy(progress)
+    // The readout types in line by line, from 3% of the act until its last line completes at about 48%.
     const readout = story.acts[current.index]?.readout
     if (readout?.length) {
       localStage.current?.querySelectorAll<HTMLElement>(`.teardown__act:nth-child(${current.index + 1}) .teardown__readout li`).forEach((li, i, all) => {
@@ -149,9 +152,10 @@ function RoleJourney({ story, facts, roles, isStatic, trackRef, stageRef, handle
     const svg = linesRef.current
     if (!stage || !svg) return
     const stageRect = stage.getBoundingClientRect()
+    // Every layout read comes first. The style writes are collected and applied at the end.
     const writes: (() => void)[] = []
-    // The labels' sizes are measured once per layout (labelsRef), not every frame, since reading 74 sizes after
-    // the last frame's writes forced a layout pass per frame.
+    // Label sizes are measured once per layout (labelsRef). Reading them every frame, after the previous frame's
+    // writes, would force a layout pass per frame.
     if (!labelsRef.current) {
       const els = Array.from(stage.querySelectorAll<HTMLElement>('.teardown__card-label'))
       labelsRef.current = { els, sizes: els.map((label) => ({ w: label.offsetWidth, h: label.offsetHeight })) }
@@ -222,7 +226,7 @@ function RoleJourney({ story, facts, roles, isStatic, trackRef, stageRef, handle
     },
     onReady() {
       setReady(true)
-      window.setTimeout(allowPrint, 500)
+      window.setTimeout(allowPrint, PRINT_DELAY)
     },
   }), [follow, placeOverlay, allowPrint])
 
@@ -282,7 +286,7 @@ function RoleJourney({ story, facts, roles, isStatic, trackRef, stageRef, handle
                   )}
                   <p className="teardown__eyebrow role-journey__meta">{facts.period} · {facts.location}{facts.status ? ` · ${facts.status}` : ''}</p>
                   {/* Each word prints in its own unbreakable box, left to right, so the scramble's wider glyphs
-                      can never wrap a word across two lines while it prints. */}
+                      cannot wrap a word across two lines while it prints. */}
                   <h3 id={titleId} className="teardown__title">
                     {isStatic ? title : titleWords.map(({ word, before }, i) => (
                       <span key={`${word}-${i}`}>

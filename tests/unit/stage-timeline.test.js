@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { EDGE_HOLD, PREVIEW_HOLD, actCopyRide, actWindows, actAt, copyRide, dwell, localOf, previewEnd, previewProgress, previewTravel, ramp, totalSpan } from '../../src/components/teardown/timeline.ts'
+import { EDGE_HOLD, PREVIEW_HOLD, actCopyRide, actWindows, actAt, copyRide, dwell, localOf, previewEnd, previewProgress, previewTravel, ramp, smoother, totalSpan } from '../../src/components/stage/timeline.ts'
 
 const ACTS = [
   { key: 'arrival', span: 1 }, { key: 'hand', span: 0.9 }, { key: 'day', span: 1.4 }, { key: 'quiet', span: 0.4 },
@@ -49,6 +49,16 @@ test('ramp is a clamped smoothstep', () => {
   assert.equal(ramp(0, 0.2, 0.6), 0)
   assert.equal(ramp(1, 0.2, 0.6), 1)
   assert.ok(Math.abs(ramp(0.4, 0.2, 0.6) - 0.5) < 1e-12)
+})
+
+test('smoother is a clamped quintic that starts and ends at rest', () => {
+  assert.equal(smoother(-1), 0)
+  assert.equal(smoother(0), 0)
+  assert.equal(smoother(1), 1)
+  assert.equal(smoother(2), 1)
+  assert.ok(near(smoother(0.5), 0.5))
+  // Zero slope at both ends: a small step away from an end moves the value by far less than the step.
+  assert.ok(smoother(0.01) < 1e-5 && 1 - smoother(0.99) < 1e-5)
 })
 
 test('dwell is monotonic from 0 to 1, passes through the middle, and lingers there', () => {

@@ -3,8 +3,8 @@
  *
  * One shader draws every surface of a world: wood, brass, glass, paper, stone, and the toon surfaces of the game
  * arena. A surface is a set of uniforms (a pattern, colours, a roughness, a metalness), so a world of thirty
- * materials links a handful of programs. Patterns are computed in the shader from the object's own coordinates.
- * They need no texture files, stay sharp at any distance, and cost nothing to build.
+ * materials links a handful of programs. Patterns are computed in the shader from the object's own coordinates, so
+ * they need no texture files, and each fades to its mean where its detail would be finer than a pixel.
  *
  * Light is a key lamp with one shadow map, a sky and ground fill, and a painted studio: two soft boxes that every
  * surface reflects according to its roughness. The key's highlight is the first box, so a brass rim and a lacquered
@@ -128,7 +128,8 @@ void main() {
   #ifdef USE_INSTANCING_COLOR
     vTint *= instanceColor;
   #endif
-  // The lookup point sits a texel off the surface along its normal, so a lit face never shadows itself.
+  // The lookup point sits uShadowOffset (1.6 texels) off the surface along its normal, so a lit face does not
+  // shadow itself.
   vShadow = uShadowMatrix * vec4(world.xyz + vNormal * uShadowOffset, 1.0);
   gl_Position = projectionMatrix * viewMatrix * world;
 }
@@ -421,7 +422,7 @@ const DEPTH_FRAGMENT = /* glsl */ `
 void main() { gl_FragColor = vec4(1.0); }
 `
 
-/** The camera layer mask primePipelines draws with (PRIME_LAYER in chapter/gpu.ts). */
+/** The camera layer mask primePipelines draws with (PRIME_LAYER in stage/gpu.ts). */
 const PRIME_MASK = (1 << 31) >>> 0
 
 export interface Studio {
@@ -484,8 +485,8 @@ export function createStudio(look: StudioLook, size = 1024): Studio {
   }
   const materials = new Set<THREE.ShaderMaterial>()
   const depthMaterial = new THREE.ShaderMaterial({ vertexShader: DEPTH_VERTEX, fragmentShader: DEPTH_FRAGMENT, side: THREE.DoubleSide, colorWrite: false })
-  // Position takes attribute 0 in every program. Firefox on macOS emulates a draw whose attribute 0 is not an array,
-  // which a surface's unset vertex colour would otherwise be.
+  // Bind position to attribute 0 in every program. Firefox on macOS emulates a draw whose attribute 0 is not an
+  // array, and a surface's unset vertex colour could otherwise take that slot.
   depthMaterial.index0AttributeName = 'position'
 
   // The shadow pass draws every caster with depthMaterial as the scene's override. These two meshes give the
@@ -502,7 +503,7 @@ export function createStudio(look: StudioLook, size = 1024): Studio {
   const viewport = new THREE.Vector4()
   const focus = (centre: THREE.Vector3, radius: number) => {
     shared.uPool.value.set(centre.x, centre.y, centre.z, radius)
-    // The map covers a square of twice the radius around the subject, wide enough for casters beside it. Its
+    // The map reaches twice the radius out from the subject on each side, wide enough for casters beside it. Its
     // centre moves in whole texels, so a shadow's edge does not crawl as the camera travels.
     const reach = radius * 2
     const texel = (reach * 2) / size
@@ -581,8 +582,8 @@ export function createStudio(look: StudioLook, size = 1024): Studio {
       let casters = 1
       if (priming) {
         // A priming draw shows one object on its own layer. The pass draws that object alone if it casts, so each
-        // priming frame builds one caster's pipeline state. A pass of every caster would build them all in one
-        // frame. The first priming draw runs the pass whatever it shows, because a surface samples the map.
+        // priming frame builds one caster's pipeline state instead of every caster's in one frame. The first
+        // priming draw runs the pass even for an object that casts nothing, because every surface samples the map.
         let casts = false
         scene.traverse((object) => {
           if ((object.layers.mask & PRIME_MASK) !== 0 && (object.layers.mask & 1) !== 0) casts = true

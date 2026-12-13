@@ -1,12 +1,8 @@
-/* ============================================================================
-   CHAPTERS - the generic chapters (Chapter.tsx) on teardown.css's layout. The
-   block is .story, since journey.css already owns .chapter for the experience
-   timeline. A chapter's story sets --ch-* on its section: the title, body,
-   and label faces, and its ink, accent, panel, and hairline colours. Those
-   feed the custom properties teardown.css already reads, so the rail, the
-   callouts, the leaders, the labels, and the controls take the chapter's
-   style.
-   ============================================================================ */
+/* Project chapters (Chapter.tsx), laid out by teardown.css. A story sets
+   --ch-* on its section: the title, body, and label faces, and its ink,
+   accent, panel, and hairline colours. The .story block maps them onto the
+   custom properties teardown.css reads, so the rail, callouts, leaders,
+   labels, and controls take the chapter's style. */
 
 .story {
   --td-amber: var(--ch-accent, #eab76a);

@@ -1,6 +1,3 @@
-/**
- * Gameplay systems grounded in portfolio.json, with the game's rules supplied by Jesse.
- */
 import type { RoleStory } from '../../components/roles/types.ts'
 
 export const GCS: RoleStory = {

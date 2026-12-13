@@ -1,6 +1,6 @@
 /**
  * A world's printed matter: one canvas that holds every label, dial, and sheet the world draws, uploaded as a single
- * texture. A world reserves a region with a function that paints it, and gets a plane whose uv covers that region.
+ * texture. A world reserves a region with a function that paints it, then maps a plane or its own geometry onto it.
  *
  * Painting is the expensive part of a world's build: a board of hand-chalked code takes about 90 ms to rasterise.
  * So a region is not painted when it is reserved. The atlas paints its regions a few milliseconds per frame, after
@@ -107,8 +107,8 @@ export function createAtlas(width: number, height: number, onChange: () => void 
       console.warn('[roles] a world\'s print failed to paint', error)
     }
     g.restore()
-    // The canvas records drawing and rasterises it at the next read. Reading one pixel here makes this slice pay
-    // for its own painting, where the commit would otherwise pay for all of it at once.
+    // The canvas defers rasterising until the next read. Reading one pixel here rasterises this region within its
+    // own slice, instead of every region at once in the commit.
     g.getImageData(entry.x, entry.y, 1, 1)
   }
   const commit = () => {
@@ -127,7 +127,7 @@ export function createAtlas(width: number, height: number, onChange: () => void 
     }
     pumping = false
     commit()
-    // Text painted while its font was still on the way used a fallback face.
+    // Text painted while its font was still loading used a fallback face, so every region paints again once it loads.
     if (document.fonts?.status === 'loading' && !fontsPending) {
       fontsPending = true
       document.fonts.ready.then(() => {

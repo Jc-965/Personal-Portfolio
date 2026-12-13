@@ -1,10 +1,10 @@
 /**
- * The contract between the generic chapter engine (Chapter, ChapterCanvas) and one project's chapter: its story
- * (acts, copy, rooms, theme) and its scene module (a three.js scene and its pose for any scroll progress). The
- * engine owns scroll, the views, the renderer, the room composite, and the copy. A scene owns its centrepiece.
+ * The contract between the chapter engine (Chapter, ChapterCanvas) and one project's chapter: its story (acts,
+ * copy, rooms, theme) and its scene module (a three.js scene posed for any scroll progress). The engine owns the
+ * scroll, the views, the renderer, the room composite, and the copy. A scene owns its centrepiece.
  */
 import type * as THREE from 'three'
-import type { Interaction } from '../teardown/rig'
+import type { Interaction } from '../stage/interaction'
 
 export interface ChapterCallout {
   text: string
@@ -16,7 +16,7 @@ export interface ChapterAct {
   key: string
   /** Viewport-heights of pinned travel. */
   span: number
-  /** Index into the story's backdrops, or null to hold the previous room as an outline field. */
+  /** Index into the story's backdrops, or null to hold the nearest earlier room as a dim field of its outlines. */
   backdrop: number | null
   /** A small caps line above the act's lines. */
   eyebrow?: string
@@ -32,7 +32,11 @@ export interface ChapterAct {
 export interface ChapterTheme {
   /** A Google Fonts stylesheet URL, loaded when the chapter nears. */
   fontsHref: string
-  /** CSS custom properties set on the chapter: --ch-title, --ch-body, --ch-label fonts and --ch-ink, --ch-accent, --ch-panel, --ch-hairline. */
+  /**
+   * CSS custom properties set on the chapter's section and read by chapter.css: the --ch-title, --ch-body, and
+   * --ch-label faces, the title's --ch-title-scale, --ch-title-weight, and --ch-title-tracking, --ch-label-tracking,
+   * and the --ch-ink, --ch-accent, --ch-panel, and --ch-hairline colours.
+   */
   vars: Record<string, string>
   /** Linear RGB of the glyph decode and the room's edge floor. */
   tint: readonly [number, number, number]
@@ -55,11 +59,11 @@ export interface ChapterStory {
   /** The kind of thing it is, for the document title: "ParkiWell teardown", "Tarocchi reading". */
   titleNoun: string
   /**
-   * The first act is the arrival. Its centrepiece forms by EDGE_HOLD (0.65, timeline.ts), where its copy starts to
-   * ride out and the home page's preview ends, as in ParkiWell's chapter.
+   * The first act is the arrival. Its centrepiece should be formed by EDGE_HOLD (0.65 of the act, stage/timeline.ts),
+   * where the home page preview ends and the arrival copy starts to ride out.
    */
   acts: ChapterAct[]
-  /** Per act, the local at which its finished state rests, for the wheel detents. */
+  /** Per act, the local progress where a wheel detent rests, normally once the act's finished state is in view. */
   restLocal: number[]
   backdrops: ChapterBackdrop[]
   /** Labels the scene's panels carry, in panel order. */
@@ -82,17 +86,16 @@ export interface SceneFrame {
   interaction: Interaction
   /** Pointer in normalised device coordinates over the stage, and whether a fine pointer is over it. */
   pointer: { x: number; y: number; inside: boolean }
-  /** The launch bump, 0 to 1. */
+  /** The launch pulse as the journey opens, 0 to 1 and back. */
   push: number
   aspect: number
-  narrow: boolean
   /** Seconds since the scene started, and since the last frame. */
   time: number
   dt: number
   /**
    * The engine's default glyph phases and room for this progress: the centrepiece forms over the arrival up to
-   * arrivalHold and dissolves late in the last act, and the rooms follow the acts' backdrops. A scene returns
-   * these unless its centrepiece needs its own timing.
+   * EDGE_HOLD and dissolves late in the last act, and the rooms follow the acts' backdrops. A scene returns these
+   * unless its centrepiece needs its own timing.
    */
   base: { decode: number; gather: number; backdrop: SceneOutput['backdrop'] }
 }
@@ -123,8 +126,6 @@ export interface SceneOutput {
   panels: ScenePanel[]
   /** World points spanning what the scene shows, for the phone layout's copy floor under the lowest of them. */
   bounds: THREE.Vector3[]
-  /** Scale on the scene's lit body, 1 normally. */
-  bodyLight: number
   /** True while motion the pointer or a click started is still settling, so the loop keeps drawing. */
   busy: boolean
   /** True once the textures the current pose shows are uploaded. */
@@ -136,7 +137,10 @@ export interface SceneContext {
   environment: THREE.Texture
   narrow: boolean
   anisotropy: number
-  /** Journey-only art starts loading on entry; urgent textures upload first. */
+  /**
+   * Loads a texture. Urgent textures upload first, and journey-only art starts loading when the journey page
+   * opens. A pixelated texture samples the nearest texel and has no mipmaps.
+   */
   load(src: string, options?: { urgent?: boolean; pixelated?: boolean; journeyOnly?: boolean }): LoadedTexture
   /** Asks for another frame, for a scene whose state changed outside update (a click). */
   invalidate(): void
@@ -150,9 +154,8 @@ export interface SceneContext {
 
 export interface LoadedTexture {
   texture: THREE.Texture
+  /** True once the image has uploaded to the GPU. */
   ready: boolean
-  width: number
-  height: number
 }
 
 export interface ChapterScene {

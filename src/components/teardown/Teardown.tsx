@@ -2,23 +2,23 @@ import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState
 import PhoneFrame from '../PhoneFrame'
 import Printed from '../hero/Printed'
 import { sceneProgress } from '../hero/world'
-import { prefersReduced, setStyle } from '../chapter/dom'
-import { useFocusAct, useNearBoot, usePinnedStage, usePrintGate, useWheelDetent, type StageControl } from '../chapter/stageHooks'
-import { useJourneyView } from '../chapter/useJourneyView'
+import { prefersReduced, setStyle } from '../stage/dom'
+import { useFocusAct, useNearBoot, usePinnedStage, usePrintGate, useWheelDetent, type StageControl } from '../stage/stageHooks'
+import { useJourneyView } from '../stage/useJourneyView'
 import { savesData, whenIdle } from '../../utils/whenIdle'
 import type { ActKey, ScreenKey, TeardownStory } from '../../content/teardown/types'
 import type { TeardownFrame } from './TeardownCanvas'
-import { layoutCardLabels } from './labels'
-import { routeLeaders, type Box, type Point } from './leaders'
-import { ACT_SCREEN, PHONE, poseAt, projectPoint, projectRect, restPoints, type Interaction, type Pose, type WorldRect } from './rig'
-import { RIDE_FADE, actAt, actCopyRide, actWindows, previewEnd, previewProgress, previewTravel, ramp, totalSpan } from './timeline'
+import { layoutCardLabels } from '../stage/labels'
+import { routeLeaders, type Box, type Point } from '../stage/leaders'
+import type { Interaction } from '../stage/interaction'
+import { ACT_SCREEN, PHONE, poseAt, projectPoint, projectRect, restPoints, type Pose, type WorldRect } from './rig'
+import { RIDE_FADE, actAt, actCopyRide, actWindows, previewEnd, previewProgress, previewTravel, ramp, totalSpan } from '../stage/timeline'
 import '../../styles/teardown.css'
 
 const TeardownCanvas = lazy(() => import('./TeardownCanvas'))
 
 type Mode = 'dom' | 'gl' | 'static'
 type Ride = ReturnType<typeof actCopyRide>
-
 
 /** Acts that show a phone in the reduced-motion layout. Each shows the rig's screen for that act, so the hand act's callouts sit beside the form they describe. */
 const STATIC_PHONE_ACTS: ReadonlySet<ActKey> = new Set<ActKey>(['arrival', 'hand', 'day', 'coach', 'close'])
@@ -35,7 +35,7 @@ const RIDE_SPAN = 0.9
 const RIDE_OPAQUE = RIDE_FADE[0]
 /** Smallest phone ride scale as a fraction of the stage height, so a block with no headroom still moves. */
 const RIDE_FLOOR = 0.08
-/** Teardown has no pointer state, so the floor is taken from the still pose. A drag lowers the product by up to a tenth of the stage until it is released. */
+/** The pointer state the phone layout's floor is computed with. Teardown does not track the pointer, so the floor ignores tilt and drag. */
 const STILL: Interaction = { dragYaw: 0, tiltX: 0, tiltY: 0 }
 /** A leader line draws in as its callout's ride y falls from LINE_START to LINE_END, each callout LINE_STEP after the one before it in callout order. */
 const LINE_START = 0.4
@@ -77,14 +77,15 @@ function productFloor(pose: Pose, aspect: number, coachLow: number): number {
 }
 
 /**
- * One project told as a pinned teardown, in two views of one instance. The
- * home page's preview pins the arrival only and holds it with the phone
- * clickable. The journey, an in-app history entry at journeyPath, pins the
- * whole story. Switching views changes the track's travel and the scroll
- * offset in one frame while the stage stays pinned, so the renderer keeps
- * running and the frame never changes. The track's height reserves the pinned
- * travel up front, so the page never grows under the reader. Copy is real DOM
- * in reading order, and the canvas only draws.
+ * One project told as a pinned teardown, in two views of one instance. The home page's preview pins the arrival
+ * only and holds it with the phone clickable. The journey, an in-app history entry at journeyPath, pins the whole
+ * story. Switching views changes the track's travel and the scroll offset in one frame while the stage stays
+ * pinned, so the renderer keeps running and the frame does not change. The track's height reserves the pinned
+ * travel up front, so the page never grows under the reader. Copy is real DOM in reading order, and the canvas only
+ * draws.
+ *
+ * Three modes: `gl` once TeardownCanvas is ready, `dom` while it loads (the stage stays empty) and after a WebGL
+ * failure (a DOM phone stands in), and `static`, the stacked reduced-motion layout that never loads the canvas.
  */
 function Teardown({ story }: { story: TeardownStory }) {
   const [track, setTrack] = useState<HTMLElement | null>(null)
@@ -101,7 +102,7 @@ function Teardown({ story }: { story: TeardownStory }) {
   const [act, setAct] = useState(0)
   const actRef = useRef(0)
   const controlRef = useRef<StageControl | null>(null)
-  /** The chapter progress last shown, glided in gl mode. */
+  /** The story progress last shown, glided in gl mode. */
   const progressRef = useRef(0)
   const phoneHitRef = useRef<HTMLButtonElement>(null)
   const isStatic = mode === 'static'
@@ -122,7 +123,7 @@ function Teardown({ story }: { story: TeardownStory }) {
   const backdrops = useMemo(() => story.acts.map((a) => a.backdrop), [story])
   const coachLow = useMemo(() => story.pose.points.reduce((low, v, i) => (i % 2 ? Math.min(low, v) : low), 0), [story])
   const travel = view === 'journey' ? totalSpan(story.acts) : previewTravel(story.acts)
-  /** Chapter progress at `fraction` of the track's travel in the current view. */
+  /** Story progress at `fraction` of the track's travel in the current view. */
   const toProgress = useCallback((fraction: number) => (viewRef.current === 'preview' ? previewProgress(fraction, story.acts) : fraction), [story, viewRef])
   const proofIndex = story.acts.findIndex((a) => a.key === 'proof')
   const glassIndex = story.acts.findIndex((a) => a.key === 'glass')
@@ -134,7 +135,7 @@ function Teardown({ story }: { story: TeardownStory }) {
   useEffect(() => { modeRef.current = mode }, [mode])
   useEffect(() => { actRef.current = act }, [act])
 
-  // The canvas chunk loads in an idle period once the chapter has mounted, so the boot at the near margin starts
+  // The canvas chunk loads in an idle period once the teardown has mounted, so the boot at the near margin starts
   // from a module the browser already holds. Reduced motion never boots the canvas, so it never loads it.
   useEffect(() => {
     if (isStatic || savesData()) return
@@ -161,16 +162,18 @@ function Teardown({ story }: { story: TeardownStory }) {
     return phone ? phone.offsetTop + phone.offsetHeight + FLOOR_GAP : 0
   }, [windows, backdrops, coachLow, story])
 
-  // Rides every act's copy block with the scroll, writing --copy-y in svh (1svh is 1% of the 100svh stage)
-  // and --copy-o on the act, with no React render. On wide stages a block's path spans the stage height.
-  // On phones the copy region runs from the floor to the stage bottom: --copy-floor on the rail sets the
-  // region's top each frame, and the rail's clip keeps a block off the product. An act rests at the region's
-  // bottom, and its ride is scaled to its headroom so that on the way out its top meets the floor at
-  // |y| = RIDE_OPAQUE, where the fade starts. The path is symmetric, so on the way in the block starts that
-  // far below its rest, past the stage bottom, and rises in from the edge. A block taller than the region is
-  // scaled by its overflow instead, so its top shows at the same point on the way in and its bottom from
-  // rest on. The proof readout types while it rides in, so on the way in it rises only from READOUT_CLEAR above
-  // the stage bottom. Every height is read before the first write, so the call forces no layout of its own.
+  // Rides every act's copy block with the scroll, writing --copy-y in svh (1svh is 1% of the 100svh stage) and
+  // --copy-o on the act, with no React render. On wide stages a block's path spans the stage height.
+  //
+  // On phones the copy region runs from the floor to the stage bottom: --copy-floor on the rail sets the region's
+  // top each frame, and the rail's clip keeps a block off the product. An act rests at the region's bottom, and
+  // its ride is scaled to its headroom so that on the way out its top meets the floor at |y| = RIDE_OPAQUE, where
+  // the fade starts. The path is symmetric, so on the way in the block starts that far below its rest, past the
+  // stage bottom, and rises in from the edge. A block taller than the region is scaled by its overflow instead, so
+  // its top shows at the same point on the way in and its bottom from rest on. The proof readout types while it
+  // rides in, so on the way in it rises only from READOUT_CLEAR above the stage bottom.
+  //
+  // Every height is read before the first write, so the call forces no layout of its own.
   const rideCopy = useCallback((progress: number) => {
     const stage = stageRef.current
     const rail = railRef.current
@@ -205,7 +208,6 @@ function Teardown({ story }: { story: TeardownStory }) {
   // Sets the act, the arrival print, the copy ride, and the proof readout from one progress value. The
   // scroll listener calls it in dom mode and onFrame calls it with the canvas's glided progress in gl mode,
   // so the copy moves in step with the stage the reader sees.
-
   const follow = useCallback((progress: number) => {
     progressRef.current = progress
     const current = actAt(windows, progress)
@@ -242,7 +244,6 @@ function Teardown({ story }: { story: TeardownStory }) {
     }
   }, [track, mode, follow, toProgress, view])
 
-
   useFocusAct(track, stageRef, mode !== 'static', windows, actRef, viewRef, '.teardown__act')
 
   // The preview's track runs previewTravel viewport-heights for the whole story's totalSpan, and holds only the
@@ -271,8 +272,7 @@ function Teardown({ story }: { story: TeardownStory }) {
     // pushed apart in order of x. The labels are in story order, the order of frame.cards.
     const labels = Array.from(stage.querySelectorAll<HTMLElement>('.teardown__card-label'))
     const sizes = labels.map((label) => ({ w: label.offsetWidth, h: label.offsetHeight }))
-    // frame.cards is absent at runtime only while a hot reload has this file ahead of TeardownCanvas.
-    const places = layoutCardLabels(frame.cards ?? [], sizes, { width: stageRect.width, height: stageRect.height })
+    const places = layoutCardLabels(frame.cards, sizes, { width: stageRect.width, height: stageRect.height })
     labels.forEach((label, k) => writes.push(() => {
       const place = places[k]
       if (place) setStyle(label, 'transform', `translate3d(${place.left.toFixed(1)}px, ${place.top.toFixed(1)}px, 0)`)
@@ -309,8 +309,7 @@ function Teardown({ story }: { story: TeardownStory }) {
       if (!path) continue
       const route = routes.get(key)
       const start = LINE_START - LINE_STEP * ci
-      // frame.explode is absent at runtime only while a hot reload has this file ahead of TeardownCanvas.
-      const apart = ai === glassIndex ? ramp(frame.explode ?? 1, GLASS_APART[0], GLASS_APART[1]) : 1
+      const apart = ai === glassIndex ? ramp(frame.explode, GLASS_APART[0], GLASS_APART[1]) : 1
       const drawn = ride ? (ride.y > 0 ? 1 - ramp(ride.y, start - (LINE_START - LINE_END), start) : 1) * apart : 0
       const reveal = route && ride ? drawn * ride.opacity : 0
       if (!route || reveal <= 0) {

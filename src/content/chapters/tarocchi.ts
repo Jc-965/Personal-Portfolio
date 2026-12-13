@@ -1,9 +1,7 @@
 /**
- * Tarocchi's chapter, grounded in the Tarocchi repository (gameReducer.ts, SelectPage.tsx, ResultPage.tsx,
- * ClaudeChat.tsx, claude-backend/server.js, MusicPlayer.tsx) as recorded on 2026-10-11. The deal is random and
- * ignores the player's choices, which reach Claude with the question and the cards. The audio is one looping
- * track, so no copy calls it synchronized. The card art is Sarah Seekins's PixelTarot pack, used as edited
- * derivatives under its licence and credited on the close act.
+ * Tarocchi's chapter. Its facts come from the Tarocchi repository (gameReducer.ts, SelectPage.tsx, ResultPage.tsx,
+ * ClaudeChat.tsx, claude-backend/server.js, MusicPlayer.tsx). The card art is Sarah Seekins's PixelTarot pack,
+ * used as edited derivatives under its licence and credited on the close act.
  */
 import type { ChapterStory } from '../../components/chapter/types.ts'
 
@@ -23,8 +21,8 @@ export const TAROCCHI: ChapterStory = {
       ],
       callouts: [],
     },
-    // The relief stands from about 0.34 of the act, the loop is whole from 0.55 to 0.68, and the voxels are home by
-    // 0.96. The rest point sits on the loop.
+    // The relief is fully raised at 34% of the act, the loop is whole from 55% to 68%, and the voxels are home at
+    // 96%. The rest point sits on the loop.
     {
       key: 'magician',
       span: 2.6,
@@ -39,7 +37,7 @@ export const TAROCCHI: ChapterStory = {
         { text: 'Click to scatter the card', anchor: 'robe' },
       ],
     },
-    // The fifth card is face up by 0.78 of the act, and the spread rests there until the branches act takes it in.
+    // The fifth card is face up at 78% of the act, and the spread rests there until the branches act takes it in.
     {
       key: 'spread',
       span: 2.8,

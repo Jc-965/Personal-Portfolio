@@ -1,7 +1,6 @@
 /**
- * Content contract for a teardown chapter: one product told in eight fixed
- * acts. The renderer, timeline, and rig read only this shape, so a second
- * project needs a new story object and no new code.
+ * Content contract for a teardown: one phone app told in eight fixed acts. Teardown, TeardownCanvas, and the rig
+ * read this shape. The rig's screen table and card keys are written for ParkiWell's screens (ScreenKey).
  */
 
 export type ActKey = 'arrival' | 'hand' | 'day' | 'quiet' | 'glass' | 'proof' | 'coach' | 'close'
@@ -31,7 +30,7 @@ export interface TeardownAct {
   /** Copy beside the object. In 'arrival' the first line is the chapter heading. */
   lines: string[]
   callouts: Callout[]
-  /** Index into `TeardownStory.backdrops`, or null for a dark stage. */
+  /** Index into `TeardownStory.backdrops`, or null to hold the previous room as a dim field of outlines. */
   backdrop: number | null
 }
 

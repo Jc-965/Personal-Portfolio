@@ -1,9 +1,14 @@
-/* Teardown chapter. A pinned stage sits over a track whose height is the stage
-   plus the pinned travel. Overflow on any ancestor of .teardown__stage turns
-   that ancestor into the scroll container and stops the stage pinning, so
-   clipping happens inside the stage only. The stage has no background in any
-   mode: the page's background canvas shows through between the glyphs, and
-   anything laid over the full stage must fade at its top and bottom, or the
+/* The pinned stage shared by the teardown, the project chapters (chapter.css
+   adds to it), and the role journeys (roles.css adds to it). The stage
+   components (Teardown, Chapter, RoleJourney) write the custom properties
+   these rules read.
+
+   A pinned stage sits over a track whose height is the stage plus the pinned
+   travel. Overflow on any ancestor of .teardown__stage turns that ancestor
+   into the scroll container and stops the stage pinning, so clipping happens
+   inside the stage only. The stage element has no background of its own: the
+   canvas paints the stage's base, and in dom mode the page shows through.
+   Anything laid over the full stage must fade at its top and bottom, or the
    stage's edges print on the page while it scrolls in and out. */
 
 .teardown {
@@ -17,9 +22,9 @@
   --td-hairline: rgba(234, 183, 106, .35);
   --td-gutter: max(24px, 6vw);
   --td-rail: min(36vw, 500px);
-  /* Long, soft ease-out shared by the transitions that remain: the scrim,
-     the card labels, and the stage crossfades. The copy has none, since
-     Teardown writes its position and opacity from the scroll every frame. */
+  /* Long, soft ease-out for the scrim, the card labels, and the stage
+     crossfades. The copy has no transition, since its position and opacity
+     are written from the scroll every frame. */
   --td-ease: cubic-bezier(.2, .7, .2, 1);
   --td-fade: .8s;
   position: relative;
@@ -126,9 +131,9 @@
   z-index: 2;
 }
 
-/* Teardown writes each path's d, opacity, and stroke-dashoffset every frame
-   from its callout's ride. Each path has pathLength 1, so a dash of 1 offset
-   by 1 hides it and offset 0 draws it whole. */
+/* The stage component writes each path's d, opacity, and stroke-dashoffset
+   every frame from its callout's ride. Each path has pathLength 1, so a dash
+   of 1 offset by 1 hides it and offset 0 draws it whole. */
 .teardown__leaders path {
   fill: none;
   stroke: var(--td-amber);
@@ -144,8 +149,8 @@
 
 /* The copy column. Every act shares the rail's one grid cell, centred, and
    rides through the column on --copy-y. The rail spans the whole region the
-   copy can occupy: TeardownCanvas measures .teardown__rail for the
-   composite's copy mask, so it must stay the copy container. */
+   copy can occupy: TeardownCanvas and ChapterCanvas measure .teardown__rail
+   for the composite's copy mask, so it must stay the copy container. */
 .teardown__rail {
   position: absolute;
   left: var(--td-gutter);
@@ -158,8 +163,8 @@
 }
 
 /* An act rides on --copy-y, in svh so 1 is 1% of the 100svh stage, and fades
-   on --copy-o. Teardown writes both every frame, so neither may transition.
-   A hidden act is also inert (Teardown.tsx). */
+   on --copy-o. Both are written every frame, so neither may transition. A
+   hidden act is also inert. */
 .teardown__act {
   --copy-y: 0svh;
   --copy-o: 0;
@@ -188,13 +193,14 @@
    holds the heading's box, so the print does not shift the layout. */
 .teardown__unprinted { visibility: hidden; }
 
-/* The chapter's sentences (the lede and every act line) are set in IBM Plex
+/* The stage's sentences (the lede and every act line) are set in IBM Plex
    Sans, which pairs with the IBM Plex Mono the site already loads. The title
    stays in the mono face, since Printed writes it glyph by glyph through the
    ramp and a proportional face would change the word's width on every frame of
    the print. The eyebrow, the callouts, the readout, the chips, the card
    labels, and the links keep the mono face as the terminal's form language.
-   The title's nine characters must fit the 500px rail at every width. */
+   The teardown's nine-character title must fit the 500px rail at every
+   width. */
 .teardown__title {
   margin: 0 0 20px;
   font-family: var(--font-mono);
@@ -292,10 +298,10 @@
 .teardown__slashes,
 .teardown__prompt { color: var(--td-amber); }
 
-/* A line takes no height until Teardown starts typing it (--typed above 0),
-   so the panel grows line by line instead of opening as an empty tray with
-   three blank rows. 100em is past any wrapped line's height, so a line
-   reaches its full height within the first 3% of its typing. */
+/* A line takes no height until its typing starts (--typed above 0), so the
+   panel grows line by line instead of opening as an empty tray with blank
+   rows. 100em is past any wrapped line's height, so a line reaches its full
+   height within the first 3% of its typing. */
 .teardown__readout li {
   --typed: 0;
   font: 500 clamp(1.1rem, 1.5vw, 1.25rem)/1.4 var(--font-mono);
@@ -327,9 +333,10 @@
 }
 
 /* The links stay visible to focus and assistive technology while the close act
-   is hidden (transparent through their item's opacity), and Teardown scrolls
-   to the act when a link takes focus. The hidden act's pointer-events: none
-   keeps the transparent links from catching clicks meant for other acts. */
+   is hidden (transparent through their item's opacity), and on a project
+   stage useFocusAct scrolls to the act when a link takes focus. The hidden
+   act's pointer-events: none keeps the transparent links from catching clicks
+   meant for other acts. */
 .teardown__links { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 0; visibility: visible; }
 
 .teardown__link {
@@ -344,8 +351,8 @@
 .teardown__link:focus-visible { color: var(--td-amber); border-color: var(--td-amber); }
 
 /* The list never fades, so each label's frosted backing keeps reading the
-   canvas. A label shows only while the list is active (the day act) and
-   Teardown has set is-on, once its card has developed. */
+   canvas. A label shows only while the list is active and the stage
+   component has set is-on (labels.ts). */
 .teardown__cards {
   position: absolute;
   inset: 0;
@@ -356,11 +363,11 @@
   z-index: 3;
 }
 
-/* Teardown writes transform every frame, so the rise on show uses the
-   separate translate property. Below 1280px the row's cards are less than
-   230px apart, so every label wraps at 160px and the four read alike. From
-   1280px each label fits on one line beside its neighbours (see the wide
-   block below), and labels.ts measures the box either way.
+/* The stage component writes transform every frame, so the rise on show uses
+   the separate translate property. Below 1280px the teardown row's cards are
+   less than 230px apart, so every label wraps at 160px and the four read
+   alike. From 1280px each label fits on one line beside its neighbours (see
+   the wide block below), and labels.ts measures the box either way.
 
    Only a shown label carries the frosted backing. The compositor draws a
    backdrop filter even at opacity 0, and a stage mounts up to 73 labels. The
@@ -417,21 +424,20 @@
   .teardown__readout li { font-size: 1rem; }
 }
 
-/* Phones keep the copy below the product. Teardown writes --copy-floor on the
-   rail each frame, the product's lowest projected point (the phone, the
-   exploded stack, the deck, or the coach figure) plus a gap, and 58% holds
-   until the first frame. Acts rest at the region's bottom and rise out through
-   its top, where the rail's clip takes over, so no part of a block is ever
-   drawn over the product. The rail spans the stage's width with the gutter as
-   padding, so the clip box holds the panels' corner markers, which sit 4px
-   outside their panels, and all but the faint outer edge of their shadows.
-   The copy sizes here keep the tallest act (the glass callouts or the coach
-   lines) inside about a quarter of the stage, which is the room the lowest
-   product pose leaves. The one row is the rail's content box and no taller,
-   so every act rests at the region's bottom, as Teardown's ride assumes. An
-   auto row grew to the tallest act, hidden ones included, and in the proof
-   act, whose region is about 168px, that pushed the readout below the frame.
-   An act taller than the region overflows upward, under the rail's clip. */
+/* Phones keep the copy below the product. The stage component writes
+   --copy-floor on the rail each frame, the product's lowest projected point
+   plus a gap, and 58% holds until the first frame. Acts rest at the region's
+   bottom and rise out through its top, where the rail's clip takes over, so no
+   part of a block is ever drawn over the product. The rail spans the stage's
+   width with the gutter as padding, so the clip box holds the panels' corner
+   markers, which sit 4px outside their panels, and all but the faint outer
+   edge of their shadows. The copy sizes here keep the teardown's tallest act
+   (the glass callouts or the coach lines) inside about a quarter of the stage,
+   which is the room the lowest product pose leaves. The one row is the rail's
+   content box and no taller, so every act rests at the region's bottom, as the
+   ride assumes. An auto row would grow to the tallest act, hidden ones
+   included, and push a short region's act below the frame. An act taller than
+   the region overflows upward, under the rail's clip. */
 @media (max-width: 767px) {
   .teardown { --td-gutter: 20px; }
   .teardown__rail {
@@ -467,10 +473,10 @@
   .teardown__callouts,
   .teardown__readout { margin-top: 12px; gap: 6px; }
   .teardown__callout { padding: 6px 10px; font-size: .76rem; line-height: 1.4; }
-  /* The readout's longest lines are 37 characters with the prompt. At .76rem mono they take about 270px, inside
-     the 328px the panel's padding leaves at 390px, so no line wraps even in a wider fallback face. The three
-     typed lines make a panel of about 95px with its margin, inside the 168px the proof stack leaves above an
-     844px stage's bottom padding. */
+  /* The teardown readout's longest line is 38 characters with the prompt. At .76rem mono it takes about 280px,
+     inside the 328px the panel's padding leaves at 390px, so no line wraps even in a wider fallback face. The
+     four typed lines make a panel of about 120px with its margin, inside the 168px the proof stack leaves above
+     an 844px stage's bottom padding. */
   .teardown__readout { padding: 9px 10px; gap: 6px; }
   .teardown__readout li { font-size: .76rem; line-height: 1.4; }
   .teardown__tags,
@@ -524,10 +530,10 @@
   .teardown--static .teardown__leaders { display: none; }
 }
 
-/* The journey page. journey-open on the root (Teardown.tsx) hides every
-   section but the chapter, which then starts at the top of the page. The
-   sections stay mounted, so closing the journey restores the same layout and
-   scroll offset. */
+/* A project's journey page. journey-open on the root (useJourneyView) hides
+   every section but the open project's stage, which then starts at the top of
+   the page. The sections stay mounted, so closing the journey restores the
+   same layout and scroll offset. */
 html.journey-open .nav,
 html.journey-open main > :not(#projects),
 html.journey-open #projects > :not(.projects__scenes),
@@ -536,7 +542,7 @@ html.journey-open .footer { display: none; }
 html.journey-open #projects { padding-top: 0; padding-bottom: 0; }
 html.journey-open .projects__scenes > .teardown:not(.teardown--static) { margin-top: 0; }
 
-/* Adjacent pinned chapters meet with no page between them: each cancels the
+/* Adjacent pinned stages meet with no page between them: each cancels the
    scenes' gap (projects.css), so one stage scrolls out as the next rises
    against it, and their opaque bases meet at a hard edge (edges.ts). The
    static stacks under reduced motion keep the gap. */
@@ -547,10 +553,10 @@ html.journey-open .projects__scenes > .teardown:not(.teardown--static) { margin-
 }
 
 /* Closing the journey from past the preview's last frame drifts the stage up
-   and fades it out (SWAP_MS in Teardown.tsx), swaps to the preview, and
-   settles the home scene in from below (SETTLE_MS), instead of gliding through
-   every act in between. is-entering places the stage below without a
-   transition, and removing it plays the settle. */
+   and fades it out (SWAP_MS in stage/useJourneyView.ts), swaps to the
+   preview, and settles the home scene in from below (SETTLE_MS), instead of
+   gliding through every act in between. is-entering places the stage below
+   without a transition, and removing it plays the settle. */
 .teardown__stage {
   transition: opacity .45s cubic-bezier(.4, 0, .2, 1), translate .45s cubic-bezier(.4, 0, .2, 1), scale .45s cubic-bezier(.4, 0, .2, 1);
 }
@@ -561,8 +567,9 @@ html.journey-open .projects__scenes > .teardown:not(.teardown--static) { margin-
   transition-timing-function: var(--td-ease);
 }
 
-/* The phone's click target. Teardown writes its box from the phone's
-   projected screen every frame, so the custom cursor brackets the phone. */
+/* The centrepiece's click target. The stage component writes its box from
+   the centrepiece's projected bounds every frame, so the custom cursor
+   brackets it. */
 .teardown__phone-hit {
   position: absolute;
   left: 0;
@@ -630,7 +637,7 @@ html.journey-open .projects__scenes > .teardown:not(.teardown--static) { margin-
     visibility 0s linear .6s;
 }
 
-/* Every chapter mounts a fixed back button, and an unshown one is inert. It
+/* Every stage mounts a fixed back button, and an unshown one is inert. It
    turns visibility: hidden once its .6s fade has ended, so the compositor does
    not draw its frosted backing over every section. transition-delay clears the
    wait on show. roles.css sets its own transition on this button, so this
@@ -645,8 +652,9 @@ html.journey-open .projects__scenes > .teardown:not(.teardown--static) { margin-
   .teardown__back { transition: none; }
 }
 
-/* The journey's end. Teardown fills the bar (--return, 0 to 1) while the
-   reader keeps scrolling past the bottom, and returns home when it is full. */
+/* The journey's end. useReturnAtEnd fills the bar (--return, 0 to 1) while
+   the reader keeps scrolling past the bottom, and returns home when it is
+   full. */
 .teardown__return {
   margin: 22px 0 0;
   font: 600 .72rem/1.4 var(--font-mono);

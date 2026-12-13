@@ -1,9 +1,6 @@
 /**
- * ParkiWell's product story, grounded in its README, ARCHITECTURE.md,
+ * ParkiWell's product story. Its facts come from the ParkiWell repository's README, ARCHITECTURE.md,
  * lib/Manage/editLog.dart, lib/services/, and packages/motion_engine.
- * Explain the everyday purpose before the implementation. Figures describe
- * supported capabilities, not adoption or clinical outcomes. The motion coach
- * and store release retain their in-development / coming-soon status.
  */
 import type { TeardownStory } from './types.ts'
 import { PARKIWELL_POSE } from './parkiwellPose.ts'
@@ -31,13 +28,12 @@ export const PARKIWELL: TeardownStory = {
       backdrop: 1,
       lines: ['Designed to be easier to use with a tremor.'],
       // Each callout states a fact about the control its leader lands beside, in screen order from the top so
-      // the leader lines never cross, and none repeats the screen's own text (its intro already says entries
-      // backfill to 2000). The anchors were measured on log.webp at 943 by 2048 and are fractions, so they hold at the
-      // native 1320 by 2868: every control's left edge is at x 43 of 943, so u -0.94 puts the leader's tip at x 28,
-      // 15 px left of it, and v is
-      // each control's vertical centre. The severity chips are 48 pt tall (lib/Manage/editLog.dart, minHeight
-      // 48) and carry the five labels, the date card's picker runs from firstDate 2000 to lastDate now, and the
-      // Save button disables itself while a save is in flight, so a second tap records nothing.
+      // the leader lines never cross. The anchors were measured on log.webp at 943 by 2048 and are fractions, so
+      // they hold at the native 1320 by 2868: every control's left edge is at x 43 of 943, so u -0.94 puts the
+      // leader's tip at x 28, 15 px left of it, and v is each control's vertical centre. The severity chips are
+      // 48 pt tall (lib/Manage/editLog.dart, minHeight 48) and carry the five labels, the date card's picker runs
+      // from firstDate 2000 to lastDate now, and the Save button disables itself while a save is in flight, so a
+      // second tap records nothing.
       callouts: [
         { text: 'Large controls with room to tap', anchor: { plane: 'screen', u: -0.94, v: -0.04 } },
         { text: 'Clear language and simple choices', anchor: { plane: 'screen', u: -0.94, v: -0.15 } },
@@ -61,9 +57,9 @@ export const PARKIWELL: TeardownStory = {
       lines: ['Your records stay with you, even offline.'],
       // Each callout names the part its leader lands on, front to back: the Home capture's top left corner, the
       // display the wake lock keeps on, its Symptoms chart (its plot runs from v -0.08 to -0.44), the code layer's
-      // sync replay loop, and the phone's chassis frame. The first anchor sat on the bare cover glass, whose top
-      // corner is fanned right of the screen, and its leader cut through the capture's greeting to reach it. The
-      // charging coil shows through the translucent code layer above those lines, and an
+      // sync replay loop, and the phone's chassis frame. The first anchor is on the screen rather than the cover
+      // glass, whose top corner is fanned right of the screen, so its leader does not cut through the capture's
+      // greeting. The charging coil shows through the translucent code layer above those lines, and an
       // anchor inside it read as a caption for the coil, so the code anchor stays at v -0.72. Each anchor sits lower
       // and further left than the one above it, so the leaders, which turn at one shared x, never cross while the
       // copy rides through the act. The chassis anchor sits at v -0.8, below the code anchor, since at v -0.66 the
@@ -86,7 +82,7 @@ export const PARKIWELL: TeardownStory = {
       // closes over the act's last 20%, so the coach act opens on a phone that is already whole.
       span: 1.8,
       backdrop: null,
-      // README and ARCHITECTURE.md sections 11–16: local tracking, AES-256-GCM storage,
+      // README and ARCHITECTURE.md sections 11 to 16: local tracking, AES-256-GCM storage,
       // optional account backup, and per-account access enforced by PostgreSQL row-level security.
       lines: [
         'Offline symptom and dose tracking',
@@ -102,7 +98,7 @@ export const PARKIWELL: TeardownStory = {
       backdrop: 2,
       // MediaPipe's 33 landmarks, ten exercise templates, and per-rep range, tempo, and smoothness scores.
       // LiveExerciseCoachConfig accepts reps up to 8x the reference tempo. Camera frames and landmarks stay
-      // on the device; optional account backup contains derived results only (ARCHITECTURE.md section 26).
+      // on the device. Optional account backup contains derived results only (ARCHITECTURE.md section 26).
       lines: [
         'Motion coach, in development',
         'The motion coach uses the phone’s camera to count reps and give live feedback for ten seated and standing exercises.',
@@ -134,9 +130,8 @@ export const PARKIWELL: TeardownStory = {
     { key: 'coach', src: '/ParkiWell/hd/coach.webp', alt: 'ParkiWell Motion coach home with the on-device privacy card, the weekly movement goal, and guided routines', ...SCREEN },
     { key: 'results', src: '/ParkiWell/hd/results.webp', alt: 'ParkiWell Routine summary for Seated foundation, a movement score of 81 out of 100, with what went well and step by step scores', ...SCREEN },
   ],
-  // Short labels explain each tab's everyday purpose: patterns, doses, practice, and peer support.
   // At 1280 px and wider the labels do not wrap, so at 1280 by 800 two neighbouring labels fit side by side only
-  // within about 42 characters together, or the layout pushes one off centre (teardown-labels.test.js).
+  // within about 42 characters together, or the layout pushes one off centre (stage-labels.test.js).
   cards: [
     { screen: 'home', label: 'See symptom patterns' },
     { screen: 'manage', label: 'Keep track of doses' },
@@ -161,7 +156,7 @@ export const PARKIWELL: TeardownStory = {
     { src: '/ParkiWell/rooms/chair.webp', focus: [0.52, 0.5], levels: [0.1, 0.65] },
     { src: '/ParkiWell/rooms/evening.webp', focus: [0.42, 0.5], levels: [0.08, 0.6] },
   ],
-  // Excerpt from the production replay loop; omitted rejection handling is marked below.
+  // Excerpt from the production replay loop. The omitted rejection handling is marked below.
   codeSource: 'lib/services/offline_sync_engine.dart',
   code: `final snapshot = pendingMutations;
 for (var offset = 0; offset < snapshot.length; offset += batchSize) {

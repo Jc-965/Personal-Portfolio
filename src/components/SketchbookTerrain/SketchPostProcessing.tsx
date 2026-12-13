@@ -1,4 +1,4 @@
-import { useRef, useEffect, type ComponentType, type Ref } from 'react'
+import { useCallback, useRef, useEffect, type ComponentType, type Ref } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { EffectComposer, wrapEffect } from '@react-three/postprocessing'
 import { Effect } from 'postprocessing'
@@ -26,6 +26,9 @@ const WrappedSketchEffect = wrapEffect(SketchEffectImpl) as unknown as Component
 
 function SketchEffect() {
   const effectRef = useRef<SketchEffectImpl>(null)
+  // wrapEffect keys its memo on JSON.stringify(props), and React 19 passes ref as a prop. A callback ref is
+  // skipped by the serializer. An object ref is serialized with the attached effect, which is circular and throws.
+  const attachEffect = useCallback((effect: SketchEffectImpl | null) => { effectRef.current = effect }, [])
   const { size, gl } = useThree()
 
   useFrame(({ clock }) => {
@@ -47,7 +50,7 @@ function SketchEffect() {
     return () => { effect?.dispose() }
   }, [])
 
-  return <WrappedSketchEffect ref={effectRef} />
+  return <WrappedSketchEffect ref={attachEffect} />
 }
 
 export default function SketchPostProcessing() {

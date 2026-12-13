@@ -2,24 +2,27 @@
  * Which role's journey is open, and the moves between the home page's rows and a journey. Opening pushes `/<id>`,
  * adds roles-open to the root (which hides every other section), and scrolls to the journey's start. Moving to
  * another role (the stops rail, scrolling on past a journey's end, or scrolling back up past its start) replaces the
- * entry, so Back always returns home. A move back up lands at the previous journey's end, and every other move at
- * the journey's start. Closing (the back control, Escape, the browser's Back, or scrolling on past the last role's
- * end) lands on the current role's row.
+ * history entry, so Back always returns home. A move back up lands at the previous journey's end, and every other
+ * move at the journey's start. Closing (the back control, Escape, the browser's Back, or scrolling on past the last
+ * role's end) lands on the current role's row.
  *
  * A switch or a close first runs a leave phase of `onLeave`'s milliseconds, with the root's roles-leaving class
  * fading the journey's copy and the page held still, and only then changes the page. One move runs at a time.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { lenisRef } from '../../scroll/lenisRef'
-import { useReturnAtEnd } from '../chapter/stageHooks'
-import { prefersReduced } from '../chapter/dom'
-import { journeyAt, journeyPath } from '../teardown/route'
+import { useReturnAtEnd } from '../stage/stageHooks'
+import { prefersReduced } from '../stage/dom'
+import { journeyAt, journeyPath } from '../stage/route'
 import { EXPAND_MS, FORM_MS } from './timing'
 
-/** The root class while a role's journey is open. roles.css hides everything else under it. */
-export const ROLES_OPEN = 'roles-open'
+/**
+ * The root class while a role's journey is open. roles.css hides everything else under it. App.tsx adds it before
+ * the first render on a direct load of a role's path.
+ */
+const ROLES_OPEN = 'roles-open'
 /** The root class during a leave phase. roles.css fades the journey's copy under it. */
-export const ROLES_LEAVING = 'roles-leaving'
+const ROLES_LEAVING = 'roles-leaving'
 
 export interface RolesViewOptions {
   ids: readonly string[]
@@ -158,8 +161,8 @@ export function useRolesView({ ids, titleOf, trackRef, onLeave, onSettled }: Rol
     return () => document.documentElement.classList.remove(ROLES_OPEN)
   }, [titleOf])
 
-  // After a change commits, the scroll lands at the journey's start, or with the role's row centred after a close,
-  // and the caller hears about it in the same frame, before any frame draws with the old layout.
+  // After a change commits, scroll to the journey's start (its end after a move back up), or centre the role's row
+  // after a close. onSettled runs in the same frame, before any frame draws with the old layout.
   useLayoutEffect(() => {
     const pending = pendingRef.current
     if (!pending) return
@@ -181,6 +184,8 @@ export function useRolesView({ ids, titleOf, trackRef, onLeave, onSettled }: Rol
       lenis.scrollTo(y, { immediate: true, force: true })
     } else window.scrollTo({ top: y, behavior: 'instant' })
     onSettled(pending)
+    // Scroll anchoring can still move the window as the restored sections settle, after Lenis's own jump. Lenis
+    // takes the window's offset a frame later, so the next wheel ease does not jump by the difference.
     const resync = requestAnimationFrame(() => {
       const live = lenisRef.current
       if (live && Math.abs(live.animatedScroll - window.scrollY) > 0.5) live.scrollTo(window.scrollY, { immediate: true, force: true })

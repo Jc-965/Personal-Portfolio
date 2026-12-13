@@ -1,7 +1,3 @@
-/**
- * Curriculum design and teaching at Coding Minds Academy, grounded in portfolio.json. No student outcome or metric
- * is claimed.
- */
 import type { RoleStory } from '../../components/roles/types.ts'
 
 export const CODING_MINDS: RoleStory = {
