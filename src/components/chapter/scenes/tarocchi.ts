@@ -12,7 +12,8 @@
  */
 import * as THREE from 'three'
 import type { ChapterScene, SceneFactory, SceneFrame, SceneOutput, ScenePanel } from '../types'
-import { aimCamera, clamp01, ease, mulberry32, ramp, smoother } from './math'
+import { approach, clamp01, ramp, smoother } from '../../stage/timeline'
+import { aimCamera, mulberry32 } from './math'
 import { HEIGHT_VOXELS, VOXEL, createWizard } from './wizard'
 
 /** Atlas layout of cards.webp: 316 by 556 px cells on a 2 px gutter, each the 79 by 139 art at 4x. */
@@ -413,7 +414,7 @@ const createScene: SceneFactory = (ctx) => {
     // A spread choice plays the spread act forward to its finished state regardless of the scroll. `sp` is the
     // spread act's local progress as the scene shows it. Scrolling back above the spread resets the choice.
     if (s <= 0.001) dealtGoal = 0
-    const nextDealt = ease(dealt, dealtGoal, f.dt, 0.7)
+    const nextDealt = approach(dealt, dealtGoal, f.dt, 0.7)
     if (nextDealt !== dealt) busy = true
     dealt = nextDealt
     // The choice's hold fades over the act's first 8%, so scrolling back above the spread undeals it with the scroll.
@@ -538,14 +539,14 @@ const createScene: SceneFactory = (ctx) => {
       const [plateHit] = raycaster.intersectObjects(plates, false)
       if (plateHit?.object.parent?.visible) hoverPlate = plates.findIndex((plate) => plate === plateHit.object)
     }
-    const repel = ease(voxelUniforms.uRepel.value, parting && lift > 0.05 ? 1 : 0, f.dt, 0.18)
+    const repel = approach(voxelUniforms.uRepel.value, parting && lift > 0.05 ? 1 : 0, f.dt, 0.18)
     if (repel !== voxelUniforms.uRepel.value) busy = true
     voxelUniforms.uRepel.value = repel
 
     // The spread. Cards leave the deck one after another along an arc to their slots and turn face up in turn. A
     // switch of layout glides them to the new slots, a hover lifts one toward the reader, and a click turns one.
     for (const k of LAYOUT_KEYS) {
-      const next = ease(layoutWeight[k], k === layout ? 1 : 0, f.dt, LAYOUT_EASE)
+      const next = approach(layoutWeight[k], k === layout ? 1 : 0, f.dt, LAYOUT_EASE)
       if (next !== layoutWeight[k]) busy = true
       layoutWeight[k] = next
     }
@@ -571,14 +572,14 @@ const createScene: SceneFactory = (ctx) => {
       curve.v2.set(slot.x, slot.y + 0.7, slot.z + 0.4)
       curve.v3.copy(slot)
       curve.getPoint(out, card.mesh.position)
-      const lifted = ease(card.lift, hoverCard === i && out > 0.95 ? 1 : 0, f.dt, HOVER_EASE)
+      const lifted = approach(card.lift, hoverCard === i && out > 0.95 ? 1 : 0, f.dt, HOVER_EASE)
       if (lifted !== card.lift) busy = true
       card.lift = lifted
       card.mesh.position.y += 0.05 * lifted
       card.mesh.position.z += 0.22 * lifted
       const scrolled = smoother(ramp(sp, 0.34 + i * 0.08, 0.46 + i * 0.08))
       if (card.flipGoal >= 0) {
-        const flipped = ease(card.flip, card.flipGoal, f.dt, FLIP_EASE)
+        const flipped = approach(card.flip, card.flipGoal, f.dt, FLIP_EASE)
         if (flipped !== card.flip) busy = true
         card.flip = flipped
       } else card.flip = scrolled
@@ -596,7 +597,7 @@ const createScene: SceneFactory = (ctx) => {
       if (narrow) slot.set(i < 3 ? (i - 1) * 0.72 : (i - 3.5) * 0.72, i < 3 ? -0.18 : -0.72, -0.2)
       else slot.set(deckAt.x + Math.cos(angle) * 2.3, deckAt.y + Math.sin(angle) * 1.95, -0.2 - Math.abs(i - 2) * 0.12)
       const opened = smoother(clamp01(fan * 1.4 - i * 0.08))
-      const hot = ease(branch.hover, hoverPlate === i && opened > 0.95 ? 1 : 0, f.dt, HOVER_EASE)
+      const hot = approach(branch.hover, hoverPlate === i && opened > 0.95 ? 1 : 0, f.dt, HOVER_EASE)
       if (hot !== branch.hover) busy = true
       branch.hover = hot
       const scale = (narrow ? 0.52 : 0.72) * (0.25 + 0.75 * opened) * (1 + 0.12 * hot)

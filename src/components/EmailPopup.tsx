@@ -78,8 +78,6 @@ export default function EmailPopup({ onClose }: { onClose: () => void }) {
         transition={{ duration: 0.25, ease: [0.2, 0.8, 0.2, 1] }}
         onClick={e => e.stopPropagation()}
       >
-        <div className="email-popup__scanlines" />
-
         <button className="email-popup__close" onClick={onClose} aria-label="Close">
           <X size={14} />
         </button>

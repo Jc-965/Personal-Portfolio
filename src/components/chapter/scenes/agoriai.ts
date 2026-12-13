@@ -14,7 +14,8 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { LABEL_DROP } from '../../stage/labels'
 import type { ChapterScene, SceneFactory, SceneFrame, SceneOutput, ScenePanel } from '../types'
-import { aimCamera, clamp01, ease, lerp, mulberry32, ramp, smoother } from './math'
+import { approach, clamp01, lerp, ramp, smoother } from '../../stage/timeline'
+import { aimCamera, mulberry32 } from './math'
 
 interface NexusNode { id: string; type: 'company' | 'user'; label: string; size: number; group: string }
 interface NexusEdge { source: string; target: string; weight: number }
@@ -1122,8 +1123,8 @@ const createScene: SceneFactory = (ctx) => {
       p.add(node.offset)
 
       const lit = active < 0 ? 1 : i === active || node.neighbours.has(active) ? 1 : 0.18
-      const nextLit = ease(node.lit, lit, dt, LIT_EASE)
-      const nextGrow = ease(node.grow, i === active ? 1 : 0, dt, HOVER_EASE)
+      const nextLit = approach(node.lit, lit, dt, LIT_EASE)
+      const nextGrow = approach(node.grow, i === active ? 1 : 0, dt, HOVER_EASE)
       if (nextLit !== node.lit || nextGrow !== node.grow) busy = true
       node.lit = nextLit
       node.grow = nextGrow
@@ -1149,7 +1150,7 @@ const createScene: SceneFactory = (ctx) => {
       links.forEach((link, k) => {
         const touches = active >= 0 && (link.a === active || link.b === active)
         const goal = active < 0 ? 1 : touches ? 1.7 : 0.12
-        const next = ease(link.lit, goal, dt, LIT_EASE)
+        const next = approach(link.lit, goal, dt, LIT_EASE)
         if (next !== link.lit) busy = true
         link.lit = next
         const weightLight = Math.min(0.5, Math.max(0.12, link.weight * 0.16)) * 2
@@ -1170,7 +1171,7 @@ const createScene: SceneFactory = (ctx) => {
     // A level opens the shells above it outward, outermost first.
     const orb = identity >= 0 ? nodes[identity] : null
     shells.forEach((shell, k) => {
-      const next = ease(shell.open, tier > k ? 1 : 0, dt, SHELL_EASE)
+      const next = approach(shell.open, tier > k ? 1 : 0, dt, SHELL_EASE)
       if (next !== shell.open) busy = true
       shell.open = next
       const visible = focusId > 0.01 && !!orb && shell.open < 0.995
@@ -1215,7 +1216,7 @@ const createScene: SceneFactory = (ctx) => {
         shardUniforms.uPointer.value.copy(over.uv)
       }
     }
-    const hover = ease(paneHover, overPane && broken < 0.05 ? 1 : 0, dt, HOVER_EASE)
+    const hover = approach(paneHover, overPane && broken < 0.05 ? 1 : 0, dt, HOVER_EASE)
     if (hover !== paneHover) busy = true
     paneHover = hover
     shardUniforms.uHover.value = paneHover
@@ -1231,7 +1232,7 @@ const createScene: SceneFactory = (ctx) => {
     if (st <= 0 || st >= 1) tripHeld = false
     const trip = tripStart >= 0 ? clamp01(tripClick) : tripHeld ? 1 : ramp(st, 0.32, 0.64)
     const dialGoal = -(routeSlot[tripGoal.route] / slotCount) * Math.PI * 2
-    const dialNext = ease(dial, dialGoal, dt, DIAL_EASE)
+    const dialNext = approach(dial, dialGoal, dt, DIAL_EASE)
     if (dialNext !== dial) busy = true
     dial = dialNext
     const tileOn = trip > 0.02 ? 1 : 0

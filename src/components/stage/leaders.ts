@@ -13,6 +13,7 @@
  * names, with the top anchor on the outermost lane. Lanes on the right would turn onto each anchor across the
  * screen it names, through the capture's own text.
  */
+import { smoothRamp } from './timeline.ts'
 
 export interface Box { left: number; top: number; right: number; bottom: number }
 export interface Point { x: number; y: number }
@@ -51,4 +52,20 @@ export function routeLeaders(callouts: readonly (Box | null)[], anchors: readonl
     const lane = inner - LANE.step * (callouts.length - 1 - i)
     return [{ x: box.left - LANE.gap, y: middle(box) }, { x: lane, y: middle(box) }, { x: lane, y: anchor.y }, anchor]
   })
+}
+
+/**
+ * A leader draws in from its callout as the callout rides in, while the ride's y falls from LINE_START to LINE_END,
+ * each callout in an act LINE_STEP later than the one before it. It holds its full length on the way out and fades
+ * with its callout, so it never retracts from the anchor while the callout is still readable.
+ */
+const LINE_START = 0.4
+const LINE_END = 0.24
+const LINE_STEP = 0.025
+
+/** The drawn share, 0 to 1, of callout `index`'s leader at its act's copy ride (actCopyRide), 0 without a ride. */
+export function leaderDrawn(ride: { y: number } | undefined, index: number): number {
+  if (!ride) return 0
+  const start = LINE_START - LINE_STEP * index
+  return ride.y > 0 ? 1 - smoothRamp(ride.y, start - (LINE_START - LINE_END), start) : 1
 }

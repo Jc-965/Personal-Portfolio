@@ -1,17 +1,5 @@
-/** Maths the chapter scenes share. */
+/** Helpers the chapter scenes share besides the scalar ramps and eases in stage/timeline.ts: a seeded generator and the camera aim. */
 import * as THREE from 'three'
-
-export const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
-export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
-/** 0 below `a`, 1 above `b`, linear between. The `ramp` in stage/timeline.ts is the smoothstep of this. */
-export const ramp = (t: number, a: number, b: number) => clamp01((t - a) / Math.max(1e-9, b - a))
-/** Quintic smoothstep of a 0 to 1 value, with zero velocity and acceleration at both ends. */
-export const smoother = (t: number) => {
-  const x = clamp01(t)
-  return x * x * x * (x * (x * 6 - 15) + 10)
-}
-/** Eases `from` toward `to` with time constant `tc` seconds, landing on it once within 1e-4. */
-export const ease = (from: number, to: number, dt: number, tc: number) => (Math.abs(to - from) < 1e-4 ? to : from + (to - from) * (1 - Math.exp(-dt / tc)))
 
 /** A small seeded generator returning floats in [0, 1). The same seed gives the same sequence on every visit. */
 export function mulberry32(seed: number) {

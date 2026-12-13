@@ -4,7 +4,6 @@
 // turning toward +x. Pitch is positive upward. Both are in radians, and distances are in world units.
 import type * as THREE from "three"
 import { TERRAIN_HALF_SIZE, clamp } from "./terrainField.ts"
-import type { BrushMode } from "./terrainDeformation.ts"
 
 export type SketchbookInteractionMode = 'explore' | 'sculpt'
 
@@ -79,32 +78,10 @@ export const RECOMMENDED_CAPTURE_VIEW = {
 /** Distance that sampled points and the photo camera keep from the terrain edge. */
 export const RECOMMENDED_CAPTURE_MARGIN = 9
 
-export const BRUSH_LABELS: Record<BrushMode, string> = {
-  raise: 'raise',
-  lower: 'dig',
-  flatten: 'flatten',
-  smooth: 'smooth',
-  noise: 'roughen',
-}
-
 export const SURVEY_DRAG_YAW_SENSITIVITY = 0.0025
 export const SURVEY_DRAG_PITCH_SENSITIVITY = 0.0025
 export const SURVEY_ROTATE_SPEED = 2.05
 export const clampSurveyPitch = (value: number) => clamp(value, -1.28, 1.05)
-
-export const describeBrushStrength = (value: number) => {
-  if (value < 0.18) return 'fine'
-  if (value < 0.36) return 'light'
-  if (value < 0.62) return 'bold'
-  return 'heavy'
-}
-
-export const describeDecayAmount = (value: number) => {
-  if (value < 0.16) return 'slow'
-  if (value < 0.38) return 'gentle'
-  if (value < 0.62) return 'steady'
-  return 'quick'
-}
 
 export const clampTerrainBounds = (value: number, margin = RECOMMENDED_CAPTURE_MARGIN) => clamp(
   value,

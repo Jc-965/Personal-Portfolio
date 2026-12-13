@@ -2,11 +2,10 @@ import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState
 import Printed from '../hero/Printed'
 import { sceneProgress } from '../hero/world'
 import { layoutLabelRows } from '../stage/labels'
-import { routeLeaders, type Box, type Point } from '../stage/leaders'
-import { RIDE_FADE, actAt, actCopyRide, actWindows, previewEnd, previewProgress, previewTravel, ramp, totalSpan } from '../stage/timeline'
+import { actAt, actWindows, lerp, previewProgress, previewTravel, totalSpan, trackRests } from '../stage/timeline'
 import { savesData, whenIdle } from '../../utils/whenIdle'
 import type { ChapterFrame } from './ChapterCanvas'
-import { prefersReduced, setStyle } from '../stage/dom'
+import { FLOOR_GAP, PRINT_SPEED, placeHit, placeLabels, placeLeaders, prefersReduced, rideCopy, typeReadout, type Ride } from '../stage/dom'
 import { useFocusAct, useNearBoot, usePinnedStage, usePrintGate, useWheelDetent, type StageControl } from '../stage/stageHooks'
 import type { ChapterStory } from './types'
 import { useJourneyView } from '../stage/useJourneyView'
@@ -16,25 +15,9 @@ import '../../styles/chapter.css'
 const ChapterCanvas = lazy(() => import('./ChapterCanvas'))
 
 type Mode = 'dom' | 'gl' | 'static'
-type Ride = ReturnType<typeof actCopyRide>
 
-/** Stage widths below this use the phone layout, matching the 767px breakpoint in teardown.css. */
-const NARROW_MAX = 768
-/** CSS px the phone layout's copy region starts below the scene's lowest projected point. */
-const FLOOR_GAP = 12
-/**
- * The copy ride's full travel in units of the ride scale, the |y| below which the copy is opaque, and the smallest
- * phone ride scale as a share of the stage height. Teardown.tsx uses the same values.
- */
-const RIDE_SPAN = 0.9
-const RIDE_OPAQUE = RIDE_FADE[0]
-const RIDE_FLOOR = 0.08
-/** A leader draws in as its callout's ride y falls from LINE_START to LINE_END, each callout LINE_STEP later. */
-const LINE_START = 0.4
-const LINE_END = 0.24
-const LINE_STEP = 0.025
-/** CSS px a phone readout keeps above the stage's bottom edge while it types in. */
-const READOUT_CLEAR = 20
+/** The phone layout's copy floor before the scene's first frame, as a share of the stage height (teardown.css's 58%). */
+const FLOOR_FALLBACK = 0.58
 /** Theme stylesheets already added to the document, by URL. */
 const fontsLoaded = new Set<string>()
 
@@ -73,18 +56,19 @@ function Chapter({ story }: { story: ChapterStory }) {
   const { view, viewRef, open, back, returnRef } = useJourneyView({
     id: story.id,
     title: `${story.name} ${story.titleNoun} · Jesse Chen`,
+    acts: story.acts,
     track,
     stageRef,
     controlRef,
     progressRef,
     pinMeasureRef,
-    previewEnd: previewEnd(story.acts),
-    previewEndFraction: (previewEnd(story.acts) * totalSpan(story.acts)) / previewTravel(story.acts),
   })
   const windows = useMemo(() => actWindows(story.acts), [story])
+  /** The first act with a readout, whose phone ride keeps it clear of the stage's bottom while it types, or -1. */
+  const readoutIndex = useMemo(() => story.acts.findIndex((a) => a.readout?.length), [story])
   const travel = view === 'journey' ? totalSpan(story.acts) : previewTravel(story.acts)
   const toProgress = useCallback((fraction: number) => (viewRef.current === 'preview' ? previewProgress(fraction, story.acts) : fraction), [story, viewRef])
-  const near = useNearBoot(track, mode !== 'static' && !failed, viewRef, true)
+  const near = useNearBoot(track, mode !== 'static' && !failed, viewRef)
 
   useEffect(() => { modeRef.current = mode }, [mode])
   useEffect(() => { actRef.current = act }, [act])
@@ -117,64 +101,29 @@ function Chapter({ story }: { story: ChapterStory }) {
     document.head.appendChild(link)
   }, [near, view, isStatic, story])
 
-  const detentRests = useCallback(() => {
-    const preview = viewRef.current === 'preview'
-    const scale = preview ? totalSpan(story.acts) / previewTravel(story.acts) : 1
-    const last = preview ? previewEnd(story.acts) + 1e-9 : 1
-    return windows
-      .map((w, i) => w.start + (story.restLocal[i] ?? 0.7) * (w.end - w.start))
-      .filter((r) => r <= last)
-      .map((r) => r * scale)
-  }, [windows, story, viewRef])
+  const detentRests = useCallback(
+    () => trackRests(windows.map((w, i) => lerp(w.start, w.end, story.restLocal[i] ?? 0.7)), story.acts, viewRef.current === 'preview'),
+    [windows, story, viewRef],
+  )
   useWheelDetent(track, stageRef, mode !== 'static', detentRests)
-  useFocusAct(track, stageRef, mode !== 'static', windows, actRef, viewRef, '.teardown__act')
+  useFocusAct(track, stageRef, mode !== 'static', windows, actRef, viewRef)
 
-  // Moves every act's copy block with the scroll through --copy-y (svh) and --copy-o, as Teardown.tsx does. On
-  // phones the copy region starts FLOOR_GAP below the scene's lowest projected point.
-  const rideCopy = useCallback((progress: number) => {
-    const stage = stageRef.current
-    const rail = railRef.current
-    if (!stage || !rail) return
-    const stageH = stage.clientHeight || 1
-    const narrow = stage.clientWidth < NARROW_MAX
-    const acts = Array.from(rail.children) as HTMLElement[]
-    const floor = narrow ? Math.round(modeRef.current === 'gl' && frameFloorRef.current > 0 ? frameFloorRef.current + FLOOR_GAP : stageH * 0.58) : 0
-    const railTop = rail.offsetTop
-    const scales = acts.map((el) => {
-      if (!narrow) return stageH
-      const headroom = railTop + el.offsetTop - floor
-      return Math.min((stageH - floor) / RIDE_SPAN, Math.max(RIDE_FLOOR * stageH, Math.abs(headroom) / RIDE_OPAQUE))
-    })
-    const readoutIndex = story.acts.findIndex((a) => a.readout?.length)
-    const readout = narrow && readoutIndex >= 0 ? acts[readoutIndex] : undefined
-    const readoutDrop = readout ? Math.max(0, stageH - READOUT_CLEAR - (railTop + readout.offsetTop + readout.offsetHeight)) : 0
-    const rides = windows.map((_, i) => actCopyRide(windows, i, progress))
-    ridesRef.current = rides
-    if (narrow && floor !== floorRef.current) {
-      floorRef.current = floor
-      rail.style.setProperty('--copy-floor', `${floor}px`)
-    }
-    acts.forEach((el, i) => {
-      const ride = rides[i]
-      if (!ride) return
-      const scale = el === readout && ride.y > 0 ? Math.min(scales[i], readoutDrop / RIDE_OPAQUE) : scales[i]
-      setStyle(el, '--copy-y', `${((ride.y * scale * 100) / stageH).toFixed(2)}svh`)
-      setStyle(el, '--copy-o', ride.opacity.toFixed(3))
-    })
-  }, [windows, story])
+  // On phones the copy region starts FLOOR_GAP below the scene's lowest projected point.
+  const floorAt = useCallback((stageH: number) => (
+    modeRef.current === 'gl' && frameFloorRef.current > 0 ? frameFloorRef.current + FLOOR_GAP : stageH * FLOOR_FALLBACK
+  ), [])
 
   const follow = useCallback((progress: number) => {
     progressRef.current = progress
     const current = actAt(windows, progress)
     setAct(current.index)
     if (progress > 0) requestPrint()
-    rideCopy(progress)
-    if (story.acts[current.index]?.readout?.length) {
-      stageRef.current?.querySelectorAll<HTMLElement>(`.teardown__act:nth-child(${current.index + 1}) .teardown__readout li`).forEach((li, i, all) => {
-        setStyle(li, '--typed', Math.min(1, Math.max(0, (current.local - 0.03) * all.length * 2.2 - i)).toFixed(3))
-      })
-    }
-  }, [windows, story, rideCopy, requestPrint])
+    const stage = stageRef.current
+    const rail = railRef.current
+    if (!stage || !rail) return
+    ridesRef.current = rideCopy(stage, rail, windows, progress, floorAt, readoutIndex, floorRef)
+    if (story.acts[current.index]?.readout?.length) typeReadout(rail.children[current.index], current.local)
+  }, [windows, story, readoutIndex, floorAt, requestPrint])
 
   useEffect(() => {
     if (!track || mode !== 'dom') return
@@ -195,70 +144,18 @@ function Chapter({ story }: { story: ChapterStory }) {
     }
   }, [track, mode, follow, toProgress, view])
 
-  // Places the panel labels and leader lines for one frame. Every layout read comes before the first style write,
-  // so the reads and writes never interleave into repeated forced layouts.
+  // Places the panel labels, the leader lines, and the centrepiece's click target for one frame. Every rect is read
+  // before the first write.
   const placeOverlay = useCallback((frame: ChapterFrame) => {
     const stage = stageRef.current
     const svg = linesRef.current
     if (!stage || !svg) return
-    const gl = modeRef.current === 'gl'
     const stageRect = stage.getBoundingClientRect()
-    const writes: (() => void)[] = []
     const labels = Array.from(stage.querySelectorAll<HTMLElement>('.teardown__card-label'))
     const sizes = labels.map((label) => ({ w: label.offsetWidth, h: label.offsetHeight }))
-    const places = layoutLabelRows(frame.panels, sizes, { width: stageRect.width, height: stageRect.height })
-    labels.forEach((label, k) => writes.push(() => {
-      const place = places[k]
-      if (place) setStyle(label, 'transform', `translate3d(${place.left.toFixed(1)}px, ${place.top.toFixed(1)}px, 0)`)
-      label.classList.toggle('is-on', place?.on ?? false)
-    }))
-    const narrow = stageRect.width < NARROW_MAX
-    const clipTop = narrow && railRef.current ? railRef.current.getBoundingClientRect().top : -Infinity
-    const leaders = Array.from(stage.querySelectorAll<HTMLElement>('.teardown__callout[data-anchor]'), (label) => {
-      const key = label.dataset.anchor ?? ''
-      const ai = Number(label.dataset.act ?? -1)
-      const ci = Number(label.dataset.index ?? 0)
-      const ride = ridesRef.current[ai]
-      const rect = gl && ride && ride.opacity > 0 ? label.getBoundingClientRect() : null
-      const box: Box | null = rect && rect.top + rect.height / 2 >= clipTop
-        ? { left: rect.left - stageRect.left, top: rect.top - stageRect.top, right: rect.right - stageRect.left, bottom: rect.bottom - stageRect.top }
-        : null
-      return { key, ai, ci, ride, box, anchor: gl ? frame.anchors.get(label.dataset.point ?? '') ?? null : null, path: svg.querySelector<SVGPathElement>(`path[data-anchor="${key}"]`) }
-    })
-    const routes = new Map<string, Point[] | null>()
-    for (const ai of new Set(leaders.map((leader) => leader.ai))) {
-      const group = leaders.filter((leader) => leader.ai === ai)
-      const route = routeLeaders(group.map((leader) => leader.box), group.map((leader) => leader.anchor), narrow)
-      group.forEach((leader, k) => routes.set(leader.key, route[k]))
-    }
-    for (const { key, ci, ride, path } of leaders) {
-      if (!path) continue
-      const route = routes.get(key)
-      const lineStart = LINE_START - LINE_STEP * ci
-      const drawn = ride ? (ride.y > 0 ? 1 - ramp(ride.y, lineStart - (LINE_START - LINE_END), lineStart) : 1) : 0
-      const reveal = route && ride ? drawn * ride.opacity : 0
-      if (!route || reveal <= 0) {
-        writes.push(() => setStyle(path, 'opacity', '0'))
-        continue
-      }
-      const d = route.map((point, k) => `${k ? 'L' : 'M'}${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join('')
-      writes.push(() => {
-        setStyle(path, 'd', d)
-        setStyle(path, 'strokeDashoffset', (1 - drawn).toFixed(3))
-        setStyle(path, 'opacity', (0.75 * reveal).toFixed(3))
-      })
-    }
-    const hit = hitRef.current
-    if (hit) {
-      const r = frame.hit
-      writes.push(() => {
-        setStyle(hit, '--hit-x', `${(r?.left ?? 0).toFixed(1)}px`)
-        setStyle(hit, '--hit-y', `${(r?.top ?? 0).toFixed(1)}px`)
-        setStyle(hit, '--hit-w', `${(r?.width ?? 0).toFixed(1)}px`)
-        setStyle(hit, '--hit-h', `${(r?.height ?? 0).toFixed(1)}px`)
-      })
-    }
-    writes.forEach((write) => write())
+    placeLeaders(stage, railRef.current, svg, stageRect, ridesRef.current, modeRef.current === 'gl' ? frame.anchors : null)
+    placeLabels(labels, layoutLabelRows(frame.panels, sizes, { width: stageRect.width, height: stageRect.height }))
+    placeHit(hitRef.current, frame.hit)
   }, [])
   const onFrame = useCallback((frame: ChapterFrame) => {
     frameFloorRef.current = frame.floor
@@ -332,7 +229,7 @@ function Chapter({ story }: { story: ChapterStory }) {
                 {ai === 0 ? (
                   <>
                     <h3 id={titleId} className="teardown__title">
-                      {isStatic ? <span>{a.lines[0]}</span> : printed ? <span><Printed text={a.lines[0]} delay={0} speed={14} /></span> : (
+                      {isStatic ? <span>{a.lines[0]}</span> : printed ? <span><Printed text={a.lines[0]} delay={0} speed={PRINT_SPEED} /></span> : (
                         <>
                           <span className="sr-only">{a.lines[0]}</span>
                           <span className="teardown__unprinted" aria-hidden="true">{a.lines[0]}</span>

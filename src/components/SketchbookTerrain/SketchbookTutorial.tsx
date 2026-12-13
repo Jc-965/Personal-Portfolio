@@ -95,7 +95,7 @@ export default function SketchbookTutorial({ onClose }: SketchbookTutorialProps)
 
           <div className="sketch-tutorial__body">
             <div className="sketch-tutorial__graphic" aria-hidden="true">
-              <div className={`sketch-tutorial-photo sketch-tutorial-photo--${step.id}`}>
+              <div className="sketch-tutorial-photo">
                 <div className="sketch-tutorial-photo__frame">
                   <div className="sketch-tutorial-photo__mat">
                     <div className="sketch-tutorial-photo__scene">

@@ -21,11 +21,6 @@
   overflow: hidden;
 }
 
-/* The scanline layer in the markup is not drawn. */
-.email-popup__scanlines {
-  display: none;
-}
-
 .email-popup__close {
   position: absolute;
   top: 12px;

@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect, useCallback } from 'react'
-import { m, AnimatePresence, useInView } from 'framer-motion'
+import { m, useInView } from 'framer-motion'
 import useIsPhone from '../../hooks/useIsPhone'
 import {
   createConstellationStar,
@@ -7,13 +7,12 @@ import {
   saveModeratedStarMessage,
   updateConstellationStar,
 } from './constellationApi'
-import { TOOLTIP_LIFT_PX, drawSky } from './drawSky'
+import { TOOLTIP_LIFT_PX } from './drawSky'
 import EntranceFlightOverlay from './EntranceFlightOverlay'
-import { createPositionSync, type PositionSync } from './positionSync'
+import { createPositionSync, type PositionPatch, type PositionSync } from './positionSync'
 import {
   clearStarAnimation,
   createSkyScene,
-  findStarAt,
   getRenderPosition,
   migrateMotionIdentity,
   pushEffect,
@@ -32,7 +31,7 @@ import {
   MEGA_STAR_COUNT,
   MERGE_THRESHOLD,
   PAGE_VISIT_ID,
-  clamp01,
+  STAR_COLORS,
   findOpenSpawnPoint,
   getDisplayedTotal,
   getFallbackMergeCount,
@@ -44,6 +43,7 @@ import {
   type EditableStarPatch,
   type Star,
 } from './star'
+import StarEditor, { type MessageSaveResult } from './StarEditor'
 import {
   createStarStore,
   findStarPosition,
@@ -52,35 +52,17 @@ import {
   replaceStarAt,
   replaceStarList,
 } from './starStore'
-
-const COLORS = [
-  { value: '#00ffff', label: 'Cyan' },
-  { value: '#ff00ff', label: 'Magenta' },
-  { value: '#00ff41', label: 'Green' },
-  { value: '#ffcc00', label: 'Yellow' },
-  { value: '#ff3366', label: 'Red' },
-]
+import { useSkyCanvas } from './useSkyCanvas'
+import { useSkyInput } from './useSkyInput'
 
 // A blocked connection retries without reporting an error, so the sky is
 // labelled offline after this long without a first sync.
 const CONNECTION_STALL_TIMEOUT_MS = 8000
 const CACHE_WRITE_DELAY_MS = 500
-// A press picks the star up only within this distance of it. Touch gets a
-// wider target.
-const GRAB_RADIUS_MOUSE_PX = 24
-const GRAB_RADIUS_TOUCH_PX = 36
-// Two taps within this time and distance send the star gliding to that point.
-const DOUBLE_TAP_WINDOW_MS = 350
-const DOUBLE_TAP_RADIUS_PX = 40
 const SPAWN_FLIGHT_DURATION_MS = 1000
 // How long star creation waits for anonymous sign-in. Without a uid the star
 // has no ownerUid, and its positions go through the API for this visit.
 const OWNER_UID_WAIT_MS = 2500
-// Repaint interval for the idle twinkle, about 11 fps. The paint loop runs at
-// the full frame rate while anything moves.
-const TWINKLE_INTERVAL_MS = 90
-// How long the tooltip stays after the pointer leaves the canvas.
-const TOOLTIP_HIDE_DELAY_MS = 600
 
 // Kept outside the component so a StrictMode remount does not place a second
 // visit star.
@@ -96,7 +78,6 @@ export default function Constellation() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const tooltipRef = useRef<HTMLDivElement>(null)
-  const messageInputRef = useRef<HTMLInputElement>(null)
 
   // The stars and their animation state are mutable objects in refs. They
   // change on every realtime event and pointer move, and the canvas is painted
@@ -104,7 +85,6 @@ export default function Constellation() {
   const storeRef = useRef(createStarStore())
   const sceneRef = useRef(createSkyScene())
   const positionSyncRef = useRef<PositionSync | null>(null)
-  const drawRequestRef = useRef<number | null>(null)
 
   // Realtime sync
   const liveStarKeysRef = useRef(new Set<string>())
@@ -119,28 +99,19 @@ export default function Constellation() {
   const cacheWriteTimeoutRef = useRef<number | null>(null)
   const pendingCacheRef = useRef<{ stars: Star[]; total: number } | null>(null)
 
-  // Pointer input
-  const tooltipTimeout = useRef<number | null>(null)
-  const grabOffsetRef = useRef({ dx: 0, dy: 0 })
-  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null)
-
   // Start each visitor on a random colour, so new stars are spread across the
   // palette.
   const [selectedColor, setSelectedColor] = useState(
-    () => COLORS[Math.floor(Math.random() * COLORS.length)].value,
+    () => STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)].value,
   )
-  const [message, setMessage] = useState('')
-  const [isEditingMessage, setIsEditingMessage] = useState(false)
-  const [hasSavedMessage, setHasSavedMessage] = useState(false)
   const [totalStarsEver, setTotalStarsEver] = useState(0)
   const [starsSinceMerge, setStarsSinceMerge] = useState(0)
   const [mergeCount, setMergeCount] = useState(0)
-  const [isDraggingVisitStar, setIsDraggingVisitStar] = useState(false)
   // Mounts the full-viewport overlay canvas while the entrance flight runs.
   const [entranceFlightActive, setEntranceFlightActive] = useState(false)
-  const [filterError, setFilterError] = useState(false)
+  // Set when the server could not store the visitor's message, whether the
+  // editor or star creation sent it.
   const [saveError, setSaveError] = useState(false)
-  const [isModeratingMessage, setIsModeratingMessage] = useState(false)
   const [hasVisitStar, setHasVisitStar] = useState(false)
   const [accessibleMessages, setAccessibleMessages] = useState<string[]>([])
   const [connectionStatus, setConnectionStatus] = useState<'syncing' | 'live' | 'offline'>('syncing')
@@ -154,9 +125,7 @@ export default function Constellation() {
   // hidden.
   const skyInView = useInView(containerRef, { once: true })
 
-  // The star already exists when the form appears, so the message field is
-  // read-only until the visitor chooses to edit it.
-  const isMessageLocked = !isEditingMessage
+  const requestDraw = useSkyCanvas({ canvasRef, containerRef, tooltipRef, storeRef, sceneRef })
 
   const syncAccessibleMessages = useCallback((stars: Star[]) => {
     const nextMessages = stars
@@ -194,30 +163,6 @@ export default function Constellation() {
     tooltip.style.left = `${point.x * rect.width}px`
     tooltip.style.top = `${point.y * rect.height - TOOLTIP_LIFT_PX}px`
     tooltip.classList.add('is-visible')
-  }, [])
-
-  // Coalesce pointer, resize, and realtime updates into one paint per frame.
-  // The loop keeps requesting frames while drawSky reports motion.
-  const requestDraw = useCallback(() => {
-    if (drawRequestRef.current !== null) return
-    const paint = (timestamp: number) => {
-      drawRequestRef.current = null
-      const container = containerRef.current
-      const ctx = canvasRef.current?.getContext('2d')
-      if (!container || !ctx) return
-      const rect = container.getBoundingClientRect()
-      const isAnimating = drawSky(
-        ctx,
-        rect.width,
-        rect.height,
-        timestamp,
-        storeRef.current.stars,
-        sceneRef.current,
-        tooltipRef.current,
-      )
-      if (isAnimating) drawRequestRef.current = window.requestAnimationFrame(paint)
-    }
-    drawRequestRef.current = window.requestAnimationFrame(paint)
   }, [])
 
   const getPositionSync = useCallback(() => {
@@ -366,6 +311,13 @@ export default function Constellation() {
     requestDraw()
   }, [requestDraw, scheduleDerivedSync])
 
+  const moveVisitStar = useCallback((point: PositionPatch) => {
+    applyVisitStarPatchLocally(point)
+    getPositionSync().queue(point)
+  }, [applyVisitStarPatchLocally, getPositionSync])
+
+  const flushPosition = useCallback(() => getPositionSync().flush(), [getPositionSync])
+
   // The caller has already applied the colour locally. A failed request leaves
   // the server one edit behind and says nothing about the realtime connection,
   // so the sky is not switched to the offline view.
@@ -378,6 +330,37 @@ export default function Constellation() {
       patch: { color },
     })
   }, [])
+
+  const handleColorSelect = useCallback((color: string) => {
+    setSelectedColor(color)
+    if (!sceneRef.current.visitStar) return
+    applyVisitStarPatchLocally({ color })
+    saveColor(color)
+  }, [applyVisitStarPatchLocally, saveColor])
+
+  // A keyed star on a live connection saves its message through the API, which
+  // moderates it. Otherwise the message is kept locally after the same
+  // moderation check, and a star that is still being created sends it once it
+  // has its key.
+  const saveMessage = useCallback(async (message: string): Promise<MessageSaveResult> => {
+    const star = sceneRef.current.visitStar
+    if (!star) return null
+
+    if (star.key && !localFallbackRef.current) {
+      const result = await saveModeratedStarMessage({
+        starKey: star.key,
+        sessionSecret: getSessionSecret(),
+        message,
+      })
+      setSaveError(result === 'unavailable')
+      if (result === 'saved') applyVisitStarPatchLocally({ message })
+      return result
+    }
+
+    if (message && !(await isStarMessageAllowed(message))) return 'flagged'
+    applyVisitStarPatchLocally({ message })
+    return 'saved'
+  }, [applyVisitStarPatchLocally])
 
   // Realtime handlers
 
@@ -441,12 +424,74 @@ export default function Constellation() {
     requestDraw()
   }, [requestDraw, scheduleDerivedSync, syncTooltip])
 
+  // The local star list is up to date: the first sync has delivered every live
+  // star, or a later change has been applied.
+  const handleStarsSynced = useCallback((isInitial: boolean) => {
+    const store = storeRef.current
+    const scene = sceneRef.current
+    localFallbackRef.current = false
+    setConnectionStatus('live')
+    initialSyncDoneRef.current = true
+
+    if (isInitial) {
+      // A cached star that was merged away while this browser was closed
+      // never gets a child_removed event. Drop such stars now that the first
+      // sync has delivered every live key.
+      const liveKeys = liveStarKeysRef.current
+      const pruned = store.stars.filter(star => (
+        star.key ? liveKeys.has(star.key) : star.visitId === PAGE_VISIT_ID
+      ))
+      if (pruned.length !== store.stars.length) {
+        replaceStarList(store, pruned)
+        scene.visitStar = getVisitStar(store.stars, scene.visitStar)
+        setHasVisitStar(Boolean(scene.visitStar))
+      }
+    }
+
+    if (metadataTotalRef.current == null && metadataUnavailableRef.current) {
+      const fallbackMergeCount = getFallbackMergeCount(store.stars, store.totalCount)
+      setMergeCount(fallbackMergeCount)
+      writeCachedMergeCount(fallbackMergeCount)
+    }
+
+    getPositionSync().drain()
+    scheduleDerivedSync()
+    requestDraw()
+  }, [getPositionSync, requestDraw, scheduleDerivedSync])
+
+  const handleMetadata = useCallback((value: unknown) => {
+    const data = value as Record<string, unknown> | null
+    metadataUnavailableRef.current = false
+    if (!data) return
+
+    const metadataTotal = parseFiniteNumber(data.totalStarsEver)
+    if (metadataTotal != null) {
+      metadataTotalRef.current = metadataTotal
+      const total = getDisplayedTotal(storeRef.current.totalCount, metadataTotal)
+      setTotalStarsEver(total)
+      writeCachedTotal(total)
+    }
+    const nextMergeCount = parseFiniteNumber(data.mergeCount)
+    if (nextMergeCount != null) {
+      setMergeCount(nextMergeCount)
+      writeCachedMergeCount(nextMergeCount)
+    }
+  }, [])
+
+  // Without the metadata node, the counters are estimated from the stars.
+  const handleMetadataError = useCallback(() => {
+    metadataUnavailableRef.current = true
+    if (metadataTotalRef.current == null) {
+      const store = storeRef.current
+      setTotalStarsEver(store.totalCount)
+      setMergeCount(getFallbackMergeCount(store.stars, store.totalCount))
+    }
+  }, [])
+
   // Show the cached sky, then load Firebase and subscribe. Firebase is imported
   // dynamically, so it stays out of the initial bundle and the section renders
   // without waiting for it.
   useEffect(() => {
-    const store = storeRef.current
-    const scene = sceneRef.current
     let disposed = false
     let unsubscribe: (() => void) | null = null
 
@@ -457,14 +502,6 @@ export default function Constellation() {
       activateLocalFallback,
       CONNECTION_STALL_TIMEOUT_MS,
     )
-
-    const handleMetadataFailure = () => {
-      metadataUnavailableRef.current = true
-      if (metadataTotalRef.current == null) {
-        setTotalStarsEver(store.totalCount)
-        setMergeCount(getFallbackMergeCount(store.stars, store.totalCount))
-      }
-    }
 
     // Anonymous sign-in and the direct-write module load alongside the
     // subscription. Star creation waits briefly for the uid, so the new star
@@ -494,56 +531,14 @@ export default function Constellation() {
           onStarsSynced: isInitial => {
             if (disposed) return
             window.clearTimeout(stallTimeout)
-            localFallbackRef.current = false
-            setConnectionStatus('live')
-            initialSyncDoneRef.current = true
-
-            if (isInitial) {
-              // A cached star that was merged away while this browser was
-              // closed never gets a child_removed event. Drop such stars now
-              // that the first sync has delivered every live key.
-              const liveKeys = liveStarKeysRef.current
-              const pruned = store.stars.filter(star => (
-                star.key ? liveKeys.has(star.key) : star.visitId === PAGE_VISIT_ID
-              ))
-              if (pruned.length !== store.stars.length) {
-                replaceStarList(store, pruned)
-                scene.visitStar = getVisitStar(store.stars, scene.visitStar)
-                setHasVisitStar(Boolean(scene.visitStar))
-              }
-            }
-
-            if (metadataTotalRef.current == null && metadataUnavailableRef.current) {
-              const fallbackMergeCount = getFallbackMergeCount(store.stars, store.totalCount)
-              setMergeCount(fallbackMergeCount)
-              writeCachedMergeCount(fallbackMergeCount)
-            }
-
-            getPositionSync().drain()
-            scheduleDerivedSync()
-            requestDraw()
+            handleStarsSynced(isInitial)
           },
           onMetadata: value => {
             if (disposed) return
-            const data = value as Record<string, unknown> | null
-            metadataUnavailableRef.current = false
-            if (!data) return
-
-            const metadataTotal = parseFiniteNumber(data.totalStarsEver)
-            if (metadataTotal != null) {
-              metadataTotalRef.current = metadataTotal
-              const total = getDisplayedTotal(store.totalCount, metadataTotal)
-              setTotalStarsEver(total)
-              writeCachedTotal(total)
-            }
-            const nextMergeCount = parseFiniteNumber(data.mergeCount)
-            if (nextMergeCount != null) {
-              setMergeCount(nextMergeCount)
-              writeCachedMergeCount(nextMergeCount)
-            }
+            handleMetadata(value)
           },
           onStarsError: activateLocalFallback,
-          onMetadataError: handleMetadataFailure,
+          onMetadataError: handleMetadataError,
         })
 
         if (!unsubscribe) {
@@ -566,73 +561,13 @@ export default function Constellation() {
   }, [
     activateLocalFallback,
     getPositionSync,
+    handleMetadata,
+    handleMetadataError,
+    handleStarsSynced,
     loadLocalState,
     removeRemoteStar,
-    requestDraw,
-    scheduleDerivedSync,
     upsertRemoteStar,
   ])
-
-  // Size the canvas backing store to its container, at up to 2x pixel density.
-  useEffect(() => {
-    const canvas = canvasRef.current
-    const container = containerRef.current
-    if (!canvas || !container) return
-    const resize = () => {
-      const rect = container.getBoundingClientRect()
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      canvas.width = rect.width * dpr
-      canvas.height = rect.height * dpr
-      canvas.style.width = `${rect.width}px`
-      canvas.style.height = `${rect.height}px`
-      const ctx = canvas.getContext('2d')
-      if (ctx) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.scale(dpr, dpr) }
-      requestDraw()
-    }
-    resize()
-    const resizeObserver = new ResizeObserver(resize)
-    resizeObserver.observe(container)
-    return () => resizeObserver.disconnect()
-  }, [requestDraw])
-
-  // Idle twinkle: request a repaint on an interval while the sky is on screen
-  // and the tab is visible. Nothing runs when the sky is off screen, the tab
-  // is hidden, or reduced motion is set.
-  useEffect(() => {
-    if (sceneRef.current.reducedMotion) return
-    const container = containerRef.current
-    if (!container) return
-
-    let interval: number | null = null
-    let onScreen = false
-    const start = () => {
-      if (interval === null && onScreen && !document.hidden) {
-        interval = window.setInterval(requestDraw, TWINKLE_INTERVAL_MS)
-      }
-    }
-    const stop = () => {
-      if (interval !== null) {
-        window.clearInterval(interval)
-        interval = null
-      }
-    }
-    const observer = new IntersectionObserver(entries => {
-      onScreen = entries[0]?.isIntersecting ?? false
-      if (onScreen) start()
-      else stop()
-    }, { rootMargin: '60px' })
-    observer.observe(container)
-    const handleVisibility = () => {
-      if (document.hidden) stop()
-      else start()
-    }
-    document.addEventListener('visibilitychange', handleVisibility)
-    return () => {
-      stop()
-      observer.disconnect()
-      document.removeEventListener('visibilitychange', handleVisibility)
-    }
-  }, [requestDraw])
 
   // Show the star before any network work, so the visitor can drag it,
   // recolour it, and give it a message on a slow connection. Then create it on
@@ -762,293 +697,28 @@ export default function Constellation() {
     startSpawnFlight()
   }, [skyInView, hasVisitStar, startSpawnFlight])
 
-  // Pointer and keyboard input
-
-  /** Convert a client position to sky coordinates, clamped to 0..1. */
-  const getCanvasPoint = useCallback((clientX: number, clientY: number) => {
-    const canvas = canvasRef.current
-    if (!canvas) return null
-    const rect = canvas.getBoundingClientRect()
-    return {
-      x: clamp01((clientX - rect.left) / rect.width),
-      y: clamp01((clientY - rect.top) / rect.height),
-    }
-  }, [])
-
-  // Double-click or double-tap on open sky. The star's data moves at once and
-  // syncs, and only the drawing is tweened. The star lands with a pulse.
-  const flyVisitStarTo = useCallback((clientX: number, clientY: number) => {
-    const scene = sceneRef.current
-    const point = getCanvasPoint(clientX, clientY)
-    const star = scene.visitStar
-    if (!point || !star) return
-    const from = getRenderPosition(scene, star, performance.now())
-    cancelVisitStarAnimations()
-    applyVisitStarPatchLocally(point)
-    getPositionSync().queue(point)
-
-    const motionKey = getMotionKey(star)
-    if (!scene.reducedMotion && motionKey) {
-      const distance = Math.hypot(point.x - from.x, point.y - from.y)
-      scene.motions.set(motionKey, {
-        fromX: from.x,
-        fromY: from.y,
-        toX: point.x,
-        toY: point.y,
-        startedAt: performance.now(),
-        // From 260 ms for a short hop up to 650 ms across the sky.
-        duration: Math.min(650, Math.max(260, distance * 900)),
-        landPulse: true,
-      })
-    }
-    requestDraw()
-  }, [
-    applyVisitStarPatchLocally,
-    cancelVisitStarAnimations,
-    getCanvasPoint,
-    getPositionSync,
+  const {
+    isDraggingVisitStar,
+    handlePointerDown,
+    handlePointerMove,
+    handlePointerUp,
+    handlePointerCancel,
+    handleCanvasKeyDown,
+    handleMouseMove,
+    handleMouseLeave,
+  } = useSkyInput({
+    canvasRef,
+    storeRef,
+    sceneRef,
     requestDraw,
-  ])
+    syncTooltip,
+    cancelVisitStarAnimations,
+    moveVisitStar,
+    flushPosition,
+  })
 
-  const endDrag = useCallback((e: React.PointerEvent<HTMLCanvasElement>, emitPulse: boolean) => {
-    const scene = sceneRef.current
-    scene.dragging = false
-    setIsDraggingVisitStar(false)
-    getPositionSync().flush()
-    if (emitPulse) {
-      const star = scene.visitStar
-      if (star) pushEffect(scene, 'pulse', star.x, star.y, star.color)
-    }
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId)
-    }
-    requestDraw()
-  }, [getPositionSync, requestDraw])
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (e.button !== 0) return
-    const scene = sceneRef.current
-    const star = scene.visitStar
-    const canvas = canvasRef.current
-    if (!star || !canvas || scene.awaitingEntrance || scene.flight) return
-    const point = getCanvasPoint(e.clientX, e.clientY)
-    if (!point) return
-
-    // Only a press on or near the star picks it up. A press anywhere else is a
-    // tap, which pointerup checks for a double tap.
-    const rect = canvas.getBoundingClientRect()
-    const renderPoint = getRenderPosition(scene, star, performance.now())
-    const distancePx = Math.hypot(
-      (point.x - renderPoint.x) * rect.width,
-      (point.y - renderPoint.y) * rect.height,
-    )
-    const grabRadius = e.pointerType === 'touch' ? GRAB_RADIUS_TOUCH_PX : GRAB_RADIUS_MOUSE_PX
-    if (distancePx > grabRadius) return
-
-    e.preventDefault()
-    cancelVisitStarAnimations()
-    // Keep the offset between the pointer and the star's centre, so the star
-    // does not jump to centre itself on the pointer.
-    const heldPoint = { x: clamp01(renderPoint.x), y: clamp01(renderPoint.y) }
-    grabOffsetRef.current = {
-      dx: heldPoint.x - point.x,
-      dy: heldPoint.y - point.y,
-    }
-    applyVisitStarPatchLocally(heldPoint)
-    getPositionSync().queue(heldPoint)
-    scene.dragging = true
-    setIsDraggingVisitStar(true)
-    e.currentTarget.setPointerCapture(e.pointerId)
-    requestDraw()
-  }
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const scene = sceneRef.current
-    if (!scene.dragging) return
-    e.preventDefault()
-    const point = getCanvasPoint(e.clientX, e.clientY)
-    if (!point || !scene.visitStar) return
-
-    const patch = {
-      x: clamp01(point.x + grabOffsetRef.current.dx),
-      y: clamp01(point.y + grabOffsetRef.current.dy),
-    }
-    applyVisitStarPatchLocally(patch)
-    getPositionSync().queue(patch)
-  }
-
-  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const scene = sceneRef.current
-    if (scene.dragging) {
-      endDrag(e, true)
-      return
-    }
-
-    if (e.button !== 0 || !scene.visitStar || scene.awaitingEntrance || scene.flight) {
-      return
-    }
-    const now = performance.now()
-    const lastTap = lastTapRef.current
-    lastTapRef.current = { time: now, x: e.clientX, y: e.clientY }
-    if (
-      lastTap &&
-      now - lastTap.time < DOUBLE_TAP_WINDOW_MS &&
-      Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < DOUBLE_TAP_RADIUS_PX
-    ) {
-      lastTapRef.current = null
-      flyVisitStarTo(e.clientX, e.clientY)
-    }
-  }
-
-  // A cancelled gesture, such as the browser taking the touch for a scroll,
-  // ends the drag without the release pulse.
-  const handlePointerCancel = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!sceneRef.current.dragging) return
-    endDrag(e, false)
-  }
-
-  const handleColorSelect = useCallback((color: string) => {
-    setSelectedColor(color)
-    if (!sceneRef.current.visitStar) return
-    applyVisitStarPatchLocally({ color })
-    saveColor(color)
-  }, [applyVisitStarPatchLocally, saveColor])
-
-  const handleCanvasKeyDown = useCallback((event: React.KeyboardEvent<HTMLCanvasElement>) => {
-    const star = sceneRef.current.visitStar
-    if (!star) return
-    const step = event.shiftKey ? 0.05 : 0.015
-    const directions: Record<string, [number, number]> = {
-      ArrowLeft: [-step, 0],
-      ArrowRight: [step, 0],
-      ArrowUp: [0, -step],
-      ArrowDown: [0, step],
-    }
-    const direction = directions[event.key]
-    if (!direction) return
-    event.preventDefault()
-    // Cancel any entrance or glide first. The star is then drawn at its data
-    // position, which the step starts from.
-    cancelVisitStarAnimations()
-    const patch = {
-      x: clamp01(star.x + direction[0]),
-      y: clamp01(star.y + direction[1]),
-    }
-    applyVisitStarPatchLocally(patch)
-    getPositionSync().queue(patch)
-  }, [applyVisitStarPatchLocally, cancelVisitStarAnimations, getPositionSync])
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const rect = canvas.getBoundingClientRect()
-    const mx = (e.clientX - rect.left) / rect.width
-    const my = (e.clientY - rect.top) / rect.height
-
-    if (tooltipTimeout.current) {
-      clearTimeout(tooltipTimeout.current)
-      tooltipTimeout.current = null
-    }
-
-    const scene = sceneRef.current
-    const found = findStarAt(
-      storeRef.current.stars,
-      scene,
-      mx,
-      my,
-      rect.width,
-      rect.height,
-      performance.now(),
-    )
-    if (found !== scene.hovered) {
-      scene.hovered = found
-      syncTooltip(found)
-      requestDraw()
-    }
-  }
-
-  const handleMouseLeave = () => {
-    tooltipTimeout.current = window.setTimeout(() => {
-      sceneRef.current.hovered = null
-      tooltipRef.current?.classList.remove('is-visible')
-      requestDraw()
-    }, TOOLTIP_HIDE_DELAY_MS)
-  }
-
-  // Message editor
-
-  const saveMessage = useCallback(async (nextMessage: string): Promise<boolean> => {
-    const msg = nextMessage.trim()
-    const targetStar = sceneRef.current.visitStar
-    if (!targetStar) return false
-
-    if (targetStar.key && !localFallbackRef.current) {
-      const result = await saveModeratedStarMessage({
-        starKey: targetStar.key,
-        sessionSecret: getSessionSecret(),
-        message: msg,
-      })
-
-      if (result === 'flagged') {
-        setFilterError(true)
-        setSaveError(false)
-        return false
-      }
-
-      if (result === 'unavailable') {
-        setFilterError(false)
-        setSaveError(true)
-        return false
-      }
-
-      setFilterError(false)
-      setSaveError(false)
-      applyVisitStarPatchLocally({ message: msg })
-      return true
-    }
-
-    // Without a key or a live connection the message is kept locally, after
-    // the same moderation check. A star that is still being created sends the
-    // message once it has its key.
-    if (msg && !(await isStarMessageAllowed(msg))) {
-      setFilterError(true)
-      return false
-    }
-
-    setFilterError(false)
-    applyVisitStarPatchLocally({ message: msg })
-    return true
-  }, [applyVisitStarPatchLocally])
-
-  const handleMessageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setMessage(e.target.value)
-    setFilterError(false)
-    setSaveError(false)
-  }
-
-  const submitMessage = useCallback(async () => {
-    if (isModeratingMessage) return
-
-    setIsModeratingMessage(true)
-    try {
-      const saved = await saveMessage(message)
-      if (saved) {
-        setIsEditingMessage(false)
-        setHasSavedMessage(true)
-      }
-    } finally {
-      setIsModeratingMessage(false)
-    }
-  }, [isModeratingMessage, message, saveMessage])
-
-  const startEditing = useCallback(() => {
-    setIsEditingMessage(true)
-    setHasSavedMessage(false)
-    window.requestAnimationFrame(() => messageInputRef.current?.focus())
-  }, [])
-
-  // Stop timers and the paint loop on unmount, and write the pending cache
-  // snapshot so it is not lost.
+  // Stop position sync on unmount, and write the pending cache snapshot so it
+  // is not lost.
   useEffect(() => {
     return () => {
       positionSyncRef.current?.cancel()
@@ -1056,20 +726,8 @@ export default function Constellation() {
         window.clearTimeout(cacheWriteTimeoutRef.current)
         flushCachedSnapshot()
       }
-      if (drawRequestRef.current !== null) {
-        window.cancelAnimationFrame(drawRequestRef.current)
-        drawRequestRef.current = null
-      }
-      if (tooltipTimeout.current !== null) {
-        window.clearTimeout(tooltipTimeout.current)
-        tooltipTimeout.current = null
-      }
     }
   }, [flushCachedSnapshot])
-
-  const messageButtonLabel = isEditingMessage
-    ? 'Submit'
-    : (message.trim() ? 'Edit' : 'Add')
 
   return (
     <>
@@ -1159,111 +817,15 @@ export default function Constellation() {
         )}
       </section>
 
-      <div className="constellation__editor">
-        <div className="constellation__editor-header">
-          <span className="constellation__editor-kicker">
-            {hasVisitStar ? 'Your star is live' : 'Placing your star'}
-          </span>
-          <span className="constellation__editor-hint">
-            {isPhone
-              ? 'Drag your star, or double-tap the sky to send it there.'
-              : 'Drag your star, double-click the sky to send it, arrow keys to nudge.'}
-          </span>
-        </div>
-
-        <div className="constellation__controls" role="group" aria-label="Edit your star">
-          <div
-            className="constellation__color-picker"
-            aria-label="Choose your star color"
-          >
-            {COLORS.map(c => (
-              <button
-                key={c.value}
-                type="button"
-                className={selectedColor === c.value ? 'active' : ''}
-                style={{ '--btn-color': c.value } as React.CSSProperties}
-                onClick={() => handleColorSelect(c.value)}
-                disabled={!hasVisitStar}
-                aria-label={c.label}
-              />
-            ))}
-          </div>
-          <div className="constellation__input-wrap">
-            <div className="constellation__message-row">
-              <input
-                ref={messageInputRef}
-                type="text"
-                className={`constellation__message ${filterError || saveError ? 'is-error' : ''} ${isMessageLocked || isModeratingMessage ? 'is-submitted' : ''}`}
-                placeholder={isMessageLocked && !message
-                  ? 'No message yet — your star is already up'
-                  : 'Add a message to your star'}
-                aria-label="Message for your star"
-                maxLength={50}
-                value={message}
-                readOnly={isMessageLocked || isModeratingMessage}
-                onChange={handleMessageChange}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' && isEditingMessage && !isModeratingMessage) {
-                    e.preventDefault()
-                    void submitMessage()
-                  }
-                }}
-              />
-              <m.button
-                type="button"
-                className={`constellation__msg-btn ${isEditingMessage ? 'constellation__msg-btn--submit' : 'constellation__msg-btn--edit'}`}
-                onClick={isEditingMessage ? () => { void submitMessage() } : startEditing}
-                disabled={!hasVisitStar || isModeratingMessage}
-                whileTap={{ scale: 0.96 }}
-                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                aria-label={isModeratingMessage
-                  ? 'Checking message'
-                  : isEditingMessage
-                    ? 'Submit your message'
-                    : message.trim()
-                      ? 'Edit your message'
-                      : 'Add a message to your star'}
-                aria-busy={isModeratingMessage}
-              >
-                <AnimatePresence mode="wait" initial={false}>
-                  <m.span
-                    key={messageButtonLabel}
-                    className="constellation__msg-btn-label"
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                  >
-                    {messageButtonLabel}
-                  </m.span>
-                </AnimatePresence>
-              </m.button>
-            </div>
-            {/* role=status announces save and error feedback to screen readers. */}
-            <div role="status" aria-live="polite">
-              <AnimatePresence>
-                {hasSavedMessage && !isEditingMessage && !filterError && (
-                  <m.span
-                    className="constellation__saved"
-                    initial={{ opacity: 0, y: -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.25 }}
-                  >
-                    &#10003; saved to your star
-                  </m.span>
-                )}
-              </AnimatePresence>
-              {filterError && (
-                <span className="constellation__filter-error">Please keep messages appropriate</span>
-              )}
-              {!filterError && saveError && (
-                <span className="constellation__filter-error">Couldn&apos;t save right now &mdash; try again in a moment</span>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
+      <StarEditor
+        hasVisitStar={hasVisitStar}
+        isPhone={isPhone}
+        selectedColor={selectedColor}
+        onColorSelect={handleColorSelect}
+        onSaveMessage={saveMessage}
+        saveError={saveError}
+        onMessageChange={() => setSaveError(false)}
+      />
 
       {entranceFlightActive && (
         <EntranceFlightOverlay

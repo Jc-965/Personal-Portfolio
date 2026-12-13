@@ -6,6 +6,9 @@
  * The journey clock a world's update receives is the act's index plus its progress: 0 at the journey's start, 1 as
  * the second act begins, and the number of acts at the end. Every moving part should be a function of that clock,
  * the pointer, or a choice, so the world is still whenever the visitor is.
+ *
+ * A world built on a board or a plate that leans back describes it with `createFace`, and places its parts and
+ * aims its shots in the face's own coordinates.
  */
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
@@ -186,4 +189,47 @@ export function createWorld(ctx: IslandContext, options: WorldOptions): World {
     },
   }
   return world
+}
+
+/**
+ * A flat face that leans back from upright, such as a blackboard or a photographic plate. A point on it is u
+ * across, v up the face, and w out of it.
+ */
+export interface Face {
+  /** Face coordinates to world space. */
+  matrix: THREE.Matrix4
+  /** A point on the face in world space. */
+  point(u: number, v: number, w?: number): THREE.Vector3
+  /** The same point as a tuple, for a shot's `at`. */
+  tuple(u: number, v: number, w?: number): [number, number, number]
+  /**
+   * Adds a group posed on the face to `parent`. `on` places an object at (u, v, w) on the face, adds it to the
+   * group, and returns it.
+   */
+  mount(parent: THREE.Object3D): { group: THREE.Group; on<T extends THREE.Object3D>(object: T, u: number, v: number, w?: number): T }
+}
+
+/** A face leaned back `tilt` radians around its v = 0 edge, with its point (0, 0, 0) at `origin` in world space. */
+export function createFace(tilt: number, origin: readonly [number, number, number] = [0, 0, 0]): Face {
+  const matrix = new THREE.Matrix4().makeRotationX(-tilt).setPosition(origin[0], origin[1], origin[2])
+  const point = (u: number, v: number, w = 0) => new THREE.Vector3(u, v, w).applyMatrix4(matrix)
+  return {
+    matrix,
+    point,
+    tuple(u, v, w = 0) {
+      const p = point(u, v, w)
+      return [p.x, p.y, p.z]
+    },
+    mount(parent) {
+      const group = new THREE.Group()
+      group.applyMatrix4(matrix)
+      parent.add(group)
+      const on = <T extends THREE.Object3D>(object: T, u: number, v: number, w = 0) => {
+        object.position.set(u, v, w)
+        group.add(object)
+        return object
+      }
+      return { group, on }
+    },
+  }
 }

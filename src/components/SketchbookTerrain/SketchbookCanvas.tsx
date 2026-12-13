@@ -14,15 +14,12 @@ import { useTerrainDeformation, DEFAULT_DECAY_AMOUNT } from './useTerrainDeforma
 import { BRUSH_MODES, type BrushMode } from './terrainDeformation.ts'
 import { useSketchbookInput } from './useSketchbookInput'
 import {
-  BRUSH_LABELS,
   DEFAULT_SURVEY_ZOOM,
   DEFAULT_VIEW_INDEX,
   EXPLORE_MARGIN,
   RECOMMENDED_CAPTURE_VIEW,
   SURVEY_VIEWS,
   clampTerrainBounds,
-  describeBrushStrength,
-  describeDecayAmount,
   type CameraOverride,
   type SketchbookInteractionMode,
 } from './sketchbookCamera.ts'
@@ -112,6 +109,29 @@ const waitForAnimationFrames = async (count: number) => {
 }
 
 const captureCanvasDataUrl = (renderer: THREE.WebGLRenderer) => renderer.domElement.toDataURL('image/png')
+
+// Labels for the sculpt panel's brush button and its two sliders.
+const BRUSH_LABELS: Record<BrushMode, string> = {
+  raise: 'raise',
+  lower: 'dig',
+  flatten: 'flatten',
+  smooth: 'smooth',
+  noise: 'roughen',
+}
+
+const describeBrushStrength = (value: number) => {
+  if (value < 0.18) return 'fine'
+  if (value < 0.36) return 'light'
+  if (value < 0.62) return 'bold'
+  return 'heavy'
+}
+
+const describeDecayAmount = (value: number) => {
+  if (value < 0.16) return 'slow'
+  if (value < 0.38) return 'gentle'
+  if (value < 0.62) return 'steady'
+  return 'quick'
+}
 
 /**
  * The WebGL scene and the control panel that floats over it. The interaction mode is owned by SketchbookScene,

@@ -61,8 +61,8 @@ export function timed(name: string, start: number) {
 /** True once a program's parallel link has finished. three's WebGLProgram.isReady is missing from its typings. */
 export const linked = (program: unknown) => (program as { isReady?: () => boolean }).isReady?.() ?? true
 
-/** Animation frames untilLinked waits before it resolves regardless. */
-const LINK_POLLS = 120
+/** Animation frames a stage waits for parallel program links before it goes on regardless, about 2 s at 60 Hz. */
+export const LINK_POLLS = 120
 
 /**
  * Returns a poll that turns true once every program submitted to `renderer` before this call can be used without a
@@ -210,6 +210,121 @@ export function primePipelines(renderer: THREE.WebGLRenderer, scene: THREE.Objec
     }
     requestAnimationFrame(step)
   })
+}
+
+/** A project stage's scene and composite, and the targets its programs are compiled and primed against. */
+export interface StageWarmup {
+  scene: THREE.Object3D
+  camera: THREE.Camera
+  /** The product target the scene renders into, and its unsized twin, which primePipelines draws into. */
+  target: THREE.WebGLRenderTarget
+  primeTarget: THREE.WebGLRenderTarget
+  composite: { scene: THREE.Object3D; camera: THREE.Camera }
+  /** False once the stage is disposed or has failed, which ends the warm-up. */
+  alive(): boolean
+  /** Runs once, when every program is linked, warmed, and primed. */
+  done(): void
+}
+
+/**
+ * Warms a project stage's programs over several frames before it shows, so its first frames build no programs or
+ * pipeline state, and then calls `done`. Returns the call that cancels the warm-up.
+ *
+ * 1. On the frame after the scene is built, compile() submits a program for every mesh in the scene, visible or not,
+ *    so the programs of parts that show later exist before they show. The scene compiles against the product target
+ *    it renders into, since compiling against the canvas's output configuration builds a second set of programs on
+ *    the first draw. Where KHR_parallel_shader_compile exists the driver links them in the background.
+ *    compileAsync is avoided because its polling cannot be cancelled and reads deleted programs after an unmount.
+ * 2. The links are polled once a frame (linkGate) until every one reports complete, so the first draw never blocks
+ *    on a link. After LINK_POLLS frames the warm-up moves on, and a link still pending blocks that one draw.
+ * 3. A program's first use reads its info logs and its uniform table, about 100 ms across the teardown's programs,
+ *    so each program goes through that first use (getUniforms) one per frame.
+ * 4. primePipelines draws each material once offscreen, so the first scene pass builds no pipeline state.
+ */
+export function warmStage(renderer: THREE.WebGLRenderer, warmup: StageWarmup): () => void {
+  const { scene, camera, target, primeTarget, composite, alive, done } = warmup
+  let frame = 0
+  let polls = 0
+  let linksReady = () => true
+  let primed = false
+  const warmed = new Set<unknown>()
+  const awaitLinks = () => {
+    frame = 0
+    if (!alive()) return
+    const programs = renderer.info.programs ?? []
+    if (++polls < LINK_POLLS && !linksReady()) {
+      frame = requestAnimationFrame(awaitLinks)
+      return
+    }
+    const cold = programs.find((program) => !warmed.has(program))
+    if (cold) {
+      warmed.add(cold)
+      cold.getUniforms()
+      frame = requestAnimationFrame(awaitLinks)
+      return
+    }
+    if (!primed) {
+      primed = true
+      primePipelines(renderer, scene, camera, primeTarget, alive).then(() => {
+        if (alive()) frame = requestAnimationFrame(awaitLinks)
+      })
+      return
+    }
+    done()
+  }
+  // The programs are submitted on the frame after the scene is built, so the two never share one task.
+  frame = requestAnimationFrame(() => {
+    frame = 0
+    if (!alive()) return
+    renderer.setRenderTarget(target)
+    renderer.compile(scene, camera)
+    renderer.setRenderTarget(null)
+    renderer.compile(composite.scene, composite.camera)
+    linksReady = linkGate(renderer)
+    frame = requestAnimationFrame(awaitLinks)
+  })
+  return () => cancelAnimationFrame(frame)
+}
+
+/** Texture uploads waiting to run. */
+export interface UploadQueue {
+  /** Queues an upload, ahead of the others when `urgent`. */
+  add(job: () => void, urgent: boolean): void
+  /** Starts the uploads once the stage's programs are ready. */
+  start(): void
+  clear(): void
+}
+
+/**
+ * Texture uploads, urgent ones first. They start once every program has linked (`ready`) and then run one per
+ * animation frame, so no frame carries two uploads and none queues behind the shader links in the GPU process. A
+ * screen's upload blocks the main thread for about 20 to 25 ms. An upload waits while `held` is true. Nothing is
+ * queued once `open` turns false, when the stage is disposed or has failed.
+ */
+export function createUploadQueue(open: () => boolean, ready: () => boolean, held: () => boolean): UploadQueue {
+  const jobs: (() => void)[] = []
+  let frame = 0
+  const pump = () => {
+    frame = 0
+    if (!open() || !ready()) return
+    if (!held()) jobs.shift()?.()
+    if (jobs.length) frame = requestAnimationFrame(pump)
+  }
+  return {
+    add(job, urgent) {
+      if (!open()) return
+      if (urgent) jobs.unshift(job)
+      else jobs.push(job)
+      if (ready() && !frame) frame = requestAnimationFrame(pump)
+    },
+    start() {
+      if (jobs.length && !frame) frame = requestAnimationFrame(pump)
+    },
+    clear() {
+      jobs.length = 0
+      cancelAnimationFrame(frame)
+    },
+  }
 }
 
 /**

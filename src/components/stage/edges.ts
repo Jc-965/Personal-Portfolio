@@ -5,7 +5,7 @@
  * a black slab. Where a stage meets another project's stage, its base stays opaque to a hard edge, since the
  * neighbour's base covers the other side. TeardownCanvas and ChapterCanvas both read this.
  */
-import { EDGE_HOLD, clamp01, ramp, smoother } from './timeline.ts'
+import { EDGE_HOLD, clamp01, smoothRamp, smoother } from './timeline.ts'
 
 /** Fraction of the stage height over which the room fades at the top and bottom, and the base at a pinned page edge. */
 export const SEAM = 0.1
@@ -55,7 +55,7 @@ export function stageEdges(stageTop: number, stageHeight: number, joinTop: boole
  * never prints back out. Composite with max().
  */
 export function entryReveal(approach: number, arrivalLocal: number): number {
-  return ENTRY_REVEAL * smoother(approach) * (1 - smoother(ramp(arrivalLocal, EDGE_HOLD * 0.5, EDGE_HOLD)))
+  return ENTRY_REVEAL * smoother(approach) * (1 - smoother(smoothRamp(arrivalLocal, EDGE_HOLD * 0.5, EDGE_HOLD)))
 }
 
 /** Whether `el` is a pinned stage track (`.teardown`) that is laid out, so a stage touching it needs no fade on that side. */

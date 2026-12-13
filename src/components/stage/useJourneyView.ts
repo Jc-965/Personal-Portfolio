@@ -12,6 +12,7 @@ import { pageScrollY } from '../../scroll/scrollSignal'
 import { journeyAt, journeyPath } from './route'
 import { prefersReduced } from './dom'
 import { LAUNCH_MS, useReturnAtEnd, type ChapterView, type StageControl } from './stageHooks'
+import { previewEnd, previewTravel, totalSpan } from './timeline'
 
 /**
  * Milliseconds the stage drifts up and fades out when the journey closes from past the preview's last frame, and
@@ -26,20 +27,22 @@ export interface JourneyViewOptions {
   id: string
   /** The document title while the journey is open. */
   title: string
+  /** The story's acts, which set where the preview ends. */
+  acts: readonly { span: number }[]
   track: HTMLElement | null
   stageRef: RefObject<HTMLElement | null>
   controlRef: RefObject<StageControl | null>
   /** The story progress last shown, glided in gl mode. */
   progressRef: RefObject<number>
   pinMeasureRef: RefObject<() => void>
-  /** Story progress where the preview ends. */
-  previewEnd: number
-  /** The preview track's travel fraction at previewEnd, where a close after a direct load lands. */
-  previewEndFraction: number
 }
 
 export function useJourneyView(o: JourneyViewOptions) {
-  const { id, title, track, stageRef, controlRef, progressRef, pinMeasureRef, previewEnd, previewEndFraction } = o
+  const { id, title, acts, track, stageRef, controlRef, progressRef, pinMeasureRef } = o
+  // The story progress where the preview ends, and the preview track's travel fraction there, where a close after a
+  // direct load lands.
+  const endProgress = previewEnd(acts)
+  const endFraction = (endProgress * totalSpan(acts)) / previewTravel(acts)
   const [view, setView] = useState<ChapterView>(() => (journeyAt(window.location.pathname, [id]) ? 'journey' : 'preview'))
   /** The view the scroll handlers and the canvas map with. It changes in the same task as setView. */
   const viewRef = useRef<ChapterView>(view)
@@ -86,7 +89,7 @@ export function useJourneyView(o: JourneyViewOptions) {
     // Past the preview's last frame the poses differ, so the stage drifts up and fades out, swaps, and the home
     // scene settles in from below, instead of gliding back through every act in between.
     const stage = stageRef.current
-    if (!stage || prefersReduced() || (progressRef.current ?? 0) <= previewEnd + 1e-4) {
+    if (!stage || prefersReduced() || (progressRef.current ?? 0) <= endProgress + 1e-4) {
       swap()
       settled()
       return
@@ -104,7 +107,7 @@ export function useJourneyView(o: JourneyViewOptions) {
         })
       })
     }, SWAP_MS)
-  }, [stageRef, progressRef, previewEnd])
+  }, [stageRef, progressRef, endProgress])
 
   const open = useCallback(() => {
     if (viewRef.current === 'journey') return
@@ -184,7 +187,7 @@ export function useJourneyView(o: JourneyViewOptions) {
       ? pending.y
       : pending.kind === 'journey'
         ? top + pending.progress * travelPx
-        : top + previewEndFraction * travelPx
+        : top + endFraction * travelPx
     const lenis = lenisRef.current
     if (lenis) {
       lenis.resize()
@@ -200,7 +203,7 @@ export function useJourneyView(o: JourneyViewOptions) {
       if (live && Math.abs(live.animatedScroll - window.scrollY) > 0.5) live.scrollTo(window.scrollY, { immediate: true, force: true })
     })
     return () => cancelAnimationFrame(resync)
-  }, [view, track, stageRef, controlRef, pinMeasureRef, previewEndFraction])
+  }, [view, track, stageRef, controlRef, pinMeasureRef, endFraction])
 
   return { view, viewRef, open, back, returnRef }
 }

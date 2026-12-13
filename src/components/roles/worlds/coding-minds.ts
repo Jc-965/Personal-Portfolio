@@ -15,20 +15,14 @@
  */
 import * as THREE from 'three'
 import { clamp01, glide, lerp, linear, mulberry32, ramp, smooth } from '../worldkit/math'
-import { FONT, type Region } from '../worldkit/text'
+import { createQuads, FONT, type Region } from '../worldkit/text'
 import type { Ink } from '../worldkit/ink'
 import type { Shot } from '../worldkit/rig'
-import { createWorld, type World } from '../worldkit/world'
+import { createFace, createWorld, type World } from '../worldkit/world'
 import type { IslandFactory } from '../types'
 
-/** The board leans back by this many radians around its bottom edge. */
-const TILT = 0.1
-const FACE = new THREE.Matrix4().makeRotationX(-TILT)
-/** A point on the board in world space: u across, v up the slate, w out of it. */
-const board = (u: number, v: number, w = 0): [number, number, number] => {
-  const p = new THREE.Vector3(u, v, w).applyMatrix4(FACE)
-  return [p.x, p.y, p.z]
-}
+/** The board leans back 0.1 radians around its bottom edge. A point on it is u across, v up the slate, w out of it. */
+const FACE = createFace(0.1)
 
 /** The slate's size and the v of its centre, and the top of the ledge. */
 const SLATE = { w: 3.4, h: 2.1, v: 1.33 }
@@ -407,21 +401,10 @@ interface Letters {
 }
 
 function createLetters(world: World, parent: THREE.Object3D, capacity: number, material: THREE.Material, w: number, order: number): Letters {
-  const position = new THREE.BufferAttribute(new Float32Array(capacity * 12), 3).setUsage(THREE.DynamicDrawUsage)
-  const uv = new THREE.BufferAttribute(new Float32Array(capacity * 8), 2).setUsage(THREE.DynamicDrawUsage)
-  const color = new THREE.BufferAttribute(new Float32Array(capacity * 12).fill(1), 3).setUsage(THREE.DynamicDrawUsage)
-  const normal = new THREE.BufferAttribute(new Float32Array(capacity * 12), 3)
-  const index: number[] = []
-  for (let i = 0; i < capacity; i++) {
-    for (let k = 0; k < 4; k++) normal.setXYZ(i * 4 + k, 0, 0, 1)
-    index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3)
-  }
-  const geometry = world.keep(new THREE.BufferGeometry())
-  geometry.setAttribute('position', position)
-  geometry.setAttribute('uv', uv)
-  geometry.setAttribute('color', color)
-  geometry.setAttribute('normal', normal)
-  geometry.setIndex(index)
+  const quads = createQuads(capacity)
+  const { geometry, color } = quads
+  color.setUsage(THREE.DynamicDrawUsage)
+  world.keep(geometry)
   geometry.setDrawRange(0, 0)
   const mesh = world.bare(new THREE.Mesh(geometry, material))
   mesh.frustumCulled = false
@@ -481,21 +464,9 @@ function createLetters(world: World, parent: THREE.Object3D, capacity: number, m
         // The cut sits in the middle of the wipe's soft edge.
         const from = clamp01((sweeps[group[i]] - BAND / 2 - left) / wide)
         const to = Math.max(from, written[i])
-        const x0 = left + wide * from
-        const x1 = left + wide * to
-        const s0 = lerp(tex[i * 4], tex[i * 4 + 2], from)
-        const s1 = lerp(tex[i * 4], tex[i * 4 + 2], to)
-        position.setXYZ(i * 4, x0, low, w)
-        position.setXYZ(i * 4 + 1, x1, low, w)
-        position.setXYZ(i * 4 + 2, x1, low + rect[i * 4 + 3], w)
-        position.setXYZ(i * 4 + 3, x0, low + rect[i * 4 + 3], w)
-        uv.setXY(i * 4, s0, tex[i * 4 + 3])
-        uv.setXY(i * 4 + 1, s1, tex[i * 4 + 3])
-        uv.setXY(i * 4 + 2, s1, tex[i * 4 + 1])
-        uv.setXY(i * 4 + 3, s0, tex[i * 4 + 1])
+        quads.setRect(i, left + wide * from, low, left + wide * to, low + rect[i * 4 + 3], w)
+        quads.setUv(i, lerp(tex[i * 4], tex[i * 4 + 2], from), tex[i * 4 + 3], lerp(tex[i * 4], tex[i * 4 + 2], to), tex[i * 4 + 1])
       }
-      position.needsUpdate = true
-      uv.needsUpdate = true
     },
   }
 }
@@ -534,21 +505,21 @@ function shade(print: Letters, index: number, yellow: number, blue: number, pink
   print.tint(index, blend(0, yellow, blue, pink) * k, blend(1, yellow, blue, pink) * k, blend(2, yellow, blue, pink) * k)
 }
 
-const HOME: Shot = { at: board(0.02, 1.3), span: [3.72, 2.62], yaw: 0.44, pitch: 0.1 }
+const HOME: Shot = { at: FACE.tuple(0.02, 1.3), span: [3.72, 2.62], yaw: 0.44, pitch: 0.1 }
 const KNOTS = [
   { t: 0, shot: HOME },
-  { t: 0.6, shot: { at: board(0, 1.3), span: [3.95, 2.62], yaw: 0.2, pitch: 0.07 } },
-  { t: 1.14, shot: { at: board(-0.8, 1.42), span: [2.0, 1.36], yaw: 0.12, pitch: 0.05, pool: 1.7 } },
-  { t: 1.44, shot: { at: board(-0.74, 1.4), span: [1.86, 1.28], yaw: 0.04, pitch: 0.04, pool: 1.7 } },
-  { t: 1.58, shot: { at: board(0.46, 1.46), span: [2.2, 1.3], yaw: -0.1, pitch: 0.04, pool: 1.8 } },
-  { t: 1.72, shot: { at: board(0.52, 1.44), span: [2.08, 1.24], yaw: -0.14, pitch: 0.04, pool: 1.8 } },
-  { t: 1.86, shot: { at: board(0, 1.46), span: [3.24, 1.4], yaw: 0.06, pitch: 0.05, pool: 2.3 } },
-  { t: 2, shot: { at: board(0, 1.42), span: [3.16, 1.4], yaw: 0.1, pitch: 0.06, pool: 2.3 } },
-  { t: 2.22, shot: { at: board(-0.86, 0.88, 0.1), span: [2.0, 1.3], yaw: 0.16, pitch: 0.14, pool: 1.6 } },
-  { t: 2.46, shot: { at: board(-0.72, 0.82, 0.1), span: [1.9, 1.22], yaw: 0.1, pitch: 0.16, pool: 1.6 } },
-  { t: 2.7, shot: { at: board(0.74, 0.74, 0.1), span: [1.96, 1.18], yaw: -0.1, pitch: 0.17, pool: 1.6 } },
-  { t: 2.9, shot: { at: board(0.82, 0.7, 0.1), span: [1.84, 1.12], yaw: -0.16, pitch: 0.19, pool: 1.6 } },
-  { t: 3, shot: { at: board(0.84, 0.69, 0.1), span: [1.8, 1.1], yaw: -0.18, pitch: 0.2, pool: 1.6 } },
+  { t: 0.6, shot: { at: FACE.tuple(0, 1.3), span: [3.95, 2.62], yaw: 0.2, pitch: 0.07 } },
+  { t: 1.14, shot: { at: FACE.tuple(-0.8, 1.42), span: [2.0, 1.36], yaw: 0.12, pitch: 0.05, pool: 1.7 } },
+  { t: 1.44, shot: { at: FACE.tuple(-0.74, 1.4), span: [1.86, 1.28], yaw: 0.04, pitch: 0.04, pool: 1.7 } },
+  { t: 1.58, shot: { at: FACE.tuple(0.46, 1.46), span: [2.2, 1.3], yaw: -0.1, pitch: 0.04, pool: 1.8 } },
+  { t: 1.72, shot: { at: FACE.tuple(0.52, 1.44), span: [2.08, 1.24], yaw: -0.14, pitch: 0.04, pool: 1.8 } },
+  { t: 1.86, shot: { at: FACE.tuple(0, 1.46), span: [3.24, 1.4], yaw: 0.06, pitch: 0.05, pool: 2.3 } },
+  { t: 2, shot: { at: FACE.tuple(0, 1.42), span: [3.16, 1.4], yaw: 0.1, pitch: 0.06, pool: 2.3 } },
+  { t: 2.22, shot: { at: FACE.tuple(-0.86, 0.88, 0.1), span: [2.0, 1.3], yaw: 0.16, pitch: 0.14, pool: 1.6 } },
+  { t: 2.46, shot: { at: FACE.tuple(-0.72, 0.82, 0.1), span: [1.9, 1.22], yaw: 0.1, pitch: 0.16, pool: 1.6 } },
+  { t: 2.7, shot: { at: FACE.tuple(0.74, 0.74, 0.1), span: [1.96, 1.18], yaw: -0.1, pitch: 0.17, pool: 1.6 } },
+  { t: 2.9, shot: { at: FACE.tuple(0.82, 0.7, 0.1), span: [1.84, 1.12], yaw: -0.16, pitch: 0.19, pool: 1.6 } },
+  { t: 3, shot: { at: FACE.tuple(0.84, 0.69, 0.1), span: [1.8, 1.1], yaw: -0.18, pitch: 0.2, pool: 1.6 } },
 ] as const
 
 const scene: IslandFactory = (ctx) => {
@@ -575,14 +546,7 @@ const scene: IslandFactory = (ctx) => {
   const brass = world.surface({ color: '#c69a48', pattern: 'brushed', scale: 3, roughness: 0.3, metalness: 0.85 })
 
   // The board: a backing, the slate, and an oak frame of two stiles, two rails, and a bead around the stone.
-  const upright = new THREE.Group()
-  upright.applyMatrix4(FACE)
-  world.scene.add(upright)
-  const on = <T extends THREE.Object3D>(object: T, u: number, v: number, w = 0) => {
-    object.position.set(u, v, w)
-    upright.add(object)
-    return object
-  }
+  const { group: upright, on } = FACE.mount(world.scene)
   const edge = SLATE.w / 2
   const low = SLATE.v - SLATE.h / 2
   const high = SLATE.v + SLATE.h / 2
@@ -1173,8 +1137,8 @@ const scene: IslandFactory = (ctx) => {
   const lineOf = (pass: number) => lerp(-1.6, edge + BAND + 0.05, pass)
   const anchorDiagram = new THREE.Vector3()
   const anchorCode = new THREE.Vector3()
-  const anchorTick = new THREE.Vector3(...board(-1.38, 0.68, 0.01))
-  const anchorLanguages = new THREE.Vector3(...board(CODE.u + 0.32, 0.8, 0.01))
+  const anchorTick = FACE.point(-1.38, 0.68, 0.01)
+  const anchorLanguages = FACE.point(CODE.u + 0.32, 0.8, 0.01)
 
   return world.finish((state) => {
     const { frame } = state
@@ -1267,11 +1231,11 @@ const scene: IslandFactory = (ctx) => {
     marks.flush(sweeps)
     print.flush(sweeps)
 
-    world.anchors.set('diagram', anchorDiagram.set(lesson.anchor[0], lesson.anchor[1], 0.01).applyMatrix4(FACE))
+    world.anchors.set('diagram', anchorDiagram.set(lesson.anchor[0], lesson.anchor[1], 0.01).applyMatrix4(FACE.matrix))
     // The code's callout lands at the end of the line that runs, so its leader does not cross the code.
     const above = Math.min(lines - 1, Math.max(0, Math.floor(running)))
     const reached = lerp(lesson.ends[above], lesson.ends[Math.min(lines - 1, above + 1)], clamp01(running - above))
-    world.anchors.set('code', anchorCode.set(reached, markV, 0.01).applyMatrix4(FACE))
+    world.anchors.set('code', anchorCode.set(reached, markV, 0.01).applyMatrix4(FACE.matrix))
     world.anchors.set('tick', anchorTick)
     world.anchors.set('languages', anchorLanguages)
   }, {

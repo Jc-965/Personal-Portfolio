@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as serverMerge from '../../api/_constellationMerge.js'
+import { isValidStarColor } from '../../api/_constellationService.js'
 import { isValidSessionSecret } from '../../api/_starIdentity.js'
 import {
   MEGA_STAR_COUNT,
   MERGE_THRESHOLD,
   PAGE_VISIT_ID,
+  STAR_COLORS,
   createId,
   findOpenSpawnPoint,
   getDisplayedTotal,
@@ -122,4 +124,8 @@ test('the totals shown before metadata arrives are derived from the stars', () =
 test('the client describes the same merge the server performs', () => {
   assert.equal(MERGE_THRESHOLD, serverMerge.MERGE_THRESHOLD)
   assert.equal(MEGA_STAR_COUNT, serverMerge.MEGA_STAR_COUNT)
+})
+
+test('the API accepts every colour the picker offers', () => {
+  for (const { value } of STAR_COLORS) assert.equal(isValidStarColor(value), true, value)
 })

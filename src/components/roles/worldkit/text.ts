@@ -13,6 +13,8 @@
  *
  * The site's fonts load from the network. Regions painted while a font was still loading are painted again when it
  * has arrived.
+ *
+ * The module ends with two helpers the worlds share: spaced lettering inside a region, and a batch of moving print quads.
  */
 import * as THREE from 'three'
 
@@ -43,8 +45,11 @@ export interface Atlas {
   draw(w: number, h: number, paint: Paint): Region
   /** Paints a region again with a new function, for print that changes. */
   repaint(region: Region, paint: Paint): void
-  /** A plane `width` world units wide with the region's proportions, facing +z, its uv on the region. */
-  plane(region: Region, width: number): THREE.PlaneGeometry
+  /**
+   * A plane `width` world units wide with the region's proportions, facing +z, its uv on the region. `columns`
+   * splits it across, for print that is tinted along its width.
+   */
+  plane(region: Region, width: number, columns?: number): THREE.PlaneGeometry
   /** Maps an existing geometry's 0 to 1 uv onto the region. */
   fit<G extends THREE.BufferGeometry>(geometry: G, region: Region): G
   /** Resolves once every region reserved so far is painted and the texture holds the result. */
@@ -180,8 +185,8 @@ export function createAtlas(width: number, height: number, onChange: () => void 
       if (!queue.includes(entry)) queue.push(entry)
       if (settled) queueMicrotask(start)
     },
-    plane(region, planeWidth) {
-      const geometry = new THREE.PlaneGeometry(planeWidth, (planeWidth * region.h) / region.w)
+    plane(region, planeWidth, columns = 1) {
+      const geometry = new THREE.PlaneGeometry(planeWidth, (planeWidth * region.h) / region.w, columns, 1)
       return this.fit(geometry, region)
     },
     fit(geometry, region) {
@@ -203,6 +208,81 @@ export function createAtlas(width: number, height: number, onChange: () => void 
       waiting.forEach((done) => done())
       waiting = []
       texture.dispose()
+    },
+  }
+}
+
+export interface SpacedOptions {
+  /** The space between characters as a share of the font size, 0.14 by default. */
+  tracking?: number
+  /** The font's weight and family, 600 and FONT.mono by default. */
+  weight?: number
+  family?: string
+  /** `center` centres the line on x, which is the default. `left` starts it at x. */
+  align?: 'center' | 'left'
+}
+
+/**
+ * Fills `text` one character at a time in the current fill style, in a `size` pixel font centred vertically on y,
+ * with an even space between characters: the spaced lettering of a plate, a label, or a title card.
+ */
+export function fillSpaced(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, { tracking = 0.14, weight = 600, family = FONT.mono, align = 'center' }: SpacedOptions = {}) {
+  g.font = `${weight} ${size}px ${family}`
+  g.textBaseline = 'middle'
+  g.textAlign = 'left'
+  const gap = size * tracking
+  const widths = Array.from(text, (c) => g.measureText(c).width)
+  let at = align === 'left' ? x : x - (widths.reduce((sum, w) => sum + w, 0) + gap * (text.length - 1)) / 2
+  Array.from(text).forEach((c, i) => {
+    g.fillText(c, at, y)
+    at += widths[i] + gap
+  })
+}
+
+/** A batch of print quads in one geometry, for glyphs or words that move or change region while the world runs. */
+export interface Quads {
+  geometry: THREE.BufferGeometry
+  /** Four vertex colours per quad, white at first. */
+  color: THREE.BufferAttribute
+  /** Sets quad `q`'s corners: (x0, y0) at its lower left and (x1, y1) at its upper right, at depth z. */
+  setRect(q: number, x0: number, y0: number, x1: number, y1: number, z: number): void
+  /** Sets the uv rectangle quad `q` shows: (u0, v0) at its lower left corner and (u1, v1) at its upper right. */
+  setUv(q: number, u0: number, v0: number, u1: number, v1: number): void
+}
+
+/** Creates `count` quads facing +z. Each starts as a point at the origin, so it draws nothing until it is placed. */
+export function createQuads(count: number): Quads {
+  const position = new THREE.BufferAttribute(new Float32Array(count * 12), 3).setUsage(THREE.DynamicDrawUsage)
+  const uv = new THREE.BufferAttribute(new Float32Array(count * 8), 2).setUsage(THREE.DynamicDrawUsage)
+  const color = new THREE.BufferAttribute(new Float32Array(count * 12).fill(1), 3)
+  const normal = new THREE.BufferAttribute(new Float32Array(count * 12), 3)
+  const index: number[] = []
+  for (let q = 0; q < count; q++) {
+    for (let k = 0; k < 4; k++) normal.setXYZ(q * 4 + k, 0, 0, 1)
+    index.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3)
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', position)
+  geometry.setAttribute('uv', uv)
+  geometry.setAttribute('color', color)
+  geometry.setAttribute('normal', normal)
+  geometry.setIndex(index)
+  return {
+    geometry,
+    color,
+    setRect(q, x0, y0, x1, y1, z) {
+      position.setXYZ(q * 4, x0, y0, z)
+      position.setXYZ(q * 4 + 1, x1, y0, z)
+      position.setXYZ(q * 4 + 2, x1, y1, z)
+      position.setXYZ(q * 4 + 3, x0, y1, z)
+      position.needsUpdate = true
+    },
+    setUv(q, u0, v0, u1, v1) {
+      uv.setXY(q * 4, u0, v0)
+      uv.setXY(q * 4 + 1, u1, v0)
+      uv.setXY(q * 4 + 2, u1, v1)
+      uv.setXY(q * 4 + 3, u0, v1)
+      uv.needsUpdate = true
     },
   }
 }
