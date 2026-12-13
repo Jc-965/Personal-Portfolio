@@ -144,16 +144,16 @@
 .roles__open:hover,
 .roles__open:focus-visible { color: var(--role-accent); border-color: var(--role-accent); }
 
-/* The world's slot: the stage draws the world into it. A faint glow in the
-   role's colour sits under it, and "+" glyphs mark two corners, as the site's
-   other framed things. */
+/* The world's slot: the stage draws the world into it, and "+" glyphs mark
+   two corners, as the site's other framed things. The slot is drawn over the
+   stage's canvas, so it stays clear: any fill here would tint the world. */
 .roles__island {
   position: relative;
   width: 100%;
   aspect-ratio: 4 / 3;
   padding: 0;
   border: 0;
-  background: radial-gradient(closest-side at 50% 58%, color-mix(in srgb, var(--role-accent) 12%, transparent), transparent 80%);
+  background: none;
   cursor: pointer;
 }
 
