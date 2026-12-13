@@ -1,56 +1,32 @@
 import { useEffect, useRef, useState } from 'react'
 import { m } from 'framer-motion'
 import { X, Send } from 'lucide-react'
+import useDialogFocus from '../hooks/useDialogFocus'
 
 const FORMSPREE_URL = 'https://formspree.io/f/mykdvoyz'
+/** How long the confirmation stays up before the popup closes itself, in ms. */
+const CLOSE_AFTER_SENT_MS = 2000
+
+const isValidEmail = (value: string) =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 
 export default function EmailPopup({ onClose }: { onClose: () => void }) {
   const [email, setEmail] = useState('')
   const [message, setMessage] = useState('')
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
   const [emailError, setEmailError] = useState('')
-  // Honeypot: invisible to humans, autofilled by naive bots. Formspree drops
-  // any submission where _gotcha is non-empty; we also short-circuit locally.
+  // Honeypot field: hidden from people and filled in by naive bots. Formspree drops a submission whose _gotcha
+  // is not empty, and handleSubmit does not send one at all.
   const [gotcha, setGotcha] = useState('')
   const cardRef = useRef<HTMLDivElement>(null)
 
-  // Dialog behaviour: Escape closes, Tab is trapped inside the card, focus
-  // moves in on open and back to the opener on close.
+  useDialogFocus(cardRef, onClose)
+
   useEffect(() => {
-    const openerEl = document.activeElement as HTMLElement | null
-    cardRef.current?.querySelector<HTMLElement>('input, textarea, button')?.focus()
-
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose()
-        return
-      }
-      if (e.key !== 'Tab' || !cardRef.current) return
-      const focusables = Array.from(
-        cardRef.current.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled])'
-        )
-      ).filter(el => el.offsetParent !== null)
-      if (focusables.length === 0) return
-      const first = focusables[0]
-      const last = focusables[focusables.length - 1]
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault()
-        last.focus()
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault()
-        first.focus()
-      }
-    }
-    window.addEventListener('keydown', handleKey)
-    return () => {
-      window.removeEventListener('keydown', handleKey)
-      openerEl?.focus?.()
-    }
-  }, [onClose])
-
-  const isValidEmail = (value: string) =>
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+    if (status !== 'sent') return
+    const timer = window.setTimeout(onClose, CLOSE_AFTER_SENT_MS)
+    return () => window.clearTimeout(timer)
+  }, [status, onClose])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -62,10 +38,9 @@ export default function EmailPopup({ onClose }: { onClose: () => void }) {
     }
     setEmailError('')
 
-    // A filled honeypot means a bot — pretend success without hitting the API.
+    // A filled honeypot means a bot. Show the confirmation without sending anything.
     if (gotcha) {
       setStatus('sent')
-      setTimeout(onClose, 2000)
       return
     }
 
@@ -76,12 +51,7 @@ export default function EmailPopup({ onClose }: { onClose: () => void }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, message, _gotcha: gotcha }),
       })
-      if (res.ok) {
-        setStatus('sent')
-        setTimeout(onClose, 2000)
-      } else {
-        setStatus('error')
-      }
+      setStatus(res.ok ? 'sent' : 'error')
     } catch {
       setStatus('error')
     }

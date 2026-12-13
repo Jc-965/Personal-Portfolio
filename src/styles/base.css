@@ -1,14 +1,9 @@
-/* ============================================================================
-   CSS RESET & VARIABLES
-   ============================================================================ */
-
 :root {
   --bg-primary: #000000;
   --bg-card: rgba(8, 12, 30, 0.85);
-  --bg-card-hover: rgba(12, 18, 42, 0.92);
   --text-primary: #ffffff;
   --text-secondary: rgba(200, 220, 255, 0.72);
-  /* Bumped from rgba(120,140,180,0.5) (~2.2:1 on black) to meet WCAG AA (~6:1) */
+  /* About 6:1 on black, which meets WCAG AA. */
   --text-muted: rgba(150, 170, 205, 0.82);
   --accent-cyan: #00ffff;
   --accent-magenta: #ff00ff;
@@ -17,30 +12,14 @@
   --accent-red: #ff3366;
   --border-subtle: rgba(0, 255, 255, 0.08);
   --border-card: rgba(0, 255, 255, 0.12);
-  --glow-cyan: 0 0 20px rgba(0, 255, 255, 0.3);
-  --glow-magenta: 0 0 20px rgba(255, 0, 255, 0.3);
   --font-display: 'Space Grotesk', -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', 'IBM Plex Mono', 'Fira Code', monospace;
   --font-sans: 'IBM Plex Sans', -apple-system, sans-serif;
   --max-width: 1200px;
   --max-width-wide: 1340px;
   --section-pad: clamp(112px, 14vh, 188px);
-  --radius-lg: 12px;
-  --radius-sm: 6px;
-  /* CRT scanline intensity (peak alpha of the soft scanline). Tune to taste. */
-  --crt-scanline: 0.22;
-  --sketch-paper: rgba(249, 245, 236, 0.95);
-  --sketch-paper-strong: rgba(252, 248, 241, 0.98);
-  --sketch-ink: rgba(35, 28, 18, 0.9);
-  --sketch-ink-soft: rgba(76, 62, 44, 0.66);
-  --sketch-line: rgba(189, 163, 126, 0.34);
-  --sketch-line-strong: rgba(109, 88, 63, 0.58);
-  --sketch-paper-surface:
-    linear-gradient(180deg, rgba(250, 246, 238, 0.96), rgba(239, 232, 220, 0.92)),
-    repeating-linear-gradient(0deg, rgba(122, 98, 71, 0.04) 0 1px, transparent 1px 18px);
-  --sketch-paper-surface-soft:
-    linear-gradient(180deg, rgba(248, 243, 232, 0.84), rgba(234, 227, 214, 0.8)),
-    repeating-linear-gradient(0deg, rgba(122, 98, 71, 0.03) 0 1px, transparent 1px 18px);
+  /* Peak alpha of the CRT scanlines, kept light so text stays readable under them. */
+  --crt-scanline: 0.1;
 }
 
 *,
@@ -65,16 +44,35 @@ body {
   overflow-x: hidden;
 }
 
-/* ============================================================================
-   SCROLLBAR (native fallback; fine pointers get the glyph rail instead)
-   ============================================================================ */
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+ul {
+  list-style: none;
+}
+
+/* Native image drag suppresses mousemove, which would freeze the custom
+   cursor in the middle of a drag. */
+img {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+::selection {
+  background: rgba(0, 255, 255, 0.2);
+  color: var(--accent-cyan);
+}
+
+/* Scrollbars of inner scrollers, such as the phone navigation panel. The page
+   itself scrolls with the glyph rail and hides its own bar (scroll-rail.css). */
 html {
-  scrollbar-width: thin;
   scrollbar-color: rgba(234, 183, 106, 0.35) transparent;
 }
 
 ::-webkit-scrollbar {
-  width: 8px;
+  width: 6px;
   height: 8px;
 }
 
@@ -83,29 +81,117 @@ html {
 }
 
 ::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: rgba(234, 183, 106, 0.35);
+  border-radius: 3px;
+  background: rgba(234, 183, 106, 0.28);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(234, 183, 106, 0.55);
+  background: rgba(234, 183, 106, 0.45);
 }
 
 ::-webkit-scrollbar-corner {
   background: transparent;
 }
 
-/* Keyboard focus indicator — the custom cursor hides the native pointer, so
-   keyboard users need a clear, always-visible focus ring. Only shows for
-   keyboard navigation (not mouse clicks) via :focus-visible. */
+/* The custom cursor hides the native pointer, so keyboard focus needs a ring
+   that is always visible. */
 :focus-visible {
   outline: 2px solid var(--accent-cyan);
   outline-offset: 3px;
-  border-radius: var(--radius-sm);
+  border-radius: 0;
 }
 
-/* CRT screen treatment (old-TV / Balatro): dark scanlines and a barely-there
-   flicker. No vignette, border, or bloom, which do not read on a dark background.
+/* Off screen until it has keyboard focus. */
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 10001;
+  padding: 10px 16px;
+  background: #0a0f14;
+  color: #e6edf3;
+  border: 1px solid var(--accent-green);
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  transition: top 0.15s ease;
+}
+.skip-link:focus-visible {
+  top: 16px;
+}
+
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+/* nativeCursor.ts sets has-custom-cursor on the root and the body while the
+   canvas cursor is drawing. */
+.has-custom-cursor,
+.has-custom-cursor *,
+.has-custom-cursor *::before,
+.has-custom-cursor *::after {
+  cursor: none !important;
+}
+
+.cursor-canvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 99999;
+}
+
+/* Frame corners: a plus glyph set into the top-left and bottom-right of a
+   framed box's border. */
+.toolkit__terminal::before,
+.toolkit__terminal::after,
+.constellation::before,
+.constellation::after,
+.constellation__editor::before,
+.constellation__editor::after,
+.email-popup__card::before,
+.email-popup__card::after {
+  content: '+';
+  position: absolute;
+  z-index: 3;
+  font: 700 0.85rem/1 var(--font-mono);
+  color: var(--accent-cyan);
+  background: var(--bg-primary);
+  padding: 0 2px;
+  pointer-events: none;
+}
+
+.toolkit__terminal::before,
+.constellation::before,
+.constellation__editor::before,
+.email-popup__card::before {
+  top: -0.55em;
+  left: -0.35em;
+}
+
+.toolkit__terminal::after,
+.constellation::after,
+.constellation__editor::after,
+.email-popup__card::after {
+  bottom: -0.55em;
+  right: -0.35em;
+}
+
+/* The block cursors of the hero and the toolkit terminal. */
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+/* CRT overlay: dark scanlines with a faint flicker over the whole viewport.
 
    The scanlines and their flicker are on ::before, and the element's own
    opacity sets the strength (--scanline-rest times the pinned dimming). A
@@ -127,8 +213,8 @@ html {
   position: absolute;
   inset: 0;
   background:
-    /* Soft scanlines: a smooth sine-like darkening. Hard 1px black bars
-       stripe the text and moiré against the background grid. */
+    /* A smooth gradient per line. Hard 1px black bars stripe the text and
+       moiré against the background grid. */
     repeating-linear-gradient(
       0deg,
       rgba(0, 0, 0, var(--crt-scanline)) 0px,
@@ -160,9 +246,9 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .vintage-overlay::before { animation: none; }
 
-  /* Site-wide baseline: collapse CSS animations/transitions to a near-instant
-     jump to their end state and disable smooth scrolling for visitors who ask
-     for reduced motion. (JS-driven canvases gate on the same query in code.) */
+  /* Site-wide baseline: every CSS animation and transition jumps to its end
+     state, and scrolling is not smoothed. Canvases driven by scripts check
+     the same media query in code. */
   *,
   *::before,
   *::after {
@@ -173,97 +259,13 @@ html {
   }
 }
 
-
-/* Skip-to-content: visually hidden until keyboard-focused */
-.skip-link {
-  position: fixed;
-  top: -100px;
-  left: 16px;
-  z-index: 10001;
-  padding: 10px 16px;
-  background: #0a0f14;
-  color: #e6edf3;
-  border: 1px solid var(--accent-green, #00b894);
-  border-radius: 6px;
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  transition: top 0.15s ease;
+/* The scanlines rest at 45% only on a phone that asks for reduced motion.
+   Every other layout keeps them at full strength under the flicker. */
+@media (max-width: 640px) and (prefers-reduced-motion: reduce) {
+  .vintage-overlay {
+    --scanline-rest: 0.45;
+  }
 }
-.skip-link:focus-visible {
-  top: 16px;
-}
-
-/* Shown in place of a content section that crashed (see ErrorBoundary) */
-.section-fallback {
-  padding: 96px 24px;
-  text-align: center;
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-  color: rgba(230, 237, 243, 0.45);
-}
-
-/* Loading screen: quiet but noticeable skip affordance */
-.loading-screen__skip-hint {
-  position: absolute;
-  bottom: 26px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  letter-spacing: 0.14em;
-  text-transform: lowercase;
-  color: rgba(230, 237, 243, 0.55);
-  /* Delay past the framer fade-in (0.5s delay + 0.6s) so they don't fight —
-     a running CSS animation would override the inline opacity mid-fade. */
-  animation: skip-hint-breathe 2.4s ease-in-out 1.2s infinite;
-  pointer-events: none;
-  user-select: none;
-}
-
-@keyframes skip-hint-breathe {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.45; }
-}
-
-/* Hide default cursor when custom cursor is active */
-.has-custom-cursor,
-.has-custom-cursor *,
-.has-custom-cursor *::before,
-.has-custom-cursor *::after {
-  cursor: none !important;
-}
-
-a {
-  color: inherit;
-  text-decoration: none;
-}
-
-ul {
-  list-style: none;
-}
-
-/* Stop native image drag-and-drop — it suppresses mousemove and freezes the
-   custom cursor mid-drag. */
-img {
-  -webkit-user-drag: none;
-  user-select: none;
-}
-
-/* ============================================================================
-   CUSTOM CURSOR (Canvas-based)
-   ============================================================================ */
-
-.cursor-canvas {
-  position: fixed;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-  z-index: 99999;
-}
-
-/* ============================================================================
-   BACKGROUND
-   ============================================================================ */
 
 .background {
   position: fixed;
@@ -286,287 +288,4 @@ img {
   inset: 0;
   width: 100%;
   height: 100%;
-}
-
-/* ============================================================================
-   NAVIGATION
-   ============================================================================ */
-
-/* Floating, integrated bar — no solid black strip. Brand floats top-left, the
-   links live in a frosted pill, and a soft scrim only appears once scrolled. */
-
-/* ============================================================================
-   SECTIONS
-   ============================================================================ */
-
-.section {
-  position: relative;
-  z-index: 1;
-  padding: var(--section-pad) 32px;
-  max-width: var(--max-width);
-  margin: 0 auto;
-}
-
-/* media-forward sections get more horizontal room */
-.section--wide {
-  max-width: var(--max-width-wide);
-}
-
-.section__header {
-  margin-bottom: 48px;
-}
-
-.section__eyebrow {
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 2px;
-  color: var(--accent-cyan);
-  margin-bottom: 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.section__eyebrow-icon {
-  font-size: 0.6rem;
-  opacity: 0.6;
-}
-
-.section__header h2 {
-  font-size: clamp(1.6rem, 3.5vw, 2.4rem);
-  font-weight: 600;
-  line-height: 1.25;
-  color: var(--text-primary);
-  max-width: 700px;
-}
-
-.section__intro {
-  margin-top: 16px;
-  max-width: 620px;
-  font-size: 1.02rem;
-  line-height: 1.65;
-  color: var(--text-secondary);
-}
-
-/* Placeholder for lazy-loaded sections (avoids layout shift) */
-.section__placeholder {
-  min-height: 320px;
-  padding: var(--section-pad) 32px;
-}
-
-/* Projects expands into four preview tracks after its lazy chunk resolves:
-   ParkiWell's (100svh plus 170.5svh of pinned travel) and one per generic
-   chapter (100svh plus 164svh, since each arrival spans 1.6), the arrival up
-   to previewEnd plus PREVIEW_HOLD from src/components/teardown/timeline.ts.
-   Reserve that height up front so the page never grows under the reader. The
-   tracks are exact and meet with no gap (teardown.css), and the section
-   header adds 66 to 174px. Measured
-   2026-10-12 at 1440, 1200, 1024, 900, 768, 640, 480, and 390px wide at 900
-   tall (844 at 390), plus 700 and 1100 tall at 1440, each within 0.4%.
-   Re-measure whenever a chapter's arrival span or the preview's travel
-   changes. Under reduced motion the previews stack their arrivals in normal
-   flow instead of pinning, so those values are measured separately with
-   reduced motion emulated. */
-#projects > .section__placeholder {
-  min-height: calc(1062.5svh + 128px);
-  padding: 0;
-}
-
-@media (max-width: 900px) {
-  #projects > .section__placeholder {
-    min-height: calc(1062.5svh + 90px);
-  }
-}
-
-@media (max-width: 640px) {
-  #projects > .section__placeholder {
-    min-height: calc(1062.5svh + 165px);
-  }
-}
-
-/* Reduced motion. The four stacked arrivals total 3420 to 3720px at every
-   measured size and none of it depends on the viewport height, so each rule
-   folds them and the header into one constant and keeps the gaps' vh term.
-   Within 3% at every measured size. */
-@media (prefers-reduced-motion: reduce) {
-  #projects > .section__placeholder {
-    min-height: calc(27vh + 3780px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) and (max-width: 900px) {
-  #projects > .section__placeholder {
-    min-height: calc(27vh + 3700px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) and (max-width: 640px) {
-  #projects > .section__placeholder {
-    min-height: 3720px;
-  }
-}
-
-/* Journey expands into seven role rows after its lazy chunk resolves, so the
-   placeholder reserves their height and the page does not grow under the
-   reader. From 768px each row is min(76vh, 660px) tall with six gaps of
-   clamp(24px, 5vh, 64px), plus about 176px of header, inside the section's
-   own padding. Narrower, each row stacks a square world over its copy and the list
-   grows with the width. Measured 2026-10-12 at 1440, 1200, 1024, 900, 768,
-   640, 480, and 390px wide, within 1.5% from 768px and 2.5% below. Under
-   reduced motion the rows keep the same height with posters in place of the
-   worlds. */
-#journey > .section__placeholder {
-  min-height: calc(7 * min(76vh, 660px) + 6 * clamp(24px, 5vh, 64px) + 176px);
-  padding: 0;
-}
-
-@media (max-width: 767px) {
-  #journey > .section__placeholder {
-    min-height: calc(463.6vw + 4094px);
-  }
-}
-
-/* Constellation mounts lazily. Its placeholder matches the mounted section's
-   content height (section height minus --section-pad on both sides) so the
-   document does not grow, and the scrollbar does not jump, when the chunk
-   arrives. Measured 2026-09-13 at 1440, 1024, 768, 640, 480, and 390 wide. */
-#constellation > .section__placeholder {
-  min-height: 830px;
-  padding: 0;
-}
-
-@media (max-width: 768px) {
-  #constellation > .section__placeholder {
-    min-height: 700px;
-  }
-}
-
-@media (max-width: 640px) {
-  #constellation > .section__placeholder {
-    min-height: 775px;
-  }
-}
-
-@media (max-width: 480px) {
-  #constellation > .section__placeholder {
-    min-height: 800px;
-  }
-}
-
-/* ============================================================================
-   HERO SECTION
-   ============================================================================ */
-
-/* Canvas background element */
-
-/* Highlight badges */
-
-/* Stats row */
-
-/* Boot sequence */
-
-/* Main hero content */
-
-@keyframes blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0; }
-}
-
-.ascii-text-container canvas {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 100%;
-  image-rendering: optimizeSpeed;
-  image-rendering: -moz-crisp-edges;
-  image-rendering: -o-crisp-edges;
-  image-rendering: -webkit-optimize-contrast;
-  image-rendering: optimize-contrast;
-  image-rendering: crisp-edges;
-  image-rendering: pixelated;
-}
-
-.ascii-text-container pre {
-  margin: 0;
-  user-select: none;
-  padding: 0;
-  line-height: 1em;
-  text-align: left;
-  position: absolute;
-  left: 0;
-  top: 0;
-  background-image: radial-gradient(circle, #ff6188 0%, #fc9867 50%, #ffd866 100%);
-  background-attachment: fixed;
-  -webkit-text-fill-color: transparent;
-  -webkit-background-clip: text;
-  z-index: 9;
-  mix-blend-mode: difference;
-}
-
-/* Glitch on hover */
-
-/* CTA buttons */
-
-.sr-only {
-  position: absolute !important;
-  width: 1px !important;
-  height: 1px !important;
-  padding: 0 !important;
-  margin: -1px !important;
-  overflow: hidden !important;
-  clip: rect(0, 0, 0, 0) !important;
-  white-space: nowrap !important;
-  border: 0 !important;
-}
-
-.btn {
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-  padding: 12px 24px;
-  border-radius: var(--radius-sm);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  border: 1px solid transparent;
-  text-decoration: none;
-}
-
-.btn__icon {
-  font-size: 0.75rem;
-  opacity: 0.7;
-}
-
-.btn--primary {
-  background: rgba(0, 255, 255, 0.1);
-  border-color: rgba(0, 255, 255, 0.3);
-  color: var(--accent-cyan);
-}
-
-.btn--primary:hover {
-  background: rgba(0, 255, 255, 0.18);
-  border-color: rgba(0, 255, 255, 0.5);
-  box-shadow: 0 0 20px rgba(0, 255, 255, 0.15);
-  text-shadow: 0 0 8px rgba(0, 255, 255, 0.5);
-}
-
-.btn--ghost {
-  border-color: var(--border-card);
-  color: var(--text-secondary);
-}
-
-.btn--ghost:hover {
-  border-color: rgba(0, 255, 255, 0.25);
-  color: var(--accent-cyan);
-  background: rgba(0, 255, 255, 0.04);
-}
-
-/* Status bar */
-
-@keyframes pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.5; transform: scale(0.8); }
 }

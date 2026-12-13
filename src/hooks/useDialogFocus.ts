@@ -9,6 +9,12 @@ const focusableSelector = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',')
 
+/**
+ * Focus handling for a modal dialog. While `enabled`, focus moves into the dialog, Tab cycles inside it, and
+ * Escape calls `onClose`. When the dialog closes, focus returns to the element that opened it.
+ *
+ * `onClose` must keep its identity between renders. A new function restarts the effect and moves focus again.
+ */
 export default function useDialogFocus(
   dialogRef: RefObject<HTMLElement | null>,
   onClose: () => void,

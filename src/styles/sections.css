@@ -1,0 +1,187 @@
+.section {
+  position: relative;
+  z-index: 1;
+  padding: var(--section-pad) 32px;
+  max-width: var(--max-width);
+  margin: 0 auto;
+}
+
+/* Media-forward sections get more horizontal room. */
+.section--wide {
+  max-width: var(--max-width-wide);
+}
+
+.section__header {
+  margin-bottom: 48px;
+}
+
+.section__eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: var(--accent-cyan);
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The diamond in the markup is hidden, and a prompt is drawn in its place. */
+.section__eyebrow-icon {
+  font-size: 0;
+}
+
+.section__eyebrow-icon::before {
+  content: '//';
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+
+.section__header h2 {
+  font-size: clamp(1.6rem, 3.5vw, 2.4rem);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-primary);
+  max-width: 700px;
+}
+
+/* Shown in place of a content section that crashed (see ErrorBoundary). */
+.section-fallback {
+  padding: 96px 24px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: rgba(230, 237, 243, 0.45);
+}
+
+@media (max-width: 768px) {
+  :root {
+    --section-pad: 64px;
+  }
+
+  .section {
+    padding: 64px 18px;
+  }
+
+  .section__header {
+    margin-bottom: 32px;
+  }
+}
+
+@media (max-width: 640px) {
+  .section {
+    padding: 48px 14px;
+  }
+
+  .section__header {
+    margin-bottom: 20px;
+  }
+
+  .section__eyebrow {
+    margin-bottom: 8px;
+    font-size: 0.66rem;
+    letter-spacing: 0.14em;
+  }
+
+  .section__header h2 {
+    max-width: 14ch;
+    font-size: clamp(1.55rem, 7.5vw, 2.1rem);
+    line-height: 1.08;
+  }
+}
+
+/* Lazy sections. A placeholder reserves the height its section has once the
+   chunk mounts, so the page does not grow under the reader and the scroll
+   position does not jump. The heights below were measured against the mounted
+   sections at every breakpoint. */
+.section__placeholder {
+  min-height: 320px;
+  padding: var(--section-pad) 32px;
+}
+
+/* Projects mounts four preview tracks, each 100svh plus its pinned travel:
+   170.5svh for ParkiWell and 164svh for each of the three chapters. The
+   travel is the arrival up to previewEnd plus PREVIEW_HOLD
+   (src/components/stage/timeline.ts). The tracks meet with no gap
+   (teardown.css), and the section header adds 66 to 174px. Re-measure
+   whenever a chapter's arrival span or the preview's travel changes. */
+#projects > .section__placeholder {
+  min-height: calc(1062.5svh + 128px);
+  padding: 0;
+}
+
+@media (max-width: 900px) {
+  #projects > .section__placeholder {
+    min-height: calc(1062.5svh + 90px);
+  }
+}
+
+@media (max-width: 640px) {
+  #projects > .section__placeholder {
+    min-height: calc(1062.5svh + 165px);
+  }
+}
+
+/* Under reduced motion the previews stack their arrivals in normal flow
+   instead of pinning. The four arrivals total 3420 to 3720px and none of it
+   depends on the viewport height, so each rule folds them and the header into
+   one constant and keeps the gaps' vh term. */
+@media (prefers-reduced-motion: reduce) {
+  #projects > .section__placeholder {
+    min-height: calc(27vh + 3780px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) and (max-width: 900px) {
+  #projects > .section__placeholder {
+    min-height: calc(27vh + 3700px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) and (max-width: 640px) {
+  #projects > .section__placeholder {
+    min-height: 3720px;
+  }
+}
+
+/* Journey mounts seven role rows. From 768px each row is min(76vh, 660px)
+   tall with six gaps of clamp(24px, 5vh, 64px), plus about 176px of header,
+   inside the section's own padding. Narrower, each row stacks a square world
+   over its copy and the list grows with the width. Under reduced motion the
+   rows keep the same height with posters in place of the worlds. */
+#journey > .section__placeholder {
+  min-height: calc(7 * min(76vh, 660px) + 6 * clamp(24px, 5vh, 64px) + 176px);
+  padding: 0;
+}
+
+@media (max-width: 767px) {
+  #journey > .section__placeholder {
+    min-height: calc(463.6vw + 4094px);
+  }
+}
+
+/* Constellation's placeholder matches the mounted section's content height,
+   which is the section height minus --section-pad on both sides. */
+#constellation > .section__placeholder {
+  min-height: 830px;
+  padding: 0;
+}
+
+@media (max-width: 768px) {
+  #constellation > .section__placeholder {
+    min-height: 700px;
+  }
+}
+
+@media (max-width: 640px) {
+  #constellation > .section__placeholder {
+    min-height: 775px;
+  }
+}
+
+@media (max-width: 480px) {
+  #constellation > .section__placeholder {
+    min-height: 800px;
+  }
+}

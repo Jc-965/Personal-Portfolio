@@ -1,15 +1,10 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
-import { reportClientError } from '../utils/reportClientError'
 
 interface ErrorBoundaryProps {
   children: ReactNode
-  /**
-   * What to render if a child throws. Defaults to `null` so a crash in a
-   * decorative WebGL layer simply removes that layer instead of taking the
-   * whole page down with it.
-   */
+  /** Rendered in place of the children after one of them throws. Defaults to nothing. */
   fallback?: ReactNode
-  /** Optional label to make console output identifiable per boundary. */
+  /** Names the boundary in the console and in the analytics event. */
   label?: string
 }
 
@@ -18,9 +13,8 @@ interface ErrorBoundaryState {
 }
 
 /**
- * Catches render/runtime errors from a subtree (notably the Three.js canvases,
- * which can throw on WebGL context loss on low-end devices) and swaps in a
- * fallback instead of unmounting the entire React tree to a blank screen.
+ * Contains an error thrown while rendering its subtree and shows the fallback instead. Without a boundary, one
+ * failing section or canvas (a lost WebGL context, for example) would unmount the whole page.
  */
 class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = { hasError: false }
@@ -30,7 +24,14 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    reportClientError(error, this.props.label, info.componentStack)
+    const boundary = this.props.label || 'Unknown'
+    console.error(`[ErrorBoundary: ${boundary}]`, error, info.componentStack)
+
+    if (import.meta.env.PROD) {
+      void import('@vercel/analytics').then(({ track }) => {
+        track('client_error', { boundary, errorName: error.name })
+      }).catch(() => undefined)
+    }
   }
 
   render() {

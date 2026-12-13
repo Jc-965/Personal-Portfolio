@@ -1,45 +1,42 @@
+import useMediaQuery from '../hooks/useMediaQuery'
+
 const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)'
 const CUSTOM_CURSOR_CLASS = 'has-custom-cursor'
 
-declare global {
-  interface Window {
-    __nativeCursorBootstrapped?: boolean
-  }
-}
+/** The custom cursor replaces the native one for a mouse or trackpad on a device with no touch screen. */
+export const shouldUseCustomCursor = () =>
+  window.matchMedia(FINE_POINTER_QUERY).matches && navigator.maxTouchPoints === 0
 
-export const shouldUseCustomCursor = () => {
-  if (typeof window === 'undefined') return false
-  return window.matchMedia(FINE_POINTER_QUERY).matches && navigator.maxTouchPoints === 0
-}
+/** shouldUseCustomCursor as a value that follows the pointer media query. */
+export const useCustomCursor = () => useMediaQuery(FINE_POINTER_QUERY) && navigator.maxTouchPoints === 0
 
+/** Hides the native cursor with a class and an inline style on both the root element and the body. */
 export const applyNativeCursorSuppression = () => {
-  if (typeof document === 'undefined') return
-
   const root = document.documentElement
   const body = document.body
 
   root.classList.add(CUSTOM_CURSOR_CLASS)
-  body?.classList.add(CUSTOM_CURSOR_CLASS)
+  body.classList.add(CUSTOM_CURSOR_CLASS)
   root.style.setProperty('cursor', 'none', 'important')
-  body?.style.setProperty('cursor', 'none', 'important')
+  body.style.setProperty('cursor', 'none', 'important')
 }
 
 export const clearNativeCursorSuppression = () => {
-  if (typeof document === 'undefined') return
-
   const root = document.documentElement
   const body = document.body
 
   root.classList.remove(CUSTOM_CURSOR_CLASS)
-  body?.classList.remove(CUSTOM_CURSOR_CLASS)
+  body.classList.remove(CUSTOM_CURSOR_CLASS)
   root.style.removeProperty('cursor')
-  body?.style.removeProperty('cursor')
+  body.style.removeProperty('cursor')
 }
 
+/**
+ * Hides the native cursor before React mounts, and hides it again each time the window regains focus or the page
+ * is shown. main.tsx calls this once.
+ */
 export const bootstrapNativeCursorSuppression = () => {
-  if (typeof window === 'undefined' || window.__nativeCursorBootstrapped || !shouldUseCustomCursor()) return
-
-  window.__nativeCursorBootstrapped = true
+  if (!shouldUseCustomCursor()) return
 
   const scheduleApply = () => {
     window.requestAnimationFrame(() => {

@@ -26,6 +26,7 @@ function LinkedInIcon({ size = 15, ...props }: BrandIconProps) {
 
 export default function Footer() {
   const [showEmail, setShowEmail] = useState(false)
+  // Kept stable because EmailPopup's focus handling restarts whenever onClose changes.
   const closeEmail = useCallback(() => setShowEmail(false), [])
 
   return (

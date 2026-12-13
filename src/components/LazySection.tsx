@@ -1,11 +1,11 @@
-import { Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { Suspense, useEffect, useRef, useState, type ComponentType } from 'react'
 
 interface LazySectionProps {
   id: string
   className: string
   component: ComponentType
-  fallback?: ReactNode
-  margin?: string
+  /** IntersectionObserver rootMargin: how far from the viewport the content mounts. */
+  margin: string
   /** Mount on the first render, as a direct load of a page inside this section needs. */
   eager?: boolean
   /**
@@ -20,22 +20,22 @@ const sectionPlaceholder = <div className="section__placeholder" aria-hidden="tr
 // Search crawlers render the page at a fixed tall viewport without scrolling,
 // so a section gated on IntersectionObserver can remain a placeholder in the
 // indexed HTML. Crawler user agents mount every section at first render.
-const isCrawler =
-  typeof navigator !== 'undefined' && /bot|crawl|spider|slurp|bingpreview/i.test(navigator.userAgent)
+const isCrawler = /bot|crawl|spider|slurp|bingpreview/i.test(navigator.userAgent)
 
+/**
+ * A page section that shows a placeholder until it nears the viewport and then mounts `component`. The section
+ * element and its id are in the page from the first render, so anchor links and the navbar always have a target.
+ */
 export default function LazySection({
   id,
   className,
   component: Component,
-  fallback,
-  margin = '200px 0px',
+  margin,
   crawlerEager = true,
   eager = false,
 }: LazySectionProps) {
   const ref = useRef<HTMLElement>(null)
-  const [inView, setInView] = useState(
-    () => eager || (crawlerEager && isCrawler) || typeof IntersectionObserver === 'undefined',
-  )
+  const [inView, setInView] = useState(() => eager || (crawlerEager && isCrawler))
 
   useEffect(() => {
     if (inView || !ref.current) return
@@ -55,7 +55,7 @@ export default function LazySection({
   return (
     <section id={id} className={className} ref={ref}>
       {inView ? (
-        <Suspense fallback={fallback ?? sectionPlaceholder}>
+        <Suspense fallback={sectionPlaceholder}>
           <Component />
         </Suspense>
       ) : (

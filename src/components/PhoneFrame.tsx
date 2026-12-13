@@ -3,31 +3,15 @@ import { memo } from 'react'
 interface PhoneFrameProps {
   src: string
   alt: string
-  /** Mono caption under the device (e.g. "parkiwell · home"). */
-  label?: string
-  /** Accent color for the casing edge glow + caption. */
-  accent?: string
-  /** CSS aspect-ratio for the screen (reserves space → no layout shift). */
-  aspect?: string
-  loading?: 'eager' | 'lazy'
+  /** Colour of the casing's edge glow. */
+  accent: string
+  /** CSS aspect-ratio of the screen. It reserves the image's space before the image loads. */
+  aspect: string
   className?: string
 }
 
-/**
- * In-theme phone bezel for mobile screenshots — rounded casing, punch-hole
- * island, side keys, accent edge glow, and a mono caption. The handheld
- * counterpart to WindowFrame, used wherever the work being shown is a phone
- * app rather than a desktop surface.
- */
-function PhoneFrame({
-  src,
-  alt,
-  label,
-  accent = '#00ffff',
-  aspect = '660 / 1434',
-  loading = 'lazy',
-  className = '',
-}: PhoneFrameProps) {
+/** A phone bezel around a mobile screenshot: rounded casing, side keys, and an accent edge glow. */
+function PhoneFrame({ src, alt, accent, aspect, className = '' }: PhoneFrameProps) {
   return (
     <figure
       className={`phone-frame ${className}`}
@@ -41,14 +25,13 @@ function PhoneFrame({
             className="phone-frame__img"
             src={src}
             alt={alt}
-            loading={loading}
+            loading="lazy"
             decoding="async"
             draggable={false}
           />
           <span className="phone-frame__glare" aria-hidden="true" />
         </div>
       </div>
-      {label && <figcaption className="phone-frame__label">{label}</figcaption>}
     </figure>
   )
 }
