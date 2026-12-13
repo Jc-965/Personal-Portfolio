@@ -5,6 +5,9 @@ import { STAR_COLORS } from './star'
 /** Outcome of saving a message. Null when the page has no star to save it on. */
 export type MessageSaveResult = 'saved' | 'flagged' | 'unavailable' | null
 
+/** Why the server did not store a message the parent sent on its own: it was flagged, or the save failed. */
+export type MessageSaveError = 'flagged' | 'unavailable'
+
 interface StarEditorProps {
   hasVisitStar: boolean
   isPhone: boolean
@@ -13,10 +16,10 @@ interface StarEditorProps {
   /** Save a trimmed message on the visitor's star. */
   onSaveMessage: (message: string) => Promise<MessageSaveResult>
   /**
-   * The server could not store the message. The parent owns this flag because
+   * The server did not store the message. The parent owns this state because
    * star creation also sends a message typed before the star had its key.
    */
-  saveError: boolean
+  saveError: MessageSaveError | null
   /** Called on every edit of the message. The parent clears saveError. */
   onMessageChange: () => void
 }
@@ -160,7 +163,7 @@ export default function StarEditor({
           </div>
           <div role="status" aria-live="polite">
             <AnimatePresence>
-              {hasSavedMessage && !isEditingMessage && !filterError && (
+              {hasSavedMessage && !isEditingMessage && !filterError && !saveError && (
                 <m.span
                   className="constellation__saved"
                   initial={{ opacity: 0, y: -4 }}
@@ -172,10 +175,10 @@ export default function StarEditor({
                 </m.span>
               )}
             </AnimatePresence>
-            {filterError && (
+            {(filterError || saveError === 'flagged') && (
               <span className="constellation__filter-error">Message blocked by the filter. Try rewording.</span>
             )}
-            {!filterError && saveError && (
+            {!filterError && saveError === 'unavailable' && (
               <span className="constellation__filter-error">Couldn&apos;t save your message. Try again.</span>
             )}
           </div>

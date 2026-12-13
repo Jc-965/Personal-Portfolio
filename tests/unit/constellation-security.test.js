@@ -69,6 +69,8 @@ test('Firebase rules open exactly the x/y leaves to the owning anonymous uid', a
     assert.match(leaf['.write'], /auth != null/)
     assert.match(leaf['.write'], /auth\.uid === data\.parent\(\)\.child\('ownerUid'\)\.val\(\)/)
     assert.match(leaf['.write'], /!data\.parent\(\)\.child\('isMega'\)\.exists\(\)/)
+    // A null write would delete the coordinate, so only writes that keep a value are allowed.
+    assert.match(leaf['.write'], /newData\.exists\(\)/)
     assert.match(leaf['.validate'], /newData\.isNumber\(\)/)
     assert.match(leaf['.validate'], />= 0/)
     assert.match(leaf['.validate'], /<= 1/)

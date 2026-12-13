@@ -24,14 +24,11 @@ function cylinder(cx: number, cy: number, cz: number, r: number, h: number): THR
 /**
  * Concatenate the parts' triangles into one non-indexed geometry with flat normals.
  *
- * The position array is sized by the parts' vertex counts, which are smaller than their triangle vertex counts
- * because the parts are indexed. Writes past the end of a typed array are ignored, so only the first 50 to 61
- * percent of each animal's triangles are kept. The parts listed last are not drawn, such as the deer's antlers and
- * the capybara's ears and most of its legs.
+ * An indexed part expands to one vertex per index once it is non-indexed, so the array is sized by index count.
  */
 function mergeGeos(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
   let totalVerts = 0
-  for (const g of geos) totalVerts += g.attributes.position.count
+  for (const g of geos) totalVerts += g.index ? g.index.count : g.attributes.position.count
 
   const positions = new Float32Array(totalVerts * 3)
   let offset = 0
