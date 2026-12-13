@@ -9,17 +9,17 @@ export const GCS: RoleStory = {
       lines: [
         'Game Creation Society',
         'Core Developer',
-        'A local multiplayer game where players leave trails as they move. Touching an opponent’s trail knocks a player out, making movement part of the fight.',
+        'A local multiplayer game in Unreal Engine 5 built around physics-based movement, grappling, and trail-based combat, in which contact with an opponent’s trail eliminates a player.',
       ],
       callouts: [],
     },
     {
       key: 'work',
       span: 2.6,
-      eyebrow: 'movement and combat',
+      eyebrow: 'gameplay systems',
       lines: [
-        'Built grappling, tethering, and combat in Unreal Engine 5 Blueprints, the engine’s visual scripting system.',
-        'These mechanics connect player movement with physics, collisions, and the state of the match.',
+        'Implemented the grappling, tethering, and combat systems in Blueprints, the engine’s visual scripting language.',
+        'Integrated these mechanics with physics simulation, collision detection, and match-state management.',
       ],
       // The first value is the player the scene makes the active one by default.
       choices: [
@@ -27,20 +27,20 @@ export const GCS: RoleStory = {
         { label: 'Player 2', command: 'player', value: 'p2' },
       ],
       callouts: [
-        { text: 'A grapple line swings the player from this ring', anchor: 'ring' },
-        { text: 'The trail follows every move', anchor: 'trail' },
+        { text: 'Select a player to grapple', anchor: 'ring' },
+        { text: 'Trail collision volume', anchor: 'trail' },
       ],
     },
     {
       key: 'impact',
       span: 1.8,
-      eyebrow: 'keeping the match in sync',
+      eyebrow: 'gameplay state management',
       lines: [
-        'Physics, collision feedback, and eliminations update together. A hit changes what players see and whether a player is still in the round.',
+        'Synchronized physics interactions, collision feedback, and player elimination state, so that each trail collision updates the visual feedback and the round state together.',
       ],
       callouts: [
-        { text: 'Touching the opponent’s trail is the hit', anchor: 'contact' },
-        { text: 'The round marker fills at the same moment', anchor: 'marker' },
+        { text: 'Trail contact eliminates a player', anchor: 'contact' },
+        { text: 'Player elimination state', anchor: 'marker' },
       ],
     },
   ],

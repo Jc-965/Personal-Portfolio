@@ -23,7 +23,7 @@ test('keyboard navigation and the main page pass serious accessibility checks', 
 test('case-study pages render canonical project content and pass accessibility checks', async ({ page }) => {
   await page.goto('/projects/agoriai/')
   await expect(page.getByRole('heading', { level: 1, name: 'Agoriai' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'What had to be solved' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Why it exists' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', 'mailto:jcchen54@gmail.com')
   await expectNoSeriousAxeViolations(page)
 })
@@ -82,7 +82,7 @@ test('reduced motion uses a single-screen opening and reachable content', async 
   expect(height).toBeLessThanOrEqual(Math.max(page.viewportSize()!.height, 620))
   await expect(page.locator('.hero__claim')).toBeInViewport()
   await page.locator('#journey').scrollIntoViewIfNeeded()
-  await expect(page.getByRole('heading', { name: 'From research labs to shipped products' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Engineering and research experience' })).toBeVisible()
 })
 
 test('a missing WebGL context leaves a readable, usable landing page', async ({ page }) => {
@@ -98,13 +98,13 @@ test('the ParkiWell teardown keeps its whole story in the DOM', async ({ page })
   const chapter = await showChapterStart(page, 'parkiwell')
   await expect(chapter.getByRole('heading', { name: 'ParkiWell', exact: true })).toBeVisible()
   for (const text of [
-    'An app for managing everyday life with Parkinson’s.',
-    'Large controls with room to tap',
-    'Keep track of doses',
-    'Saved changes sync when you reconnect',
-    'Offline symptom and dose tracking',
+    'A mobile health platform for people with Parkinson’s disease.',
+    '48-point minimum touch targets',
+    'Medication schedule',
+    'Automatic sync when connectivity returns',
+    'Offline symptom and medication tracking',
     'Motion coach, in development',
-    'Coming to iPhone and Android.',
+    'Release planned for iOS and Android.',
   ]) await expect(chapter).toContainText(text)
   await expect(chapter.getByRole('link', { name: /parkiwell\.com/ })).toHaveAttribute('href', 'https://parkiwell.com')
 })
@@ -161,7 +161,7 @@ test('reduced motion stacks the teardown with every act reachable', async ({ pag
   // The home preview stacks the arrival alone, and the open button leads to the stack of every act.
   await chapter.getByRole('button', { name: /open the teardown/ }).click()
   await expect(page).toHaveURL(/\/parkiwell$/)
-  const close = chapter.getByText('Coming to iPhone and Android.')
+  const close = chapter.getByText('Release planned for iOS and Android.')
   await close.scrollIntoViewIfNeeded()
   await expect(close).toBeInViewport()
 })

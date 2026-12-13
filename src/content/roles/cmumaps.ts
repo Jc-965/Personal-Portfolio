@@ -9,30 +9,29 @@ export const CMUMAPS: RoleStory = {
       lines: [
         'CMUMaps',
         'Data & Software Engineer',
-        'CMUMaps is Carnegie Mellon’s campus map, and more than 12,000 people use it. This paper model of the campus is cut from the output of the map’s own data pipeline.',
+        'CMUMaps is Carnegie Mellon’s campus navigation platform for locating buildings, floors, and entrances. Its map depends on accurate building geometry and facility data.',
       ],
       callouts: [],
     },
     {
       key: 'work',
       span: 2.6,
-      eyebrow: 'turning records into a map',
+      eyebrow: 'geospatial data processing',
       lines: [
-        'Built a Python geospatial ETL pipeline that turns more than 15,000 OpenStreetMap nodes and ArcGIS facility records into footprints, floor counts, and entrances for 74 campus buildings.',
-        'The scroll replays it. The nodes mark each corner, a pencil line closes each footprint and writes its floor count inside, the floors stack up one card at a time, and a pin marks each entrance.',
+        'Developed the Python geospatial ETL pipeline behind the map, which parses more than 15,000 OpenStreetMap nodes and ArcGIS facility records into building footprints, floor counts, and entrances for 74 campus buildings.',
+        'The pipeline converts facility floor-plan SVGs to GeoJSON and pairs each OpenStreetMap entrance with the nearest floor-plan node on every level.',
       ],
-      // The counts are the role's portfolio.json figures.
-      readout: ['15,000+ OpenStreetMap nodes', '74 campus buildings'],
+      readout: ['Building footprints', 'Floor counts', 'Entrance coordinates'],
       callouts: [
-        { text: 'Hover a building to see its name', anchor: 'campus' },
+        { text: 'Hover over a building to see its name', anchor: 'campus' },
       ],
     },
     {
       key: 'impact',
       span: 1.6,
-      eyebrow: 'helping people find their way',
+      eyebrow: 'campus navigation infrastructure',
       lines: [
-        'More than 12,000 people use the campus map. Every building in this model stands on a footprint from the pipeline’s own output, with its floor count and its entrances.',
+        'The pipeline publishes its output to AWS S3, supplying the building geometry and entrance data that CMUMaps serves to more than 12,000 users.',
       ],
       callouts: [],
     },

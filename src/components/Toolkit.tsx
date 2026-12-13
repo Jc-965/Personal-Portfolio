@@ -5,29 +5,29 @@ import { runCommand, type Line, type SkillGroup } from './toolkitShell'
 
 /** The three groups from the resume, in its order. */
 const groups: SkillGroup[] = [
-  { id: 'languages', items: ['Python', 'TypeScript', 'Kotlin', 'Java', 'C', 'SQL', 'Dart', 'JavaScript', 'HTML/CSS'] },
-  { id: 'technologies', items: ['React', 'FastAPI', 'LangGraph', 'Android SDK', 'Flutter', 'Node.js', 'MCP', 'Supabase'] },
-  { id: 'platforms', items: ['PostgreSQL', 'pgvector', 'Docker', 'AWS', 'Firebase', 'Git', 'GitHub Actions (CI/CD)'] },
+  { id: 'languages', items: ['Python', 'TypeScript', 'Kotlin', 'Swift', 'Java', 'C', 'C++', 'SQL', 'Dart', 'JavaScript', 'HTML/CSS'] },
+  { id: 'technologies', items: ['React', 'Next.js', 'FastAPI', 'LangGraph', 'Android SDK', 'Flutter', 'Node.js', 'MCP', 'Supabase'] },
+  { id: 'platforms', items: ['PostgreSQL', 'pgvector', 'Redis', 'Docker', 'AWS', 'Vercel', 'Firebase', 'GitHub Actions (CI/CD)'] },
 ]
 
 /**
  * Hover and focus colour per skill, from Simple Icons where it has the mark.
- * Java and MCP are black there, so they use a colour that reads on the dark terminal.
+ * Java, MCP, Next.js, and Vercel are black there, so they use a colour that reads on the dark terminal.
  */
 const brand: Record<string, string> = {
-  Python: '3776ab', TypeScript: '3178c6', Kotlin: '7f52ff', Java: 'ed8b00', C: 'a8b9cc', SQL: 'ffcc00', Dart: '0175c2', JavaScript: 'f7df1e', 'HTML/CSS': 'e34f26',
-  React: '61dafb', FastAPI: '009688', LangGraph: '7fc8ff', 'Android SDK': '3ddc84', Flutter: '02569b', 'Node.js': '5fa04e', MCP: 'ffffff', Supabase: '3fcf8e',
-  PostgreSQL: '4169e1', pgvector: '4169e1', Docker: '2496ed', AWS: 'ff9900', Firebase: 'dd2c00', Git: 'f03c2e', 'GitHub Actions (CI/CD)': '2088ff',
+  Python: '3776ab', TypeScript: '3178c6', Kotlin: '7f52ff', Swift: 'f05138', Java: 'ed8b00', C: 'a8b9cc', 'C++': '00599c', SQL: 'ffcc00', Dart: '0175c2', JavaScript: 'f7df1e', 'HTML/CSS': 'e34f26',
+  React: '61dafb', 'Next.js': 'ffffff', FastAPI: '009688', LangGraph: '7fc8ff', 'Android SDK': '3ddc84', Flutter: '02569b', 'Node.js': '5fa04e', MCP: 'ffffff', Supabase: '3fcf8e',
+  PostgreSQL: '4169e1', pgvector: '4169e1', Redis: 'ff4438', Docker: '2496ed', AWS: 'ff9900', Vercel: 'ffffff', Firebase: 'dd2c00', 'GitHub Actions (CI/CD)': '2088ff',
 }
 
 /**
  * One skill as its logo. The symbol id in public/skills/icons.svg is the name
- * lowercased with everything but letters and digits removed, so Node.js is
- * #nodejs. The name stays in the DOM as the item's only text, which screen
+ * lowercased with each plus sign spelled out and everything but letters and
+ * digits removed, so Node.js is #nodejs and C++ is #cplusplus. The name stays in the DOM as the item's only text, which screen
  * readers announce and crawlers index, and CSS shows it as the tooltip.
  */
 const skill = (name: string) => {
-  const id = name.toLowerCase().replace(/[^a-z0-9]/g, '')
+  const id = name.toLowerCase().replace(/\+/g, 'plus').replace(/[^a-z0-9]/g, '')
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Focus is how keyboard and touch users reveal the name tooltip.
     <li key={name} className="toolkit__item" tabIndex={0} style={{ '--brand': `#${brand[name]}` } as CSSProperties}>
@@ -187,7 +187,7 @@ export default function Toolkit() {
           <span className="section__eyebrow-icon">&#9670;</span>
           Toolkit
         </p>
-        <h2>Technologies and tools I work with</h2>
+        <h2>Languages, technologies, and platforms</h2>
       </m.header>
 
       {/* A press anywhere in the terminal focuses the prompt. data-target-cursor="off" keeps the target cursor's

@@ -1,21 +1,26 @@
 /**
  * The Sorcea world: the app as a cosmetics still life. On a terrazzo slab sit a pressed-powder palette whose
  * eighteen pans are a CIELAB ramp of foundation shades, a ceramic swatch tile, a photo card under a brass loupe, a
- * phone showing the app, a rack of glass tubes, a rail of glass beads, a dropper bottle of serum, and an open jar
- * of cream.
+ * phone open on the app's search screen, a rack of glass tubes, a rail of glass beads whose base carries two
+ * counters, a dropper bottle of serum, and an open jar of cream.
  *
- * In a row the still life rests with the default skin tone matched. On the journey page the arrival shows the whole
- * slab before the match. The work act carries the loupe onto the portrait, where it samples the skin tone. The
- * palette answers: the pans closest to the tone by Delta-E rise in rank order, a brass ring lands on the best match,
- * and a smear of that shade is drawn across the tile. The last act moves to the phone. The tubes fill together as
- * the homepage loads in parallel, the screen steps through the app's screens, and the beads slide along their rail
- * one per keystroke, of which only the two that end a pause light as requests. Every motion follows the scroll,
- * except the short ease after the visitor chooses another skin tone.
+ * In a row the still life rests with the default skin tone matched and the search field empty. On the journey page
+ * the arrival shows the whole slab before the match. The work act carries the loupe onto the portrait, where it
+ * samples the skin tone. The palette answers: the pans closest to the tone by Delta-E rise in rank order, a brass
+ * ring lands on the best match, and a smear of that shade is drawn across the tile.
+ *
+ * The last act opens on the rack, whose four tubes fill together as the homepage's requests run side by side. It
+ * then moves to the phone and the rail, where the chosen word types into the search field one letter per bead.
+ * Typing pauses at fixed points in the word, and only the bead that ends a pause is sent: it glows, a pulse of
+ * light carries the request to the phone, and the result rows refresh when it lands. The rail's counters roll up
+ * the keystrokes and the requests. Every motion follows the scroll, except the short eases after the visitor
+ * chooses another skin tone or another word.
  */
 import * as THREE from 'three'
-import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { approach, glide, lerp, linear, mulberry32 } from '../worldkit/math'
-import { FONT, type Region } from '../worldkit/text'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { approach, clamp01, glide, lerp, linear, mulberry32, smoother } from '../worldkit/math'
+import { extrude, lathe, lying, rounded, trace } from '../worldkit/shape'
+import { FONT, fillSpaced, type Region } from '../worldkit/text'
 import type { Shot } from '../worldkit/rig'
 import { createWorld } from '../worldkit/world'
 import type { IslandFactory } from '../types'
@@ -73,7 +78,7 @@ const TILE = { x: 0.52, z: -0.12, turn: 0.1 }
 const CARD = { x: 0.64, z: 0.88, turn: 0.25 }
 const PHONE = { x: -1.2, z: -0.88, turn: 0.36, lean: 0.3 }
 const RACK = { x: -0.3, z: -1.05, turn: 0.2 }
-const RAIL = { x: -1.0, z: -0.36, turn: 0.24 }
+const RAIL = { x: -1.17, z: -0.36, turn: 0.24 }
 const BOTTLE = { x: 0.72, z: -1.02 }
 const JAR = { x: 1.38, z: -0.72 }
 const LID = { x: 1.58, z: 0.42, turn: 0.45 }
@@ -89,10 +94,32 @@ const panZ = (pan: number) => (Math.floor(pan / COLS) - (ROWS - 1) / 2) * PITCH 
 /** Where the marker ring lies on the slab before it lands, in the palette's coordinates. */
 const RING_REST = { x: 0.45, z: 0.74 }
 
-/** The phone: its body, and a screen with the screenshots' proportions. */
+/** The phone: its body, and a screen in a tall phone's proportions. */
 const SCREEN = { w: 0.74, h: (0.74 * 1080) / 527 }
 const BODY = { w: 0.8, h: (0.74 * 1080) / 527 + 0.072, t: 0.07 }
-const SCREENS = ['/sorcea/home.webp', '/sorcea/search.webp', '/sorcea/score.webp', '/sorcea/compare.webp']
+/**
+ * The screen's print in canvas pixels, and where the search screen's parts sit on it in the same pixels: the
+ * wordmark's centre line, the search field, the typed text's left edge, the result rows (their top, pitch, swatch
+ * size, the bars' left edge, and the longest each of the two bars can be), and the top of the tab bar.
+ */
+const PRINT = { w: 420, h: Math.round((420 * 1080) / 527) }
+const VIEW = {
+  mark: 58,
+  field: { x: 22, y: 94, w: 376, h: 84 },
+  text: 74,
+  rows: { y: 204, pitch: 114, swatch: 72, bar: 112, title: 262, sub: 172 },
+  tabs: 800,
+}
+/** World units per pixel of the screen's print. */
+const PX = SCREEN.w / PRINT.w
+/** A typed word's print: a cell per letter and the font size in canvas pixels, and the scale it is set at on the screen. */
+const GLYPH = { w: 40, h: 80, size: 64, scale: 0.6 }
+/** The placeholder's print width in canvas pixels. */
+const HINT = 440
+/** The result rows, the colours their swatches take, and the skeleton they show before any request has landed. */
+const RESULTS = 5
+const SWATCHES = ['#f0a79a', '#f3b877', '#e2a052', '#ec9482', '#d98a70', '#c98f6b', '#f6d7a8', '#b5735a', '#efb09d', '#e7c9b9']
+const SKELETON = { color: '#ebe2dc', title: 0.82, sub: 0.52 }
 /** The photo card and the loupe: the card's size, the photo on it, and the point the loupe samples. */
 const PHOTO = { w: 0.74, d: 0.9, side: 0.64, z: -0.08 }
 const SAMPLE = { x: -0.075, z: -0.095 }
@@ -102,15 +129,85 @@ const LOUPE = { ring: 0.125, tube: 0.018, restX: 0.56, restZ: -0.12, restTurn: -
 /** The rack's tubes and the rail's beads. */
 const TUBES = 4
 const TUBE = { pitch: 0.155, r: 0.05, foot: 0.09, column: 0.34 }
-const BEADS = 7
-const BEAD = { r: 0.05, pitch: 0.102, reach: 0.47, y: 0.14 }
-/** When each keystroke's bead slides on the last act's clock, and when the two requests light. */
-const KEYS = [0.47, 0.495, 0.52, 0.615, 0.637, 0.659, 0.681]
-const KEY_SPAN = 0.03
-const SENT: readonly (readonly [number, number])[] = [[2, 0.565], [6, 0.71]]
-/** When each screen after the homepage pushes in on that clock. */
-const PUSHES = [0, 0.37, 0.78, 0.88]
-const PUSH_SPAN = 0.07
+/** The rail: a plaster base, and eleven glass beads, one for each letter of the longest word. */
+const BASE = { w: 1.6, h: 0.11, d: 0.22 }
+const BEADS = 11
+const BEAD = { r: 0.05, pitch: 0.1, reach: 0.71, y: 0.185 }
+/** The counters' digit strip in canvas pixels (0 to 9, then 0 again so 9 can roll over), and its world units per pixel. */
+const DIGIT = { w: 46, h: 76, cells: 11, scale: 0.00112 }
+/** World units per canvas pixel of the rail's foil labels. */
+const LETTERING = 0.00085
+
+/** The words the visitor can search for, and the number of letters typed at each pause that sends a request. */
+const QUERIES: Record<string, readonly number[]> = { serum: [5], sunscreen: [3, 9], cleanser: [5, 8], moisturizer: [3, 7, 11] }
+/** The word typed before the visitor chooses one. */
+const DEFAULT_QUERY = 'serum'
+/**
+ * Typing on the last act's clock: where it starts and ends, a pause's length in keystrokes, and the share of a
+ * keystroke's slot its bead takes to slide. Within a pause the request is sent a quarter of the way in, and its
+ * pulse lands at seven tenths.
+ */
+const TYPING = { from: 0.27, to: 0.9, pause: 2.6, slide: 0.7, send: 0.25, land: 0.7 }
+/** In keystroke slots: how long a sent bead takes to light, and how each result row lags the one above and refills. */
+const GLOW = 0.3
+const ROW_LAG = 0.08
+const ROW_SPAN = 0.32
+/** The pulse's tail: its strokes, and the share of the flight each covers. */
+const TAIL = 8
+const TAIL_STEP = 0.05
+/** Seconds the field takes to clear after a choice, and to retype the new word up to the scroll's position. */
+const ERASE = 0.3
+const RETYPE = 0.9
+
+/** One page of results: per row, a swatch colour and the lengths of its two bars as shares of their longest. */
+interface Page {
+  rgb: Triple[]
+  title: number[]
+  sub: number[]
+}
+
+/** When one word's keystrokes, requests, and landings happen on the last act's clock, and the pages its requests return. */
+interface Plan {
+  word: string
+  keys: number[]
+  /** The keystroke that ends each pause, when its request is sent, and when its pulse lands. */
+  sent: number[]
+  sends: number[]
+  lands: number[]
+  /** The act's progress one keystroke slot takes. */
+  step: number
+  pages: Page[]
+}
+
+/** Lays out a word's typing on the last act's clock. Its result pages come from `seed`, so they are the same on every visit. */
+function plan(word: string, seed: number): Plan {
+  const pauses = QUERIES[word]
+  const step = (TYPING.to - TYPING.from) / (word.length + pauses.length * TYPING.pause)
+  const keys: number[] = []
+  const sends: number[] = []
+  const lands: number[] = []
+  let t = TYPING.from
+  for (let key = 0; key < word.length; key++) {
+    keys.push(t)
+    t += step
+    if (!pauses.includes(key + 1)) continue
+    sends.push(t + TYPING.send * TYPING.pause * step)
+    lands.push(t + TYPING.land * TYPING.pause * step)
+    t += TYPING.pause * step
+  }
+  // Each page gives every row a swatch colour unlike the one it replaces, so a refresh always shows.
+  const random = mulberry32(seed)
+  let picks = Array.from({ length: RESULTS }, () => -1)
+  const pages = pauses.map(() => {
+    picks = picks.map((last) => (last < 0 ? Math.floor(random() * SWATCHES.length) : (last + 1 + Math.floor(random() * (SWATCHES.length - 1))) % SWATCHES.length))
+    return {
+      rgb: picks.map((pick) => linear(SWATCHES[pick])),
+      title: picks.map(() => 0.42 + random() * 0.58),
+      sub: picks.map(() => 0.3 + random() * 0.62),
+    }
+  })
+  return { word, keys, sent: pauses.map((typed) => typed - 1), sends, lands, step, pages }
+}
 
 const HOME: Shot = { at: [0, 0.34, 0], span: [5.1, 3.5], yaw: 0.5, pitch: 0.5 }
 const KNOTS = [
@@ -120,61 +217,13 @@ const KNOTS = [
   { t: 1.4, shot: { at: [CARD.x + 0.02, 0.03, CARD.z - 0.05], span: [1.4, 1.0], yaw: 0.25, pitch: 0.94, pool: 1.3 } },
   { t: 1.6, shot: { at: [-0.28, 0.05, 0.4], span: [3.3, 1.75], yaw: -0.05, pitch: 0.68, pool: 2.1 } },
   { t: 1.92, shot: { at: [-0.3, 0.06, 0.38], span: [3.15, 1.66], yaw: -0.12, pitch: 0.62, pool: 2.1 } },
-  { t: 2.16, shot: { at: [-0.72, 0.66, -0.75], span: [2.05, 1.85], yaw: 0.3, pitch: 0.3, pool: 1.3 } },
-  { t: 2.42, shot: { at: [-0.68, 0.64, -0.78], span: [1.95, 1.78], yaw: 0.22, pitch: 0.27, pool: 1.3 } },
-  { t: 2.6, shot: { at: [-0.76, 0.62, -0.72], span: [1.95, 1.78], yaw: 0.36, pitch: 0.33, pool: 1.3 } },
-  { t: 2.78, shot: { at: [-0.74, 0.62, -0.72], span: [1.9, 1.74], yaw: 0.31, pitch: 0.31, pool: 1.3 } },
-  { t: 2.96, shot: { at: [-0.7, 0.66, -0.76], span: [2.05, 1.85], yaw: 0.26, pitch: 0.26, pool: 1.3 } },
+  // The last act: the rack while its tubes fill, then the phone's screen above the rail while the word types.
+  { t: 2.08, shot: { at: [-0.34, 0.3, -1.0], span: [1.8, 1.3], yaw: 0.24, pitch: 0.36, pool: 1.2 } },
+  { t: 2.2, shot: { at: [-0.36, 0.31, -1.0], span: [1.72, 1.25], yaw: 0.18, pitch: 0.34, pool: 1.2 } },
+  { t: 2.32, shot: { at: [-1.12, 0.72, -0.62], span: [1.78, 1.8], yaw: 0.28, pitch: 0.3, pool: 1.5 } },
+  { t: 2.62, shot: { at: [-1.1, 0.72, -0.64], span: [1.75, 1.76], yaw: 0.22, pitch: 0.28, pool: 1.5 } },
+  { t: 2.96, shot: { at: [-1.1, 0.7, -0.62], span: [1.78, 1.8], yaw: 0.3, pitch: 0.31, pool: 1.5 } },
 ] as const
-
-/** Traces a rectangle with rounded corners, centred on the origin, onto `path`. */
-function trace<T extends THREE.Path>(path: T, w: number, h: number, r: number): T {
-  const x = -w / 2
-  const y = -h / 2
-  path.moveTo(x + r, y)
-  path.lineTo(x + w - r, y)
-  path.absarc(x + w - r, y + r, r, -Math.PI / 2, 0, false)
-  path.lineTo(x + w, y + h - r)
-  path.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2, false)
-  path.lineTo(x + r, y + h)
-  path.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI, false)
-  path.lineTo(x, y + r)
-  path.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5, false)
-  return path
-}
-const rounded = (w: number, h: number, r: number) => trace(new THREE.Shape(), w, h, r)
-
-/**
- * A shape extruded from z = 0 to z = `height` with rounded edges. Its sides and edges shade smooth and its two
- * faces shade flat, so a lacquered face reflects the lamp evenly.
- */
-function extrude(shape: THREE.Shape, height: number, bevel: number, curve = 16): THREE.BufferGeometry {
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: height - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2, curveSegments: curve })
-  // The crease pass matches vertices on a grid of a hundredth of a unit, which is coarser than these edges, so
-  // the shape is enlarged for the pass.
-  geometry.scale(20, 20, 20)
-  toCreasedNormals(geometry, 0.7)
-  geometry.scale(0.05, 0.05, 0.05)
-  const position = geometry.getAttribute('position')
-  const normal = geometry.getAttribute('normal')
-  const a = new THREE.Vector3()
-  const b = new THREE.Vector3()
-  const c = new THREE.Vector3()
-  for (let i = 0; i < position.count; i += 3) {
-    a.fromBufferAttribute(position, i)
-    b.fromBufferAttribute(position, i + 1).sub(a)
-    c.fromBufferAttribute(position, i + 2).sub(a)
-    b.cross(c).normalize()
-    if (Math.abs(b.z) > 0.999) for (let k = 0; k < 3; k++) normal.setXYZ(i + k, 0, 0, Math.sign(b.z))
-  }
-  return geometry.translate(0, 0, bevel)
-}
-
-/** An extruded shape lying on y = 0, with the shape's y toward the back. */
-const lying = (shape: THREE.Shape, height: number, bevel: number, curve?: number) => extrude(shape, height, bevel, curve).rotateX(-Math.PI / 2)
-
-/** A profile turned around y. Points are [radius, y], running up the outside of the form. */
-const lathe = (profile: readonly (readonly [number, number])[], segments = 48) => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segments)
 
 /** The cream's surface: a disc that rises to a peak along one spiral ridge, the way a spatula leaves it. */
 function swirl(radius: number, height: number): THREE.BufferGeometry {
@@ -203,20 +252,6 @@ function swirl(radius: number, height: number): THREE.BufferGeometry {
   geometry.setIndex(index)
   geometry.computeVertexNormals()
   return geometry
-}
-
-/** Spaced capitals centred on (x, y), the way a foil stamp is set. */
-function spaced(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, tracking: number, weight: number, family: string) {
-  g.font = `${weight} ${size}px ${family}`
-  g.textBaseline = 'middle'
-  g.textAlign = 'left'
-  const gap = size * tracking
-  const widths = Array.from(text, (c) => g.measureText(c).width)
-  let at = x - (widths.reduce((sum, w) => sum + w, 0) + gap * (text.length - 1)) / 2
-  Array.from(text).forEach((c, i) => {
-    g.fillText(c, at, y)
-    at += widths[i] + gap
-  })
 }
 
 /** A swatch stroke as coverage: a thick start that thins into dry streaks. */
@@ -252,7 +287,7 @@ const scene: IslandFactory = (ctx) => {
     },
     home: HOME,
     knots: KNOTS,
-    atlas: [2048, 800],
+    atlas: [2048, 1224],
   })
   const { atlas } = world
   const pose = new THREE.Object3D()
@@ -297,7 +332,86 @@ const scene: IslandFactory = (ctx) => {
   // The slab: thick terrazzo with rounded corners and a soft edge, floating on the page.
   put(world.scene, world.mesh(lying(rounded(4.2, 3.0, 0.36), 0.24, 0.03, 14), terrazzo), 0, -0.24, 0)
 
-  // Print: the portrait in three layers, then the wordmark and the labels in foil and the swatch strokes.
+  // Print: the phone's screen and the counters' digits first, since the atlas packs its tallest regions best on its
+  // first shelf. Then the portrait in three layers, the wordmark and the labels in foil, the swatch strokes, and the
+  // typed words.
+  const screenPrint = atlas.draw(PRINT.w, PRINT.h, (g, w) => {
+    const lens = (x: number, y: number, r: number, color: string, width: number) => {
+      g.strokeStyle = color
+      g.lineWidth = width
+      g.lineCap = 'round'
+      g.beginPath()
+      g.arc(x, y, r, 0, Math.PI * 2)
+      g.moveTo(x + r * 0.72, y + r * 0.72)
+      g.lineTo(x + r * 1.55, y + r * 1.55)
+      g.stroke()
+    }
+    // The page in warm white, with the wordmark small at the top.
+    g.fillStyle = '#fbf7f3'
+    g.fillRect(0, 0, w, PRINT.h)
+    g.fillStyle = '#b8705d'
+    fillSpaced(g, 'SORCEA', w / 2, VIEW.mark, 25, { tracking: 0.5, family: FONT.display })
+    // The search field: a pill with a magnifier at its left end.
+    const { field } = VIEW
+    g.beginPath()
+    g.roundRect(field.x, field.y, field.w, field.h, field.h / 2)
+    g.fillStyle = '#f3e9e3'
+    g.fill()
+    g.lineWidth = 2.5
+    g.strokeStyle = '#e2c9bc'
+    g.stroke()
+    lens(field.x + 30, field.y + field.h / 2 - 3, 10, '#a3806f', 3.5)
+    // Hairlines between the result rows.
+    g.fillStyle = '#efe4dd'
+    for (let row = 1; row < RESULTS; row++) g.fillRect(field.x, VIEW.rows.y + row * VIEW.rows.pitch - 1, field.w, 2)
+    // The tab bar: home, search (lit, with a dot under it), scan, and profile.
+    g.fillStyle = '#f6efea'
+    g.fillRect(0, VIEW.tabs, w, PRINT.h - VIEW.tabs)
+    g.fillStyle = '#eadcd3'
+    g.fillRect(0, VIEW.tabs, w, 2)
+    const tabY = VIEW.tabs + 28
+    const tabX = (tab: number) => (w * (tab + 0.5)) / 4
+    g.strokeStyle = '#bba89e'
+    g.lineWidth = 3
+    g.lineJoin = 'round'
+    g.beginPath()
+    g.moveTo(tabX(0) - 13, tabY - 1)
+    g.lineTo(tabX(0), tabY - 13)
+    g.lineTo(tabX(0) + 13, tabY - 1)
+    g.moveTo(tabX(0) - 9, tabY - 4)
+    g.lineTo(tabX(0) - 9, tabY + 11)
+    g.lineTo(tabX(0) + 9, tabY + 11)
+    g.lineTo(tabX(0) + 9, tabY - 4)
+    g.stroke()
+    lens(tabX(1) - 3, tabY - 3, 9.5, '#d27e66', 3.5)
+    g.fillStyle = '#d27e66'
+    g.beginPath()
+    g.arc(tabX(1), tabY + 22, 3, 0, Math.PI * 2)
+    g.fill()
+    g.strokeStyle = '#bba89e'
+    g.lineWidth = 3
+    g.beginPath()
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      g.moveTo(tabX(2) + sx * 12, tabY + sy * 5)
+      g.lineTo(tabX(2) + sx * 12, tabY + sy * 12)
+      g.lineTo(tabX(2) + sx * 5, tabY + sy * 12)
+    }
+    g.moveTo(tabX(2) - 7, tabY)
+    g.lineTo(tabX(2) + 7, tabY)
+    g.stroke()
+    g.beginPath()
+    g.arc(tabX(3), tabY - 5, 6.5, 0, Math.PI * 2)
+    g.moveTo(tabX(3) - 12, tabY + 13)
+    g.quadraticCurveTo(tabX(3), tabY - 1, tabX(3) + 12, tabY + 13)
+    g.stroke()
+  })
+  const digitStrip = atlas.draw(DIGIT.w, DIGIT.h * DIGIT.cells, (g, w) => {
+    g.fillStyle = '#fff'
+    g.font = `500 58px ${FONT.display}`
+    g.textAlign = 'center'
+    g.textBaseline = 'alphabetic'
+    for (let cell = 0; cell < DIGIT.cells; cell++) g.fillText(String(cell % 10), w / 2, (cell + 0.5) * DIGIT.h + 21)
+  })
   const FACE = 512
   // The portrait is cropped close. Every layer is drawn through the same zoom about the face.
   const crop = (g: CanvasRenderingContext2D, w: number, h: number) => {
@@ -448,11 +562,11 @@ const scene: IslandFactory = (ctx) => {
 
   const wordmark = atlas.draw(560, 96, (g, w, h) => {
     g.fillStyle = '#fff'
-    spaced(g, 'SORCEA', w / 2, h / 2 + 3, 60, 0.42, 500, FONT.display)
+    fillSpaced(g, 'SORCEA', w / 2, h / 2 + 3, 60, { tracking: 0.42, weight: 500, family: FONT.display })
   })
   const plateLabel = (text: string) => atlas.draw(Math.round(text.length * 46 + 40), 72, (g, w, h) => {
     g.fillStyle = '#fff'
-    spaced(g, text, w / 2, h / 2 + 2, 40, 0.34, 500, FONT.display)
+    fillSpaced(g, text, w / 2, h / 2 + 2, 40, { tracking: 0.34, weight: 500, family: FONT.display })
   })
   const homeLabel = plateLabel('HOMEPAGE')
   const searchLabel = plateLabel('SEARCH')
@@ -470,6 +584,23 @@ const scene: IslandFactory = (ctx) => {
   })
   const freshPrint = atlas.draw(512, 160, (g, w, h) => paintSmear(g, w, h, 11))
   const oldPrints = [23, 37, 51].map((seed) => atlas.draw(256, 96, (g, w, h) => paintSmear(g, w, h, seed)))
+  const keysLabel = plateLabel('KEYSTROKES')
+  const requestsLabel = plateLabel('REQUESTS')
+  // Each word is set in a monospaced face, one letter centred in each cell, so typing reveals it a cell at a time.
+  const wordPrints = new Map(Object.keys(QUERIES).map((word) => [word, atlas.draw(word.length * GLYPH.w, GLYPH.h, (g, _w, h) => {
+    g.fillStyle = '#fff'
+    g.font = `500 ${GLYPH.size}px ${FONT.mono}`
+    g.textAlign = 'center'
+    g.textBaseline = 'alphabetic'
+    Array.from(word).forEach((letter, i) => g.fillText(letter, (i + 0.5) * GLYPH.w, h * 0.68))
+  })]))
+  const hintPrint = atlas.draw(HINT, GLYPH.h, (g, _w, h) => {
+    g.fillStyle = '#fff'
+    g.font = `400 ${GLYPH.size * 0.82}px ${FONT.sans}`
+    g.textAlign = 'left'
+    g.textBaseline = 'alphabetic'
+    g.fillText('Search products', 2, h * 0.68)
+  })
 
   // The palette: a brass sole, a lacquered tray with a well per pan, and a foil wordmark on its front lip.
   const palette = stand(PALETTE)
@@ -557,8 +688,8 @@ const scene: IslandFactory = (ctx) => {
   const loupeRest = turned(card, LOUPE.restX, LOUPE.tube + 0.002, LOUPE.restZ)
   const loupeSample = turned(card, SAMPLE.x, loupeY, SAMPLE.z)
 
-  // The phone: an anodised body, a dark face, a blank page, four screens stacked behind a mask with rounded
-  // corners, and a glass.
+  // The phone: an anodised body, a dark face, the search screen's print, a mask with rounded corners over the
+  // print's edge, and a glass.
   const easel = stand(PHONE)
   const phone = put(easel, new THREE.Group(), 0, 0.004, 0)
   phone.rotation.x = -PHONE.lean
@@ -569,18 +700,59 @@ const scene: IslandFactory = (ctx) => {
   const anodised = world.surface({ color: '#e7c9b9', roughness: 0.38, metalness: 0.7 })
   put(phone, world.mesh(extrude(rounded(BODY.w, BODY.h, 0.11), BODY.t, 0.014, 12), anodised), 0, BODY.h / 2, 0)
   put(phone, world.bare(world.mesh(new THREE.ShapeGeometry(face, 12), dark)), 0, BODY.h / 2, BODY.t + 0.0006)
-  put(phone, world.bare(world.mesh(new THREE.PlaneGeometry(SCREEN.w, SCREEN.h), world.surface({ color: '#14120f', emissive: '#e6e0d8', glow: 0.62, roughness: 1, shadow: 0 }))), 0, BODY.h / 2, BODY.t + 0.001)
+  const display = put(phone, new THREE.Group(), 0, BODY.h / 2, BODY.t + 0.001)
+  display.add(world.bare(world.mesh(atlas.plane(screenPrint, SCREEN.w), world.surface({ color: '#000000', roughness: 1, map: atlas.texture, mapMode: 'screen', shadow: 0 }))))
   put(phone, world.bare(world.mesh(new THREE.ShapeGeometry(mask, 12), dark)), 0, BODY.h / 2, BODY.t + 0.0056)
   put(phone, world.bare(world.mesh(new THREE.ShapeGeometry(face, 12), world.surface({ color: '#ffffff', opacity: 0.02, roughness: 0.03, coat: 1, shadow: 0 }))), 0, BODY.h / 2, BODY.t + 0.0062).renderOrder = 6
   for (const [y, length] of [[1.1, 0.19], [0.86, 0.11]]) put(phone, world.box(0.012, length, 0.022, anodised, 0.005), BODY.w / 2 + 0.002, y, BODY.t / 2)
-  // Every screen hangs from its top right corner. The homepage fills down from the top as it loads, and each
-  // later screen pushes in from the right as a page does.
-  const shots = SCREENS.map((src) => ctx.load(src))
-  const screens = shots.map((shot, k) => {
-    const material = world.studio.surface({ color: '#000000', roughness: 1, map: shot.texture, mapMode: 'screen', shadow: 0 })
-    const mesh = put(phone, world.bare(world.mesh(new THREE.PlaneGeometry(SCREEN.w, SCREEN.h).translate(-SCREEN.w / 2, -SCREEN.h / 2, 0), material)), SCREEN.w / 2, (BODY.h + SCREEN.h) / 2, BODY.t + 0.0016 + k * 0.0008)
-    return { mesh, material }
-  })
+
+  // The search screen's moving parts, laid over its print in the screen's own coordinates (x right and y up from
+  // its centre): the typed word, revealed a letter cell at a time, the placeholder it replaces, the caret, and the
+  // result rows, whose swatches are instances and whose bars are strokes. All of them are unlit, like the print.
+  const screenX = (px: number) => px * PX - SCREEN.w / 2
+  const screenY = (py: number) => (PRINT.h / 2 - py) * PX
+  const fieldY = screenY(VIEW.field.y + VIEW.field.h / 2)
+  const cell = GLYPH.w * GLYPH.scale * PX
+  const lineHeight = GLYPH.h * GLYPH.scale * PX
+  const screenInk = (ink: string) => world.surface({ color: '#000000', map: atlas.texture, mapMode: 'decal', ink, style: 'flat', decal: true })
+  const typedGeometry = new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0)
+  const typedUv = typedGeometry.getAttribute('uv') as THREE.BufferAttribute
+  typedUv.setUsage(THREE.DynamicDrawUsage)
+  const typed = put(display, world.bare(world.mesh(typedGeometry, screenInk('#3d2b25'))), screenX(VIEW.text), fieldY, 0.0012)
+  typed.scale.y = lineHeight
+  const hintWidth = HINT * GLYPH.scale * PX
+  const hint = put(display, world.bare(world.mesh(atlas.plane(hintPrint, hintWidth).translate(hintWidth / 2, 0, 0), screenInk('#b9a59a'))), screenX(VIEW.text), fieldY, 0.0012)
+  const caret = put(display, world.bare(world.mesh(new THREE.PlaneGeometry(0.0072, lineHeight * 0.66), world.surface({ color: '#d27e66', style: 'flat', shadow: 0 }))), 0, fieldY + lineHeight * 0.03, 0.0012)
+  const rowY = (row: number) => screenY(VIEW.rows.y + (row + 0.5) * VIEW.rows.pitch)
+  const swatchSize = VIEW.rows.swatch * PX
+  const swatches = world.instances(new THREE.ShapeGeometry(rounded(swatchSize, swatchSize, swatchSize * 0.24), 6), world.surface({ color: '#ffffff', style: 'flat', shadow: 0 }), RESULTS)
+  display.add(world.bare(swatches))
+  const swatchX = screenX(VIEW.field.x + VIEW.rows.swatch / 2)
+  // Every row has four bars: the skeleton's two, and the two a page of results fills in.
+  const BAR = { title: 15 * PX, sub: 11 * PX, left: screenX(VIEW.rows.bar), rise: 15 * PX, drop: 17 * PX }
+  const bars = world.ink({ capacity: RESULTS * 4, color: '#ffffff', width: BAR.title, minPx: 0.6 })
+  display.add(bars.mesh)
+  const barA = new THREE.Vector3()
+  const barB = new THREE.Vector3()
+  for (let row = 0; row < RESULTS; row++) {
+    for (const color of [SKELETON.color, '#5b443b']) {
+      bars.line([barA, barB], { color })
+      bars.line([barA, barB], { color: color === SKELETON.color ? color : '#cfbab0', width: BAR.sub / BAR.title })
+    }
+  }
+  /** Draws bar `index` from the rows' left edge, `length` world units long including its round ends. */
+  const setBar = (index: number, y: number, length: number, width: number) => {
+    if (length < 1e-4) {
+      bars.fade(index, 0)
+      return
+    }
+    const left = BAR.left + width / 2
+    barA.set(left, y, 0.0015)
+    barB.set(Math.max(left, BAR.left + length - width / 2), y, 0.0015)
+    bars.move(index, barA, barB)
+    bars.fade(index, Math.min(1, length / width))
+  }
+
   // The easel: a plaster wedge the phone leans on, and a brass bar that stops its foot.
   const WEDGE = { h: 0.9, w: 0.5 }
   const run = WEDGE.h * Math.tan(PHONE.lean)
@@ -615,19 +787,54 @@ const scene: IslandFactory = (ctx) => {
   tubes.renderOrder = 4
   rack.add(drops, columns, world.bare(tubes))
 
-  // The rail: seven glass beads on a brass rod, one per keystroke. A bead that is sent as a request glows.
+  // The rail: eleven glass beads on a brass rod, one per keystroke, over a plaster base. A bead that is sent as a
+  // request glows. Beads the chosen word does not need are hidden.
   const rail = stand(RAIL)
-  put(rail, world.box(1.12, 0.07, 0.2, plaster, 0.014), 0, 0.035, 0)
-  put(rail, world.bare(world.mesh(atlas.plane(searchLabel, 0.26), foil)), 0, 0.035, 0.1008)
+  put(rail, world.box(BASE.w, BASE.h, BASE.d, plaster, 0.014), 0, BASE.h / 2, 0)
   for (const side of [-1, 1]) {
-    put(rail, world.cylinder(0.014, 0.016, 0.1, brass, 16), side * (BEAD.reach + 0.03), 0.12, 0)
-    put(rail, world.mesh(new THREE.SphereGeometry(0.023, 16, 12), brass), side * (BEAD.reach + 0.03), 0.175, 0)
+    put(rail, world.cylinder(0.014, 0.016, 0.1, brass, 16), side * (BEAD.reach + 0.03), BASE.h + 0.05, 0)
+    put(rail, world.mesh(new THREE.SphereGeometry(0.023, 16, 12), brass), side * (BEAD.reach + 0.03), BASE.h + 0.105, 0)
   }
   put(rail, world.mesh(new THREE.CylinderGeometry(0.007, 0.007, BEAD.reach * 2 + 0.06, 10).rotateZ(Math.PI / 2), brass), 0, BEAD.y, 0)
   const beads = world.instances(new THREE.SphereGeometry(BEAD.r, 28, 18), world.surface({ color: '#efb09d', opacity: 0.6, roughness: 0.05, coat: 1, shadow: 0 }), BEADS)
   const embers = world.instances(new THREE.SphereGeometry(BEAD.r * 0.7, 20, 12), world.surface({ color: '#ffb27a', roughness: 0.3, emissive: '#ff8f4d', glow: 1.7, shadow: 0 }), BEADS)
   beads.renderOrder = 4
   rail.add(world.bare(embers), world.bare(beads))
+  /** Where a bead waits in the run at the right end of `strung` beads, and where it lands once its letter is typed. */
+  const beadWaits = (bead: number, strung: number) => Math.min(BEAD.reach - BEAD.r, BEAD.reach - BEAD.r - (strung - 1 - bead) * BEAD.pitch)
+  const beadTyped = (bead: number) => -BEAD.reach + BEAD.r + bead * BEAD.pitch
+
+  // The base's face, in foil from left to right: SEARCH, then KEYSTROKES and REQUESTS, each with a two-digit counter.
+  const faceY = BASE.h / 2
+  const faceZ = BASE.d / 2 + 0.0008
+  const digitW = DIGIT.w * DIGIT.scale
+  const widths = [searchLabel.w * LETTERING, 0.07, keysLabel.w * LETTERING, 0.018, digitW * 2, 0.07, requestsLabel.w * LETTERING, 0.018, digitW * 2]
+  const centres: number[] = []
+  widths.reduce((left, width) => {
+    centres.push(left + width / 2)
+    return left + width
+  }, -widths.reduce((sum, width) => sum + width, 0) / 2)
+  const lettering = ([[searchLabel, 0], [keysLabel, 2], [requestsLabel, 6]] as const).map(([region, slot]) => atlas.plane(region, region.w * LETTERING).translate(centres[slot], faceY, faceZ))
+  rail.add(world.bare(world.mesh(mergeGeometries(lettering), foil)))
+  // The counters' four digits are one mesh. Each digit is a window onto the strip, and rolls as its window slides.
+  const wheelX = [centres[4] - digitW / 2, centres[4] + digitW / 2, centres[8] - digitW / 2, centres[8] + digitW / 2]
+  const wheelGeometry = mergeGeometries(wheelX.map((x) => new THREE.PlaneGeometry(digitW, DIGIT.h * DIGIT.scale).translate(x, faceY, faceZ)))
+  const wheelUv = wheelGeometry.getAttribute('uv') as THREE.BufferAttribute
+  wheelUv.setUsage(THREE.DynamicDrawUsage)
+  rail.add(world.bare(world.mesh(wheelGeometry, foil)))
+  const cellV = (digitStrip.v0 - digitStrip.v1) / DIGIT.cells
+  /** Shows digit wheel `wheel` rolled to `offset` cells down the strip. Its corners run top left, top right, bottom left, bottom right. */
+  const roll = (wheel: number, offset: number) => {
+    const top = digitStrip.v1 + offset * cellV
+    for (let corner = 0; corner < 4; corner++) wheelUv.setXY(wheel * 4 + corner, corner % 2 === 0 ? digitStrip.u0 : digitStrip.u1, corner < 2 ? top : top + cellV)
+    wheelUv.needsUpdate = true
+  }
+  /** Shows `value` on the counter whose tens wheel is `wheel`, the tens rolling over as the ones pass from 9 to 0. */
+  const tally = (wheel: number, value: number) => {
+    const ones = value % 10
+    roll(wheel, Math.floor(value / 10) + Math.max(0, ones - 9))
+    roll(wheel + 1, ones)
+  }
 
   // The dropper bottle: clear glass, apricot serum, a glass pipette, a brass collar, and a rubber bulb.
   const bottle = stand(BOTTLE)
@@ -652,7 +859,7 @@ const scene: IslandFactory = (ctx) => {
   put(lid, world.mesh(flat(new THREE.TorusGeometry(0.262, 0.006, 8, 56)), brass), 0, 0.108, 0)
   put(lid, world.bare(world.mesh(flat(atlas.plane(wordmark, 0.34)), world.surface({ color: '#000000', map: atlas.texture, mapMode: 'decal', ink: '#f6e3c4', roughness: 0.35, metalness: 0.4, decal: true }))), 0, 0.1106, 0)
 
-  // A brass spatula with a dab of cream on its blade, left where it was put down.
+  // A brass spatula with a dab of cream on its blade.
   const spatula = stand(SPATULA)
   put(spatula, world.mesh(lathe([[0, 0], [0.011, 0.004], [0.013, 0.2], [0.009, 0.4], [0.006, 0.43]], 14).rotateZ(-Math.PI / 2), brass), -0.3, 0.014, 0)
   put(spatula, world.box(0.17, 0.007, 0.06, brass, 0.003), 0.2, 0.008, 0)
@@ -702,22 +909,146 @@ const scene: IslandFactory = (ctx) => {
     if (value !== to) settling = true
     return value
   }
+
+  // Search: every word's plan, the word on the field and the one the visitor chose, how far the retype after a
+  // choice has caught up with the scroll, and how many beads the rail shows, which eases to the word's length.
+  const plans = new Map(Object.keys(QUERIES).map((word, k) => [word, plan(word, 17 + k * 101)]))
+  let query = DEFAULT_QUERY
+  let wanted = DEFAULT_QUERY
+  let retype = 1
+  let strung = DEFAULT_QUERY.length
+  const skeleton = linear(SKELETON.color)
+  // The pulse: a head and a tail of fading strokes on an arc from the sent bead to the phone. It lands just under
+  // the search field, over the top of the result rows.
+  const pulse = world.ink({ capacity: TAIL + 1, color: '#ff8a4c', width: 0.03, halo: 1.8, minPx: 1.5 })
+  const pulseA = new THREE.Vector3()
+  const pulseB = new THREE.Vector3()
+  for (let m = 0; m < TAIL; m++) pulse.line([pulseA, pulseB], { width: 1 - (0.55 * m) / TAIL })
+  pulse.dot(pulseA, { width: 1.9 })
+  for (let m = 0; m <= TAIL; m++) pulse.fade(m, 0)
+  world.scene.updateMatrixWorld(true)
+  const landing = display.localToWorld(new THREE.Vector3(0, screenY(VIEW.rows.y - 10), 0.004))
+  const launch = new THREE.Vector3()
+  const bend = new THREE.Vector3()
+  /** The point a share `t` of the way along the pulse's arc. */
+  const along = (t: number, out: THREE.Vector3) => {
+    const s = 1 - t
+    return out.set(
+      s * s * launch.x + 2 * s * t * bend.x + t * t * landing.x,
+      s * s * launch.y + 2 * s * t * bend.y + t * t * landing.y,
+      s * s * launch.z + 2 * s * t * bend.z + t * t * landing.z,
+    )
+  }
+
+  /** Poses the rail, the counters, the pulse, and the screen for `words` at `clock` on the last act's clock. */
+  const search = (words: Plan, clock: number, clearing: boolean) => {
+    // Keystrokes: each bead slides from the waiting run on the right to the typed run on the left, so the beads read
+    // in the word's order. A bead that ends a pause glows as its request is sent.
+    const letters = words.word.length
+    let keyed = 0
+    let shown = 0
+    for (let bead = 0; bead < BEADS; bead++) {
+      const size = Math.max(1e-4, clamp01(strung - bead))
+      const slid = bead < letters ? glide(clock, words.keys[bead], words.keys[bead] + TYPING.slide * words.step) : 0
+      keyed += slid
+      if (slid >= 0.5) shown++
+      const request = words.sent.indexOf(bead)
+      const glow = request < 0 ? 0 : glide(clock, words.sends[request], words.sends[request] + GLOW * words.step)
+      const x = lerp(beadWaits(bead, strung), beadTyped(bead), slid)
+      seat(beads, bead, x, BEAD.y, 0, size, size, size)
+      seat(embers, bead, x, BEAD.y, 0, glow * size, glow * size, glow * size)
+      beads.setColorAt(bead, tint.setRGB(1, lerp(1, 0.72, glow), lerp(1, 0.45, glow)))
+    }
+    if (beads.instanceColor) beads.instanceColor.needsUpdate = true
+    let requested = 0
+    for (let j = 0; j < words.sends.length; j++) requested += glide(clock, words.sends[j], words.sends[j] + GLOW * words.step)
+    tally(0, keyed)
+    tally(2, requested)
+
+    // The field: the letters typed so far, the caret after them, and the placeholder while the field is empty.
+    const print = wordPrints.get(words.word)!
+    const right = print.u0 + ((print.u1 - print.u0) * shown) / letters
+    typedUv.setXY(0, print.u0, print.v1)
+    typedUv.setXY(1, right, print.v1)
+    typedUv.setXY(2, print.u0, print.v0)
+    typedUv.setXY(3, right, print.v0)
+    typedUv.needsUpdate = true
+    typed.scale.x = Math.max(shown, 1e-3) * cell
+    typed.visible = shown > 0
+    hint.visible = shown === 0
+    caret.position.x = screenX(VIEW.text) + shown * cell + (shown > 0 ? 0.004 : -0.003)
+
+    // The pulse flies while a request is between its bead and the phone, and its tail drains into the screen.
+    let flying = -1
+    let flight = 0
+    for (let j = 0; j < words.sends.length; j++) {
+      const u = (clock - words.sends[j]) / (words.lands[j] - words.sends[j])
+      if (u > 0 && u < 1 + TAIL * TAIL_STEP) {
+        flying = j
+        flight = u
+      }
+    }
+    if (flying < 0 || clearing) {
+      for (let m = 0; m <= TAIL; m++) pulse.fade(m, 0)
+    } else {
+      rail.localToWorld(launch.set(beadTyped(words.sent[flying]), BEAD.y, 0))
+      bend.addVectors(launch, landing).multiplyScalar(0.5).y += 0.55
+      for (let m = 0; m < TAIL; m++) {
+        const a = flight - m * TAIL_STEP
+        const b = a - TAIL_STEP
+        pulse.move(m, along(smoother(a), pulseA), along(smoother(b), pulseB))
+        pulse.fade(m, a > 0 && b < 1 ? 1 - m / TAIL : 0)
+      }
+      pulse.move(TAIL, along(smoother(flight), pulseA), pulseA)
+      pulse.fade(TAIL, flight < 1 ? 1 : 0)
+    }
+
+    // The result rows show the last page that landed, and the skeleton before any has. As a page lands, each row
+    // empties and refills, the top row first.
+    for (let row = 0; row < RESULTS; row++) {
+      let from = -1
+      let page = -1
+      let refill = 1
+      for (let j = 0; j < words.lands.length; j++) {
+        const start = words.lands[j] + row * ROW_LAG * words.step
+        if (clock < start) break
+        from = j - 1
+        page = j
+        refill = glide(clock, start, start + ROW_SPAN * words.step)
+      }
+      const showing = refill < 0.5 ? from : page
+      const size = refill < 0.5 ? 1 - smoother(refill * 2) : smoother(refill * 2 - 1)
+      const title = (showing < 0 ? SKELETON.title : words.pages[showing].title[row]) * size * VIEW.rows.title * PX
+      const sub = (showing < 0 ? SKELETON.sub : words.pages[showing].sub[row]) * size * VIEW.rows.sub * PX
+      const y = rowY(row)
+      setBar(row * 4, y + BAR.rise, showing < 0 ? title : 0, BAR.title)
+      setBar(row * 4 + 1, y - BAR.drop, showing < 0 ? sub : 0, BAR.sub)
+      setBar(row * 4 + 2, y + BAR.rise, showing < 0 ? 0 : title, BAR.title)
+      setBar(row * 4 + 3, y - BAR.drop, showing < 0 ? 0 : sub, BAR.sub)
+      const rgb = showing < 0 ? skeleton : words.pages[showing].rgb[row]
+      swatches.setColorAt(row, tint.setRGB(rgb[0], rgb[1], rgb[2]))
+      const scale = 0.55 + 0.45 * size
+      seat(swatches, row, swatchX, y, 0.0012, scale, scale, 1)
+    }
+    if (swatches.instanceColor) swatches.instanceColor.needsUpdate = true
+  }
+
   const anchorLoupe = new THREE.Vector3()
   const anchorMatch = new THREE.Vector3()
-  const anchorLoad = turned(rack, 0, 0.62, 0)
-  const anchorSearch = turned(rail, 0.3, 0.21, 0)
+  const anchorField = display.localToWorld(new THREE.Vector3(screenX(VIEW.field.x + VIEW.field.w - 30), screenY(VIEW.field.y - 7), 0.004))
+  const anchorRequest = rail.localToWorld(new THREE.Vector3(centres[8], BASE.h, faceZ))
   let filled = -1
-  let typed = -1
+  let drawnClock = -1
+  let drawnQuery = ''
+  let drawnStrung = -1
 
-  return world.finish((state) => {
-    const { frame } = state
-    const journey = frame.mode === 'journey'
-    const work = journey ? state.act('work') : 1
-    const impact = journey ? state.act('impact') : 1
-    dt = frame.dt
-    settling = false
-
-    // The loupe lifts off the slab, crosses to the portrait, and settles on the cheek. The sample fills its lens.
+  /**
+   * Poses the match on the work act's clock. The loupe lifts off the slab, crosses to the portrait, and settles on
+   * the cheek, and the sample fills its lens. The five closest pans rise, best match first and highest, the ring
+   * arcs from the slab onto the best match, and the stroke of the matched shade is drawn across the tile. After a
+   * choice the colours, the pans, and the ring ease to the new match.
+   */
+  const poseMatch = (work: number) => {
     const travel = glide(work, 0.1, 0.3)
     loupe.position.lerpVectors(loupeRest, loupeSample, travel)
     loupe.rotation.y = lerp(LOUPE.restTurn, LOUPE.turn, travel)
@@ -733,7 +1064,6 @@ const scene: IslandFactory = (ctx) => {
     sampleMaterial.uniforms.uBase.value.set(skin[0], skin[1], skin[2])
     smearMaterial.uniforms.uInk.value.set(shade[0], shade[1], shade[2])
 
-    // The palette: the five closest pans rise, best match first and highest.
     let top = 0
     for (let pan = 0; pan < PANS; pan++) {
       lift[pan] = ease(lift[pan], goalLift[pan])
@@ -746,7 +1076,6 @@ const scene: IslandFactory = (ctx) => {
       seat(cakes, pan, panX(pan), TIN.top + height, panZ(pan))
     }
 
-    // The ring arcs from the slab onto the best match, and slides to a new one after a choice.
     ringAt.x = ease(ringAt.x, panX(best))
     ringAt.z = ease(ringAt.z, panZ(best))
     const landed = glide(work, 0.62, 0.78)
@@ -756,66 +1085,65 @@ const scene: IslandFactory = (ctx) => {
       lerp(RING_REST.z, ringAt.z, landed),
     )
 
-    // The stroke of the matched shade is drawn across the tile.
     wipe(glide(work, 0.78, 0.9))
+  }
 
-    // The homepage's requests: the four tubes fill together, and the page fills the screen as they do. The page
-    // clears as the work act ends, so the last act opens on a blank screen.
-    const fill = journey ? glide(impact, 0.1, 0.32) : 1
+  /**
+   * Types the search on the last act's clock. The field rests empty outside the last act. After a choice it first
+   * clears, then the new word types itself up to where the scroll has reached, pauses and requests included.
+   */
+  const typeQuery = (journey: boolean, impact: number) => {
+    const scrolled = journey ? impact : 0
+    const tick = Math.min(dt, 0.05)
+    if (query !== wanted) {
+      retype = Math.max(0, retype - tick / ERASE)
+      if (retype === 0) query = wanted
+      settling = true
+    } else if (retype < 1) {
+      retype = Math.min(1, retype + tick / RETYPE)
+      settling = true
+    }
+    const words = plans.get(query)!
+    strung = ease(strung, words.word.length)
+    const clock = scrolled <= TYPING.from ? scrolled : lerp(TYPING.from, scrolled, retype)
+    if (clock !== drawnClock || query !== drawnQuery || strung !== drawnStrung) {
+      drawnClock = clock
+      drawnQuery = query
+      drawnStrung = strung
+      search(words, clock, query !== wanted)
+    }
+    caret.visible = scrolled > TYPING.from - 0.08
+  }
+
+  return world.finish((state) => {
+    const { frame } = state
+    const journey = frame.mode === 'journey'
+    const work = journey ? state.act('work') : 1
+    const impact = journey ? state.act('impact') : 1
+    dt = frame.dt
+    settling = false
+    poseMatch(work)
+    // The homepage's requests: the four tubes fill together as the last act opens.
+    const fill = journey ? glide(impact, 0.05, 0.2) : 1
     if (fill !== filled) {
       filled = fill
       for (let k = 0; k < TUBES; k++) seat(columns, k, tubeX(k), TUBE.foot + TUBE.r, 0, 1, Math.max(0.002, fill * TUBE.column), 1)
     }
-    const loaded = journey ? 1 - glide(work, 0.94, 1) + fill : 1
-
-    // The phone then steps through its screens: search before the typing, then the score and the comparison. A
-    // screen the next one covers is not drawn.
-    const pushed = journey ? impact : 0
-    // A screenshot that failed to load leaves its screen dark, and the journey goes on without it.
-    let ready = shots[0].ready || shots[0].failed
-    let covered = 0
-    for (let k = screens.length - 1; k >= 0; k--) {
-      const shown = k === 0 ? loaded : glide(pushed, PUSHES[k], PUSHES[k] + PUSH_SPAN)
-      const screen = screens[k]
-      screen.mesh.visible = shown > 0.001 && covered < 1
-      covered = Math.max(covered, shown)
-      if (k === 0) {
-        screen.mesh.scale.y = Math.max(shown, 0.001)
-        screen.material.uniforms.uMapST.value.set(1, shown, 0, 1 - shown)
-      } else {
-        screen.mesh.scale.x = Math.max(shown, 0.001)
-        screen.material.uniforms.uMapST.value.set(shown, 1, 0, 0)
-        if (pushed > 0 && !shots[k].ready && !shots[k].failed) ready = false
-      }
-    }
-    state.ready = ready
-
-    // Search: each keystroke slides one bead to the right. Only a bead that ends a pause is sent, and glows.
-    if (impact !== typed) {
-      typed = impact
-      for (let key = 0; key < BEADS; key++) {
-        const bead = BEADS - 1 - key
-        const slid = glide(impact, KEYS[key], KEYS[key] + KEY_SPAN)
-        const x = lerp(-BEAD.reach + BEAD.r + bead * BEAD.pitch, BEAD.reach - BEAD.r - key * BEAD.pitch, slid)
-        let glow = 0
-        for (let k = 0; k < SENT.length; k++) if (SENT[k][0] === key) glow = glide(impact, SENT[k][1], SENT[k][1] + 0.035)
-        seat(beads, bead, x, BEAD.y, 0)
-        seat(embers, bead, x, BEAD.y, 0, glow, glow, glow)
-        beads.setColorAt(bead, tint.setRGB(1, lerp(1, 0.72, glow), lerp(1, 0.45, glow)))
-      }
-      if (beads.instanceColor) beads.instanceColor.needsUpdate = true
-    }
+    typeQuery(journey, impact)
 
     anchorLoupe.copy(loupe.position).y += 0.06
     anchorMatch.set(ring.position.x, ring.position.y + 0.02, ring.position.z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, palette.rotation.y).add(palette.position)
     world.anchors.set('loupe', anchorLoupe)
     world.anchors.set('match', anchorMatch)
-    world.anchors.set('load', anchorLoad)
-    world.anchors.set('search', anchorSearch)
+    // The search callouts point at the phone and the rail once the camera has left the rack.
+    const searching = !journey || impact > 0.3
+    world.anchors.set('field', searching ? anchorField : null)
+    world.anchors.set('request', searching ? anchorRequest : null)
     if (settling) state.busy = true
   }, {
     command(name, value) {
       if (name === 'tone' && /^#[0-9a-f]{6}$/i.test(value)) match(value)
+      if (name === 'query' && plans.has(value)) wanted = value
     },
   })
 }

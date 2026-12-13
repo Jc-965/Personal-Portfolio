@@ -20,7 +20,7 @@ export default function Journey() {
           <span className="section__eyebrow-icon">&#9670;</span>
           Journey
         </p>
-        <h2>From research labs to shipped products</h2>
+        <h2>Engineering and research experience</h2>
       </m.header>
       <RolesSection />
     </>

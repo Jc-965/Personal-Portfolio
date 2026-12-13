@@ -6,7 +6,7 @@
 
 Software Engineer · Computer Science @ Carnegie Mellon University (SCS) · Machine Learning
 
-<img src="https://readme-typing-svg.demolab.com/?font=Space+Grotesk&weight=600&size=20&pause=1200&color=00B894&center=true&vCenter=true&width=620&lines=Building+technology+that+solves+real+problems;Mobile+%C2%B7+AI+Platforms+%C2%B7+Interactive+Web" alt="Building technology that solves real problems" />
+<img src="https://readme-typing-svg.demolab.com/?font=Space+Grotesk&weight=600&size=20&pause=1200&color=00B894&center=true&vCenter=true&width=620&lines=Secure+mobile%2C+AI%2C+and+full-stack+systems" alt="Secure mobile, AI, and full-stack systems" />
 
 [![Live Site](https://img.shields.io/badge/Live_Site-Jc--965.com-00B894?style=for-the-badge&logoColor=white)](https://Jc-965.com)
 &nbsp;&nbsp;
@@ -21,25 +21,25 @@ Software Engineer · Computer Science @ Carnegie Mellon University (SCS) · Mach
 </div>
 
 <h2>
-  <img src="https://readme-typing-svg.demolab.com/?font=Space+Grotesk&weight=700&size=26&duration=1&pause=100000&color=E6EDF3&vCenter=true&repeat=false&width=340&height=44&lines=Explore+the+Site" alt="Explore the Site" />
+  <img src="https://readme-typing-svg.demolab.com/?font=Space+Grotesk&weight=700&size=26&duration=1&pause=100000&color=E6EDF3&vCenter=true&repeat=false&width=340&height=44&lines=Explore+the+site" alt="Explore the site" />
 </h2>
 
 <table width="100%">
   <tr>
-    <td width="50%" valign="top"><img src="screenshots/journey.png" alt="Journey timeline"/><br/><div align="center"><strong>The journey</strong><br/><sub>a scroll-driven timeline of roles</sub></div></td>
-    <td width="50%" valign="top"><img src="screenshots/projects.png" alt="Selected work"/><br/><div align="center"><strong>Selected work</strong><br/><sub>case studies with screenshot galleries</sub></div></td>
+    <td width="50%" valign="top"><img src="screenshots/journey.png" alt="Journey section"/><br/><div align="center"><strong>The journey</strong><br/><sub>seven roles, each with a 3D world you can open</sub></div></td>
+    <td width="50%" valign="top"><img src="screenshots/projects.png" alt="Selected work"/><br/><div align="center"><strong>Selected work</strong><br/><sub>four projects told as scroll-driven 3D chapters</sub></div></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="screenshots/toolkit.png" alt="Toolkit"/><br/><div align="center"><strong>The toolkit</strong><br/><sub>a working terminal: tree, ls, grep, tab completion</sub></div></td>
-    <td width="50%" valign="top"><img src="screenshots/constellation.png" alt="Constellation"/><br/><div align="center"><strong>The constellation</strong><br/><sub>a shared, live star field</sub></div></td>
+    <td width="50%" valign="top"><img src="screenshots/toolkit.png" alt="Toolkit"/><br/><div align="center"><strong>The toolkit</strong><br/><sub>a working terminal with tree, ls, grep, and tab completion</sub></div></td>
+    <td width="50%" valign="top"><img src="screenshots/constellation.png" alt="Constellation"/><br/><div align="center"><strong>The constellation</strong><br/><sub>a live star field shared by every visitor</sub></div></td>
   </tr>
 </table>
 
 <h2>
-  <img src="https://readme-typing-svg.demolab.com/?font=Space+Grotesk&weight=700&size=26&duration=1&pause=100000&color=E6EDF3&vCenter=true&repeat=false&width=440&height=44&lines=Hidden+Sketchbook+World" alt="Hidden Sketchbook World" />
+  <img src="https://readme-typing-svg.demolab.com/?font=Space+Grotesk&weight=700&size=26&duration=1&pause=100000&color=E6EDF3&vCenter=true&repeat=false&width=440&height=44&lines=Hidden+sketchbook+world" alt="Hidden sketchbook world" />
 </h2>
 
-A secret Three.js scene with procedurally generated terrain you can sculpt and explore, rendered through a hand-drawn, pencil-on-paper post-processing pass.
+A hidden Three.js scene with procedurally generated terrain that you can sculpt and walk through. A post-processing pass makes it look drawn in pencil on paper.
 
 <div align="center">
 
@@ -55,113 +55,114 @@ A secret Three.js scene with procedurally generated terrain you can sculpt and e
   <tr>
     <th align="left" width="28%">Experience</th>
     <th align="center" width="20%">Stack</th>
-    <th align="left" width="52%">What I Did</th>
+    <th align="left" width="52%">Summary</th>
   </tr>
   <tr>
-    <td valign="middle"><strong>ScottyLabs AI</strong><br/><sub>Head of Agent · Apr 2026 to Present</sub></td>
+    <td valign="middle"><strong>ScottyLabs AI</strong><br/><sub>Head of Agent Engineering · Apr 2026 to Present</sub></td>
     <td align="center" valign="middle"><img title="Python · FastAPI · React · TypeScript · PostgreSQL" alt="Python, FastAPI, React, TypeScript, PostgreSQL" height="28" src="https://skillicons.dev/icons?i=py,fastapi,react,ts,postgresql" />&nbsp;<img title="LangGraph" alt="LangGraph" height="28" width="28" src="https://cdn.simpleicons.org/langchain/00A67E" /></td>
-    <td valign="middle">Lead 25 engineers as architect and principal author of Bark, CMU's campus AI assistant. Built its grounded LangGraph agent, a 300 ms model-free injection guard, and per-user pgvector memory, and cut prompt costs 44%.</td>
+    <td valign="middle">Lead 25 engineers as architect and principal author of Bark, CMU's campus AI assistant. Designed its LangGraph agent to fetch live campus data with only the tools each question needs, which cut input tokens by 44%. Engineered a streaming guard against prompt and secret leaks, and built persistent memory with pgvector retrieval.</td>
   </tr>
   <tr>
-    <td valign="middle"><strong>Blue Shield of California</strong><br/><sub>Software Engineer Intern, Android · Summer 2026</sub></td>
+    <td valign="middle"><strong>Blue Shield of California</strong><br/><sub>Software Engineer Intern · Summer 2026</sub></td>
     <td align="center" valign="middle"><img title="Android · Kotlin · Security" alt="Android, Kotlin, Security" height="28" src="https://skillicons.dev/icons?i=androidstudio,kotlin" /></td>
-    <td valign="middle">Restructured the billing and payment flows, and built a replay engine for 220+ endpoints that uncovered auth flaws in a 500K+ user Android app.</td>
+    <td valign="middle">Built a replay engine for 220+ API endpoints that uncovered authentication flaws in an Android app with 500K+ users. Moved authentication and credential management to the backend. Redesigned and shipped the billing and payment flows.</td>
   </tr>
   <tr>
-    <td valign="middle"><strong>Sorcea</strong><br/><sub>Software Engineer Intern, Mobile · Jan 2026 to May 2026</sub></td>
+    <td valign="middle"><strong>Sorcea Labs</strong><br/><sub>Software Engineer Intern · Jan 2026 to May 2026</sub></td>
     <td align="center" valign="middle"><img title="Flutter · Dart" alt="Flutter, Dart" height="28" src="https://skillicons.dev/icons?i=flutter,dart" /></td>
-    <td valign="middle">Overhauled the core flows of a 10K+ user Flutter app, built a perceptual color engine for skin-tone shade matching, and cut homepage load time about 75%.</td>
+    <td valign="middle">Developed and modernized 12 core screens across six production releases of a Flutter skincare app with 10K+ users. Engineered debounced search across 80K+ products, built shade matching, and cut homepage load time by about 75%.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>CMUMaps</strong><br/><sub>Data &amp; Software Engineer · Sep 2025 to Apr 2026</sub></td>
     <td align="center" valign="middle"><img title="Python · AWS" alt="Python, AWS" height="28" src="https://skillicons.dev/icons?i=py,aws" />&nbsp;<img title="OpenStreetMap" alt="OpenStreetMap" height="28" width="28" src="https://cdn.simpleicons.org/openstreetmap/7EBC6F" />&nbsp;<img title="ArcGIS" alt="ArcGIS" height="28" width="28" src="https://cdn.simpleicons.org/arcgis/2C7AC3" /></td>
-    <td valign="middle">Built the geospatial ETL pipeline powering CMUMaps for 12K+ users, parsing 15K+ OpenStreetMap nodes and ArcGIS records into footprints, floor counts, and entrances for 74 buildings.</td>
+    <td valign="middle">Built the Python geospatial pipeline that powers CMUMaps for 12K+ users. It turns 15K+ OpenStreetMap nodes and ArcGIS facility records into footprints, floor counts, and entrances for 74 campus buildings.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>Game Creation Society</strong><br/><sub>Core Developer · Fall 2025</sub></td>
     <td align="center" valign="middle"><img title="Unreal Engine 5" alt="Unreal Engine 5" height="28" src="https://skillicons.dev/icons?i=unreal" /></td>
-    <td valign="middle">Built Unreal Engine 5 Blueprint systems for grappling, tethering, and local multiplayer combat, synchronizing physics, collision feedback, and elimination state in real time.</td>
+    <td valign="middle">Built grappling, tethering, and combat for a local multiplayer game in Unreal Engine 5 Blueprints, keeping physics, collision feedback, and eliminations in sync.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>Coding Minds Academy</strong><br/><sub>Instructor · Jun 2025 to Feb 2026</sub></td>
     <td align="center" valign="middle"><img title="Python · C++ · JavaScript" alt="Python, C++, JavaScript" height="28" src="https://skillicons.dev/icons?i=py,cpp,js" /></td>
-    <td valign="middle">Designed and taught project-based Python, C++, and JavaScript curriculum centered on algorithms and competitive problem solving.</td>
+    <td valign="middle">Designed and taught programming labs that help students put algorithms into practice, working through competitive problems in Python, C++, and JavaScript.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>SoftCom Lab, Cal Poly Pomona</strong><br/><sub>Machine Learning Research Intern · Jun 2023 to Aug 2024</sub></td>
     <td align="center" valign="middle"><img title="Python · OpenCV · NumPy" alt="Python, OpenCV, NumPy" height="28" src="https://skillicons.dev/icons?i=py,opencv,numpy" /></td>
-    <td valign="middle">Developed a computer-vision model for Parkinson's exercise-form assessment (95.4% mean accuracy in video trials) and first-authored the peer-reviewed paper at CS &amp; IT-CSCP 2024.</td>
+    <td valign="middle">Developed a computer vision model that assesses exercise form for Parkinson's care, reaching 95.4% mean accuracy in controlled video trials. First-authored a peer-reviewed paper on the research (CS &amp; IT-CSCP 2024).</td>
   </tr>
 </table>
 
 <h2>
-  <img src="https://readme-typing-svg.demolab.com/?font=Space+Grotesk&weight=700&size=26&duration=1&pause=100000&color=E6EDF3&vCenter=true&repeat=false&width=320&height=44&lines=Selected+Work" alt="Selected Work" />
+  <img src="https://readme-typing-svg.demolab.com/?font=Space+Grotesk&weight=700&size=26&duration=1&pause=100000&color=E6EDF3&vCenter=true&repeat=false&width=320&height=44&lines=Selected+work" alt="Selected work" />
 </h2>
 
 <table width="100%">
   <tr>
     <th align="left" width="24%">Project</th>
-    <th align="center" width="20%">Tech Stack</th>
-    <th align="left" width="56%">What It Does</th>
+    <th align="center" width="20%">Tech stack</th>
+    <th align="left" width="56%">What it does</th>
   </tr>
   <tr>
     <td valign="middle"><strong>ParkiWell</strong></td>
     <td align="center" valign="middle"><img title="Flutter · Dart · Python · Supabase · PostgreSQL" alt="Flutter, Dart, Python, Supabase, PostgreSQL" height="28" src="https://skillicons.dev/icons?i=flutter,dart,py,supabase,postgresql" /></td>
-    <td valign="middle">Offline-first Parkinson's care platform with a real-time computer-vision exercise coach (under 25 ms on-device) and crash-proof encrypted sync that survived 1M fault-injected writes with zero loss.</td>
+    <td valign="middle">An app for managing everyday life with Parkinson's. It includes symptom tracking, medication reminders, and guided speech and movement practice. Health records are encrypted on the phone and stay available offline, with optional account backup. A motion coach, still in development, uses the phone's camera to count reps and give live feedback, and camera footage stays on the device.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>Agoriai</strong></td>
     <td align="center" valign="middle"><img title="React · TypeScript · D3 · PostgreSQL" alt="React, TypeScript, D3, PostgreSQL" height="28" src="https://skillicons.dev/icons?i=react,ts,d3,postgresql" /></td>
-    <td valign="middle">A student career network for sharing experiences and finding peers through company connections. A D3 graph helps people explore the network, while server-side visibility settings control post and comment details. Names in messages are shared by mutual agreement.</td>
+    <td valign="middle">A student career network for sharing interview experiences and finding peers through the companies they are connected to. A D3 graph shows those connections, and four visibility settings applied on the server control which details appear on posts and comments. Names are shared in messages only when both people agree.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>Tarocchi</strong></td>
     <td align="center" valign="middle"><img title="React · Vite · TypeScript · Tailwind CSS · Express" alt="React, Vite, TypeScript, Tailwind CSS, Express" height="28" src="https://skillicons.dev/icons?i=react,vite,ts,tailwind,express" /></td>
-    <td valign="middle">A tarot game with three spreads and five illustrated settings. React keeps track of the journey, and an Express backend sends the question, choices, and cards to Claude for a personal reading.</td>
+    <td valign="middle">A tarot game with three spreads and five illustrated settings. A React reducer tracks the spread, scenes, and choices, and an Express backend sends the question, choices, and cards to Claude, which writes the reading.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>MyCommunity</strong></td>
     <td align="center" valign="middle"><img title="Java · Android · Firebase" alt="Java, Android, Firebase" height="28" src="https://skillicons.dev/icons?i=java,androidstudio,firebase" /></td>
-    <td valign="middle">An Android prototype for finding Scout troops and exploring service projects. Built in Java with Google Maps, a Firebase troop data model, and a New York Times news feed with cached article images.</td>
+    <td valign="middle">An Android prototype for finding Scout troops and planning community service. It is written in Java, with Google Maps, a Firebase troop data model, and a New York Times news feed with cached article images.</td>
   </tr>
 </table>
 
 <h2>
-  <img src="https://readme-typing-svg.demolab.com/?font=Space+Grotesk&weight=700&size=26&duration=1&pause=100000&color=E6EDF3&vCenter=true&repeat=false&width=340&height=44&lines=Beyond+the+Code" alt="Beyond the Code" />
+  <img src="https://readme-typing-svg.demolab.com/?font=Space+Grotesk&weight=700&size=26&duration=1&pause=100000&color=E6EDF3&vCenter=true&repeat=false&width=340&height=44&lines=Beyond+the+code" alt="Beyond the code" />
 </h2>
 
 <table width="100%">
   <tr>
     <th align="left" width="28%">Area</th>
     <th align="left" width="24%">Role</th>
-    <th align="left" width="48%">What It Adds</th>
+    <th align="left" width="48%">Summary</th>
   </tr>
   <tr>
     <td valign="middle"><strong>Boy Scouts of America</strong></td>
     <td valign="middle">Eagle Scout</td>
-    <td valign="middle">Led a 200+ hour service project, coordinated 15 volunteers, and mentored younger Scouts on planning and responsibility.</td>
+    <td valign="middle">Led a 200+ hour service project, coordinated 15 volunteers, and mentored younger Scouts on leadership, communication, and responsibility.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>Music Performance</strong></td>
     <td valign="middle">Clarinetist &amp; Soloist</td>
-    <td valign="middle">Perform with CMU's All-University Orchestra after California All-State, soloist, and Pasadena Symphony and Pops experience.</td>
+    <td valign="middle">Perform with CMU's All-University Orchestra. Selected for the California All-State Honor Band and performed as a soloist in high school. Also performed with the Pasadena Symphony and Pops.</td>
   </tr>
 </table>
 
 <h2>
-  <img src="https://readme-typing-svg.demolab.com/?font=Space+Grotesk&weight=700&size=26&duration=1&pause=100000&color=E6EDF3&vCenter=true&repeat=false&width=320&height=44&lines=Under+the+Hood" alt="Under the Hood" />
+  <img src="https://readme-typing-svg.demolab.com/?font=Space+Grotesk&weight=700&size=26&duration=1&pause=100000&color=E6EDF3&vCenter=true&repeat=false&width=320&height=44&lines=Under+the+hood" alt="Under the hood" />
 </h2>
 
-- **Ray-marched ASCII hero:** a WebGL2 world of hills, a torus, and stars, evaluated at character resolution and drawn from a glyph atlas. The name is carved in as a signed-distance plate, the pointer tugs the glyph field, and a click bumps it the way the background grid answers a click.
-- **Background off the main thread:** the node network and grid render in a worker through OffscreenCanvas, with pointer tracking and gyroscope tilt response.
-- **Toolkit terminal:** a small pure shell (help, tree, ls, grep, whoami) with history and tab completion, drawn in the same amber form language.
-- **3D sketchbook world:** a Three.js / React Three Fiber procedural terrain scene with sculpting tools and a hand-drawn post-processing pass
-- **Visitor constellation:** a shared star field with read-only Firebase clients and rate-limited, ownership-checked server writes
-- **Performance-adaptive:** detects device capabilities and adjusts DPR, frame rate, and rendering complexity
-- **Smooth scrolling:** inertial scroll via Lenis, with code-split sections lazily loaded for fast initial paint
+- **Ray-marched ASCII hero:** a WebGL2 world of hills, a torus, and stars, evaluated at character resolution and drawn from a glyph atlas. The name is a signed-distance plate set into the scene. The pointer pulls nearby glyphs toward it, and a click pushes them outward the same way the background grid reacts to a click.
+- **Background off the main thread:** the node network and grid render in a worker through OffscreenCanvas, and respond to the pointer and to device tilt.
+- **3D journeys:** each role and project opens a scroll-driven Three.js scene at its own URL, such as `/parkiwell` or `/cmumaps`. A static version is shown when WebGL is unavailable or reduced motion is on.
+- **Toolkit terminal:** a small shell (help, tree, ls, grep, whoami) with command history and tab completion.
+- **3D sketchbook world:** a procedural terrain scene in Three.js and React Three Fiber, with sculpting tools and a hand-drawn post-processing pass.
+- **Visitor constellation:** a shared star field in Firebase Realtime Database. Browsers read the stars and can move only their own. New stars, messages, moderation, and merges go through rate-limited server functions.
+- **Performance-adaptive:** the background detects low-power and mobile devices and lowers its pixel ratio, frame rate, and grid detail.
+- **Smooth scrolling:** inertial scrolling with Lenis. The Journey, Projects, and Constellation sections are code-split and load as you approach them.
 
 <h2>
-  <img src="https://readme-typing-svg.demolab.com/?font=Space+Grotesk&weight=700&size=26&duration=1&pause=100000&color=E6EDF3&vCenter=true&repeat=false&width=260&height=44&lines=Built+With" alt="Built With" />
+  <img src="https://readme-typing-svg.demolab.com/?font=Space+Grotesk&weight=700&size=26&duration=1&pause=100000&color=E6EDF3&vCenter=true&repeat=false&width=260&height=44&lines=Built+with" alt="Built with" />
 </h2>
 
 <div align="center">

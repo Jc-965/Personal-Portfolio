@@ -46,7 +46,7 @@ export function runCommand(input: string, groups: SkillGroup[], profile: { name:
     case 'grep':
     case 'find': {
       const term = args.join(' ').toLowerCase()
-      if (!term) return [{ kind: 'text', text: 'grep: give me a term, for example: grep py', tone: 'muted' }]
+      if (!term) return [{ kind: 'text', text: 'usage: grep <term>, for example grep py', tone: 'muted' }]
       const hits = groups.flatMap(g => g.items.filter(item => item.toLowerCase().includes(term)).map(item => `${g.id}/${item}`))
       return hits.length ? hits.map(text => ({ kind: 'text' as const, text })) : [{ kind: 'text', text: `grep: nothing matches "${term}"`, tone: 'muted' }]
     }

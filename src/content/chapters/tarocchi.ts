@@ -16,8 +16,8 @@ export const TAROCCHI: ChapterStory = {
       backdrop: 0,
       lines: [
         'Tarocchi',
-        'A tarot game that turns a personal question into a short adventure.',
-        'A pixel-art guide leads players through illustrated scenes before revealing their cards. Claude uses the question, the cards, and the choices made along the way to write a reading that reflects the journey.',
+        'An interactive tarot game with branching scenes and AI-generated readings.',
+        'Players pose a question, choose a spread, and progress through illustrated scenes led by a pixel-art guide. Claude then interprets the randomly drawn cards in light of the question and the player’s choices.',
       ],
       callouts: [],
     },
@@ -27,10 +27,10 @@ export const TAROCCHI: ChapterStory = {
       key: 'magician',
       span: 2.6,
       backdrop: null,
-      eyebrow: 'the cards',
+      eyebrow: 'card artwork and animation',
       lines: [
-        'The deck has 78 cards, each with upright and reversed meanings.',
-        'PixelTarot artwork by Sarah Seekins gives the cards their visual style. CSS transforms and animation add tilting cards, drifting backgrounds, and particles.',
+        'The deck includes all 78 tarot cards, each with upright and reversed meanings.',
+        'Card art comes from Sarah Seekins’s PixelTarot deck. CSS transforms and keyframe animations produce the card tilt, drifting backgrounds, and particle effects.',
       ],
       callouts: [
         { text: 'Hover to separate the pixels', anchor: 'head' },
@@ -42,10 +42,10 @@ export const TAROCCHI: ChapterStory = {
       key: 'spread',
       span: 2.8,
       backdrop: 0,
-      eyebrow: 'choosing a spread',
+      eyebrow: 'reading spreads',
       lines: [
-        'Three spreads give the reading a different focus.',
-        'The Three-Card spread looks at past, present, and future. Compass explores what’s behind and ahead, while the V spread compares two possible choices and their outcomes.',
+        'Three spreads structure the reading around different questions.',
+        'The Three-Card spread covers past, present, and future. The Compass spread examines influences behind and ahead, and the V spread compares two possible choices and their outcomes.',
       ],
       choices: [
         { label: 'Three-Card', command: 'spread', value: 'three' },
@@ -58,10 +58,10 @@ export const TAROCCHI: ChapterStory = {
       key: 'branches',
       span: 2.6,
       backdrop: 1,
-      eyebrow: 'following the story',
+      eyebrow: 'branching narrative',
       lines: [
-        'The route is shuffled from five illustrated settings, from a castle to the countryside.',
-        'Each scene offers three choices. A React reducer keeps the spread, scene order, and answers in one shared state, so they arrive together at the final reading.',
+        'Each reading follows a shuffled route through illustrated settings such as a castle and the countryside.',
+        'Every scene presents three choices. Reducer-based state management tracks the spread, scene sequence, and player responses and carries them into the final reading.',
       ],
       // gameReducer.ts chooses the scene count from the spread and carries every answer to the result.
       readout: [
@@ -75,11 +75,10 @@ export const TAROCCHI: ChapterStory = {
       key: 'close',
       span: 1.7,
       backdrop: 0,
-      eyebrow: 'bringing the reading together',
+      eyebrow: 'AI-generated readings',
       lines: [
-        'The final reading connects the cards with the player’s question and choices.',
-        'An Express backend passes that context to Claude, which writes the reading in Maestro Tarocchi’s voice. The cards are drawn at random; the choices shape how they’re interpreted.',
-        'Built by a team of three in two days at HackCMU 2025.',
+        'An Express backend sends the question, the randomly drawn cards, and the player’s choices to Claude, which writes the reading in the guide’s voice.',
+        'Contributed front-end engineering and interaction design to a three-person team that built the game in two days at HackCMU 2025.',
       ],
       callouts: [],
     },

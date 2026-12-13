@@ -16,8 +16,8 @@ export const MYCOMMUNITY: ChapterStory = {
       backdrop: 0,
       lines: [
         'MyCommunity',
-        'An Android prototype for finding Scout troops and planning community service.',
-        'MyCommunity brings a troop map, service organizations, and current news into one app. It’s designed to help families find a troop and give leaders a starting point for their next service project.',
+        'An Android prototype for Scout troop discovery and community service planning.',
+        'MyCommunity combines a troop map, service-organization listings, and current news in a single Android application. It is designed to help families locate troops and to give leaders a starting point for service projects.',
       ],
       callouts: [],
     },
@@ -27,23 +27,23 @@ export const MYCOMMUNITY: ChapterStory = {
       key: 'unfold',
       span: 2.8,
       backdrop: 1,
-      eyebrow: 'finding a troop',
+      eyebrow: 'troop discovery',
       lines: [
-        'The troop map is the first stop, with or without an account.',
-        'Google Maps provides the location view. Access to the phone’s location is optional, so families can explore the app before sharing a location or signing in.',
+        'The troop map is available to guests without an account.',
+        'Built on the Google Maps SDK, the map treats location access as optional, so families can explore before signing in or sharing their location.',
       ],
-      callouts: [{ text: 'Move over the map to explore the terrain', anchor: 'summit' }],
+      callouts: [{ text: 'Hover over the map to explore it', anchor: 'summit' }],
     },
     // The pins drop from 8% to 47% of the act, and the act rests with every pin down.
     {
       key: 'troops',
       span: 2.8,
       backdrop: null,
-      eyebrow: 'troop profiles on the map',
+      eyebrow: 'geospatial troop mapping',
       lines: [
-        'Troop profiles connect names and contact details to a place on the map.',
-        'The Firebase listener is designed to update the pins when a troop record changes. The map fits the available troops into view and marks the leader’s own troop in blue.',
-        'The locations shown here are sample troops.',
+        'Troop profiles associate each troop’s name and contact details with a map location.',
+        'The mapping layer converts Firebase troop records into Google Maps markers, fits them to the viewport, and highlights the leader’s own troop. A Firebase listener is designed to refresh the markers when records change.',
+        'The troops shown here are sample data.',
       ],
       choices: [
         { label: 'Several troops', command: 'troops', value: 'many' },
@@ -57,10 +57,10 @@ export const MYCOMMUNITY: ChapterStory = {
       key: 'app',
       span: 2.6,
       backdrop: 0,
-      eyebrow: 'planning a service project',
+      eyebrow: 'service planning',
       lines: [
-        'Service listings and a news feed offer starting points for choosing a project.',
-        'Leaders can explore organizations to volunteer with, read current news, and keep a troop’s description, contact email, and location together in its profile.',
+        'Service-organization listings and a news feed support service-project planning.',
+        'Troop leaders sign in with Google to maintain a profile with the troop’s description, contact email, and location.',
       ],
       // BaseActivity's navigation, VolunteerActivity's five static listings, and the profile sign-in flow.
       readout: [
@@ -74,10 +74,11 @@ export const MYCOMMUNITY: ChapterStory = {
       key: 'close',
       span: 1.7,
       backdrop: 0,
-      eyebrow: 'how it’s built',
+      eyebrow: 'implementation',
       lines: [
-        'Built as a native Android app in Java.',
-        'Google Maps handles the map, and Firebase provides the troop data model and listeners. The news feed uses OkHttp and Gson to load New York Times stories, with Glide caching article images.',
+        'Developed as a native Android application in Java.',
+        'Google Maps provides the map layer, and Firebase provides the troop data model and listeners. The news feed loads New York Times stories through OkHttp and Gson, and Glide caches article images.',
+        'The app remains a prototype. Live troop data requires Firebase Authentication to be connected to the database access rules.',
       ],
       callouts: [],
     },

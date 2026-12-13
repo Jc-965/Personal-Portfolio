@@ -51,7 +51,6 @@ export interface RoleFacts {
   track: string
   period: string
   location: string
-  status?: string
   summary: string
   stack: string[]
   accent: string

@@ -218,8 +218,8 @@ export interface SpacedOptions {
   /** The font's weight and family, 600 and FONT.mono by default. */
   weight?: number
   family?: string
-  /** `center` centres the line on x, which is the default. `left` starts it at x. */
-  align?: 'center' | 'left'
+  /** `center` centres the line on x, which is the default. `left` starts it at x, and `right` ends it there. */
+  align?: 'center' | 'left' | 'right'
 }
 
 /**
@@ -232,7 +232,8 @@ export function fillSpaced(g: CanvasRenderingContext2D, text: string, x: number,
   g.textAlign = 'left'
   const gap = size * tracking
   const widths = Array.from(text, (c) => g.measureText(c).width)
-  let at = align === 'left' ? x : x - (widths.reduce((sum, w) => sum + w, 0) + gap * (text.length - 1)) / 2
+  const length = widths.reduce((sum, w) => sum + w, 0) + gap * (text.length - 1)
+  let at = align === 'left' ? x : align === 'right' ? x - length : x - length / 2
   Array.from(text).forEach((c, i) => {
     g.fillText(c, at, y)
     at += widths[i] + gap

@@ -89,7 +89,7 @@ export default function EmailPopup({ onClose }: { onClose: () => void }) {
 
         {status === 'sent' ? (
           <div className="email-popup__success">
-            <p>Message sent successfully.</p>
+            <p>Message sent.</p>
             <p className="email-popup__success-sub">Thanks for reaching out!</p>
           </div>
         ) : (
@@ -134,7 +134,7 @@ export default function EmailPopup({ onClose }: { onClose: () => void }) {
             </div>
 
             {status === 'error' && (
-              <p className="email-popup__error">Something went wrong. Try again.</p>
+              <p className="email-popup__error">Couldn’t send your message. Try again in a moment.</p>
             )}
 
             <button

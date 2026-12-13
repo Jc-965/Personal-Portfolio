@@ -119,7 +119,7 @@ const renderProject = (project, image) => {
   const outcomes = caseStudy.outcomes.map((item) => `<li>${escapeHtml(item)}</li>`).join('\n')
   const tags = project.tech.map((item) => `<span>${escapeHtml(item)}</span>`).join('\n')
   const figure = caseStudy.image
-    ? `<figure class="project-image"><img src="${escapeHtml(caseStudy.image)}" alt="${escapeHtml(coverAlt(project))}" width="1600" height="904" /><figcaption>${escapeHtml(project.name)} in production</figcaption></figure>`
+    ? `<figure class="project-image"><img src="${escapeHtml(caseStudy.image)}" alt="${escapeHtml(coverAlt(project))}" width="1600" height="904" /><figcaption>A screen from ${escapeHtml(project.name)}</figcaption></figure>`
     : ''
   const title = `${project.name} case study | ${profile.name}`
   const structuredData = jsonLd({
@@ -166,24 +166,24 @@ const renderProject = (project, image) => {
       <h1>${escapeHtml(project.name)}</h1>
       <p class="lede">${escapeHtml(project.lead)}</p>
     </header>
-${figure ? `    ${figure}\n` : ''}    <section class="meta" aria-label="Project results">${stats}</section>
+${figure ? `    ${figure}\n` : ''}    <section class="meta" aria-label="Project facts">${stats}</section>
     <section class="panel">
       <p class="eyebrow">Role</p>
       <h2>${escapeHtml(caseStudy.role)}</h2>
     </section>
     <section class="panel">
       <p class="eyebrow">Challenge</p>
-      <h2>What had to be solved</h2>
+      <h2>Why it exists</h2>
       <p>${escapeHtml(caseStudy.challenge)}</p>
     </section>
     <section class="panel">
       <p class="eyebrow">Approach</p>
-      <h2>How I built it</h2>
+      <h2>How it was built</h2>
       <ol>${approach}</ol>
     </section>
     <section class="panel">
       <p class="eyebrow">Outcomes</p>
-      <h2>What changed</h2>
+      <h2>Where it stands</h2>
       <ul class="outcomes">${outcomes}</ul>
       <div class="tags" aria-label="Technology used">${tags}</div>
     </section>
@@ -206,7 +206,7 @@ const renderIndex = () => {
     .join('\n')
   const title = `Software engineering case studies | ${profile.name}`
   const description =
-    'Detailed software engineering case studies covering mobile reliability, full-stack systems, privacy, and interactive experiences.'
+    'Software project case studies. Each one covers what the project does, why it exists, and how it was built.'
   const structuredData = jsonLd({
     '@context': 'https://schema.org',
     '@graph': [

@@ -45,6 +45,15 @@ test('fillSpaced with align left starts the line at x', () => {
   g.filled.forEach(({ x }, i) => near(x, expected[i]))
 })
 
+test('fillSpaced with align right ends the line at x', () => {
+  const g = recorder()
+  fillSpaced(g, 'XIM', 90, 10, 10, { tracking: 0.08, align: 'right' })
+  const gap = 10 * 0.08
+  near(g.filled[2].x + 12, 90)
+  near(g.filled[2].x - g.filled[1].x, 4 + gap)
+  near(g.filled[1].x - g.filled[0].x, 8 + gap)
+})
+
 test('createQuads draws each quad as two triangles over its four corners, facing +z', () => {
   const quads = createQuads(2)
   const { geometry } = quads

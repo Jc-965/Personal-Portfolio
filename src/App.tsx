@@ -55,7 +55,7 @@ const shouldForceSketchbookTutorial = () => {
 // so navbar links still have a target.
 const SectionFallback = ({ id, className }: { id: string; className: string }) => (
   <section id={id} className={className}>
-    <p className="section-fallback">This section failed to load — refresh to try again.</p>
+    <p className="section-fallback">This section failed to load. Refresh the page to try again.</p>
   </section>
 )
 
