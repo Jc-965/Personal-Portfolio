@@ -55,8 +55,9 @@ test('first load does not fetch constellation, sketchbook, or project feature ch
 
   // The roles stage chunk and the three.js engine it imports load in an idle
   // period after the load event (RolesSection), so the first scroll does not
-  // wait for them. Every other feature chunk below the fold, and every stage
-  // asset, stays behind a scroll.
+  // wait for them. The stage itself boots once the page has gone quiet, two
+  // seconds or more after the load event, which is after this window. Every
+  // other feature chunk below the fold stays behind a scroll.
   expect(requested.some((url) => /Sketchbook|firebase|Constellation|TeardownCanvas|ChapterCanvas|\/ParkiWell\/hd\/|\/(Agoriai|Tarocchi|MyCommunity)\/chapter\/|\/roles\//.test(url))).toBe(false)
 })
 

@@ -29,6 +29,33 @@ export function whenIdle(run: () => void, timeout: number): () => void {
   }
 }
 
+/** The longest a quiet run waits for the scroll to rest, and then for an idle period, ms. */
+const QUIET_REST_WAIT = 4000
+const QUIET_IDLE_WAIT = 1500
+
+/**
+ * Runs `run` in an idle period once the page has loaded, `settle` ms have passed since, and the scroll is at rest.
+ * It is for work that prepares something ahead of need and can hold the page for tens of milliseconds. An idle
+ * period alone arrives within a second of the load event, while the page is still making its entrance, and on a
+ * first visit the browser is then busy with every shader and font it has not seen. Returns a function that cancels
+ * the run.
+ */
+export function whenQuiet(run: () => void, settle: number): () => void {
+  let timer = 0
+  let cancel: (() => void) | null = null
+  const settled = () => {
+    cancel = whenScrollRests(() => { cancel = whenIdle(run, QUIET_IDLE_WAIT) }, QUIET_REST_WAIT)
+  }
+  const loaded = () => { timer = window.setTimeout(settled, settle) }
+  if (document.readyState === 'complete') loaded()
+  else window.addEventListener('load', loaded, { once: true })
+  return () => {
+    window.removeEventListener('load', loaded)
+    window.clearTimeout(timer)
+    cancel?.()
+  }
+}
+
 /** True when the visitor asked for reduced data use or is on a 2g connection, where nothing loads ahead of need. */
 export function savesData(): boolean {
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection

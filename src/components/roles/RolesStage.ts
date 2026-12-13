@@ -15,7 +15,9 @@
  * pose, as the other rows' worlds form around it.
  *
  * It draws only while something moves: the scroll, the pointer, a press, an easing, or a scene that reports busy.
- * Scenes load when their slot nears the viewport and stay loaded until the section unmounts the stage.
+ * Scenes build one at a time (pump), nearest the viewport first. A slot within LOAD_MARGIN builds at once, and one
+ * further out builds while the page rests, so a world is usually ready before its row arrives and no compile runs
+ * during a scroll. Scenes stay built until the section unmounts the stage.
  *
  * The product target's storage and the scenes' shadow maps exist only while a journey is up or a slot is within
  * TARGET_BAND of the viewport (releaseStorage). The canvas is hidden while it holds no picture.
@@ -28,7 +30,7 @@ import { MAX_DRAG } from '../teardown/rig'
 import { actWindows, localOf } from '../teardown/timeline'
 import { createFollowGate } from '../../utils/pacing'
 import { savesData, whenIdle } from '../../utils/whenIdle'
-import { BITMAP_OPTIONS, TARGET_BAND, bitmapsFlip, createEnvironment, createProductTarget, linkGate, primePipelines, settleLinks, timed, untilLinked } from '../chapter/gpu'
+import { BITMAP_OPTIONS, PRIME_BUDGET, TARGET_BAND, bitmapsFlip, createEnvironment, createProductTarget, linkGate, primePipelines, settleLinks, timed, untilLinked } from '../chapter/gpu'
 import { createComposite } from '../teardown/composite'
 
 // RolesSection reaches the shared environment build through this chunk, so its own chunk never imports three.js.
@@ -44,6 +46,12 @@ const LEAVE_GATHER = 0.7
 const EASE = { tilt: 0.3, hover: 0.2, drag: 0.2 }
 /** Viewport-heights beyond the viewport at which a slot's scene starts loading. */
 const LOAD_MARGIN = 1
+/** Viewport-heights beyond the viewport within which a resting page builds scenes ahead of need. */
+const PREPARE_MARGIN = 3
+/** Milliseconds without a scroll event after which the page counts as resting. */
+const REST_MS = 140
+/** The priming budget of a scene built ahead of need, ms. Its row is still away, so it can take longer. */
+const PRIME_AHEAD = 3000
 /** A label hangs this many half heights below its panel's centre, as LABEL_DROP in labels.ts. */
 const LABEL_DROP = 1.08
 /** Glyph cells, as the chapters': about 5.7 by 7.5 CSS px on wide screens and 4.2 by 5.5 on phones. */
@@ -188,6 +196,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       console.warn(`[roles] ${current.entry.story.id} falls back to its poster`)
       current.status = 'failed'
       onIslandFailed(current.entry.story.id)
+      pumpAtRest()
     } else fail('a shared shader failed to compile')
   }
 
@@ -302,10 +311,15 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     }))
   }
 
-  const loadScene = (island: Island) => {
+  /**
+   * Imports, builds, compiles, and primes `island`'s scene. `ahead` marks a build that started before its row was
+   * near: it primes for longer, until the row reaches the screen.
+   */
+  const loadScene = (island: Island, ahead = false) => {
     if (island.status !== 'idle') return
     island.status = 'loading'
     const id = island.entry.story.id
+    const priming = () => !disposed && !failed && !lost && island.status === 'loading' && !(ahead && !journey && awayFrom(island, window.scrollY) === 0)
     const importStart = performance.now()
     island.entry.story.scene().then(({ default: factory }) => {
       timed(`roles:${id}:import`, importStart)
@@ -329,7 +343,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
         const compileStart = performance.now()
         const built = island.scene
         compileFor(island, built.scene)
-          .then(() => primePipelines(renderer, built.scene, built.camera, compileTarget, () => !disposed && !failed && !lost && island.status === 'loading'))
+          .then(() => primePipelines(renderer, built.scene, built.camera, compileTarget, priming, ahead ? PRIME_AHEAD : PRIME_BUDGET))
           .then(() => {
             timed(`roles:${id}:compile`, compileStart)
             // The primed draws left shadow maps that hold one object each. The world's first frame draws its own.
@@ -338,16 +352,19 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
             if (island.status !== 'loading') return
             island.status = 'ready'
             start()
+            pump()
           })
       } catch (error) {
         console.warn(`[roles] ${island.entry.story.id} failed to build`, error)
         island.status = 'failed'
         onIslandFailed(island.entry.story.id)
+        pump()
       }
     }, (error) => {
       console.warn(`[roles] ${island.entry.story.id} failed to load`, error)
       island.status = 'failed'
       onIslandFailed(island.entry.story.id)
+      pump()
     })
   }
 
@@ -495,6 +512,50 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       targetLive = false
     }
     for (const island of islands.values()) dropShadowMaps(island)
+  }
+
+  /** The time of the last scroll event, and the timer that runs pump once the scroll has rested. */
+  let lastScroll = performance.now()
+  let restTimer = 0
+  /** Pixels between `island`'s slot and the viewport at `scroll`, 0 while any of the slot is inside. */
+  const awayFrom = (island: Island, scroll: number) => {
+    const top = island.page.top - scroll
+    return Math.max(0, top - height, -(top + island.page.height))
+  }
+  /**
+   * Starts the next scene's build, unless one is building. Builds that overlap share the shader compiler, and each
+   * of them then finishes later than it would alone. On the home page the next scene is the idle one nearest the
+   * viewport: it starts at once within LOAD_MARGIN, and within PREPARE_MARGIN while the page rests. Under an open
+   * journey it is the next role's, then the previous role's, while the page rests, so a switch finds its world built.
+   */
+  const pump = () => {
+    if (disposed || failed || lost || hidden || !compiled) return
+    for (const island of islands.values()) if (island.status === 'loading') return
+    const ahead = performance.now() - lastScroll >= REST_MS && !savesData()
+    if (journey) {
+      if (!ahead || !journey.ready) return
+      const at = entries.findIndex((entry) => entry.story.id === journey?.id)
+      for (const entry of [entries[at + 1], entries[at - 1]]) {
+        const island = entry && islands.get(entry.story.id)
+        if (island?.status === 'idle') { loadScene(island, true); return }
+      }
+      return
+    }
+    const scroll = window.scrollY
+    let next: Island | null = null
+    let away = Infinity
+    for (const island of islands.values()) {
+      if (island.status !== 'idle' || !island.slot) continue
+      const distance = awayFrom(island, scroll)
+      if (distance < away) { next = island; away = distance }
+    }
+    if (!next) return
+    if (away <= height * LOAD_MARGIN) loadScene(next)
+    else if (ahead && away <= height * PREPARE_MARGIN) loadScene(next, true)
+  }
+  const pumpAtRest = () => {
+    window.clearTimeout(restTimer)
+    restTimer = window.setTimeout(pump, REST_MS + 10)
   }
 
   /** The journey whose neighbours' modules and rooms were last requested. */
@@ -725,11 +786,12 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     // The rows: every visible slot's world in its own rectangle, forming from glyphs the first time it shows. They
     // draw whenever no journey covers the screen, and under a journey that is shrinking back into its row.
     if (!journey || closingId) {
+      let unbuilt = false
       for (const island of islands.values()) {
         if (!island.slot || island.status === 'failed' || island.entry.story.id === closingId) continue
         const rect = viewRect(island)
         if (!onScreen(rect, LOAD_MARGIN)) continue
-        if (island.status === 'idle') loadScene(island)
+        if (island.status === 'idle') unbuilt = true
         if (island.status !== 'ready' || !island.scene || !onScreen(rect)) continue
         if (!island.formed && island.formStart < 0) island.formStart = now
         const out = island.scene.update(frameFor(island, 'home', rect.width / Math.max(1, rect.height), () => 0, dt, now, 0, 0))
@@ -751,6 +813,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
         island.shadowed = true
         drawWorld(island, rect, { decode, gather, reveal: 0, base: 0, room: false })
       }
+      if (unbuilt) pump()
     }
 
     const open = journey ? islands.get(journey.id) ?? null : null
@@ -841,6 +904,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
         if (!journey.ready && out.ready && room.ready) {
           journey.ready = true
           journey.onReady()
+          pumpAtRest()
         }
       } else moving = true
     }
@@ -876,6 +940,8 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     compiled = true
     timed('roles:programs', bootStart)
     start()
+    pump()
+    pumpAtRest()
   }
   warming = requestAnimationFrame(awaitLinks)
 
@@ -958,7 +1024,12 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     }
   }
 
-  const onScroll = () => { scrolled = true; start() }
+  const onScroll = () => {
+    scrolled = true
+    lastScroll = performance.now()
+    pumpAtRest()
+    start()
+  }
   const onResize = () => measure()
   const onVisibility = () => { lastPaint = 0; if (!document.hidden) start() }
   const onLost = (event: Event) => {
@@ -999,6 +1070,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       attachSlot(island)
       measureSlot(island)
       start()
+      pumpAtRest()
     },
     measure,
     openJourney(id, options) {
@@ -1048,6 +1120,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       for (const island of islands.values()) measureSlot(island)
       lastPaint = 0
       start()
+      pumpAtRest()
     },
     command(name, value) {
       const island = journey ? islands.get(journey.id) : null
@@ -1065,6 +1138,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       cancelAnimationFrame(warming)
       cancelReserve?.()
       cancelWarm?.()
+      window.clearTimeout(restTimer)
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onResize)
       document.removeEventListener('visibilitychange', onVisibility)

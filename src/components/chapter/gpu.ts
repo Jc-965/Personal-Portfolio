@@ -110,7 +110,9 @@ const PRIME_LAYER = 31
 const PRIME_BATCH = 8
 const PRIME_LATE = 1.6
 /** Milliseconds after which primePipelines stops, so a slow renderer delays a scene by no more than this. */
-const PRIME_BUDGET = 700
+export const PRIME_BUDGET = 700
+/** Milliseconds of draws after which a frame's batch ends early, so one frame holds at most one slow first draw. */
+const PRIME_SLICE = 4
 
 /**
  * Draws one visible object for each distinct material of `scene` into `target` over several animation frames, and
@@ -118,16 +120,18 @@ const PRIME_BUDGET = 700
  * (a first visit) that takes about 30 ms per material, and Safari and Firefox hold the page for it when a canvas
  * presents, which measured 95 to 285 ms for a role world drawn whole in Safari. Drawn offscreen and a few per
  * frame, the same work no longer falls on one visible frame. The batch starts at one object, doubles after a frame that
- * arrived on time, and returns to one after a late frame, so a warm cache finishes in a few frames. The run stops
- * after PRIME_BUDGET ms, and the objects it did not reach draw cold. A software renderer never holds the display's
- * rate, so without the budget it would draw one object per frame to the end.
+ * arrived on time, and returns to one after a late frame, so a warm cache finishes in a few frames. A batch also
+ * ends once its draws have taken PRIME_SLICE ms, because a first draw that waits on a link can take 100 ms and
+ * several in one frame add up. The run stops after `budget` ms, and the objects it did not reach draw cold. A
+ * software renderer never holds the display's rate, so without the budget it would draw one object per frame to
+ * the end. A scene prepared ahead of need can pass a longer budget than PRIME_BUDGET.
  *
  * `target` must have the format and sample count of the target the scene draws into, because the pipeline state
  * depends on both. A hidden object is skipped, and its first show draws cold as before. After the run the scene's
  * shadow maps hold only the last object drawn, so the caller must redraw them. `alive` returning false ends the
  * run early. A draw that throws ends it too, because priming changes no result.
  */
-export function primePipelines(renderer: THREE.WebGLRenderer, scene: THREE.Object3D, camera: THREE.Camera, target: THREE.WebGLRenderTarget, alive: () => boolean): Promise<void> {
+export function primePipelines(renderer: THREE.WebGLRenderer, scene: THREE.Object3D, camera: THREE.Camera, target: THREE.WebGLRenderTarget, alive: () => boolean, budget = PRIME_BUDGET): Promise<void> {
   const shown = (object: THREE.Object3D) => {
     for (let at: THREE.Object3D | null = object; at; at = at.parent) if (!at.visible) return false
     return true
@@ -183,11 +187,15 @@ export function primePipelines(renderer: THREE.WebGLRenderer, scene: THREE.Objec
     let last = 0
     const step = (now: number) => {
       first ||= now
-      if (!queue.length || !alive() || now - first > PRIME_BUDGET) { resolve(); return }
+      if (!queue.length || !alive() || now - first > budget) { resolve(); return }
       if (last) batch = now - last > refreshInterval() * PRIME_LATE ? 1 : Math.min(PRIME_BATCH, batch * 2)
       last = now
       try {
-        for (let drawn = 0; drawn < batch && queue.length; drawn++) drawOne(queue.shift()!)
+        const began = performance.now()
+        for (let drawn = 0; drawn < batch && queue.length; drawn++) {
+          drawOne(queue.shift()!)
+          if (performance.now() - began > PRIME_SLICE) break
+        }
       } catch {
         resolve()
         return
@@ -227,12 +235,87 @@ const ENVIRONMENT_SIGMA = 0.04
 let sharedTexels: { data: Uint16Array; width: number; height: number } | null = null
 let warming: Promise<void> | null = null
 
+/** Resolves at the next animation frame, or in a task while the page is hidden and produces no frames. */
+const nextFrame = () => new Promise<void>((resolve) => {
+  if (document.hidden) window.setTimeout(resolve, 0)
+  else requestAnimationFrame(() => resolve())
+})
+
+/** Animation frames untilDrawn waits before it resolves regardless. */
+const DRAW_POLLS = 120
+
 /**
- * Builds the studio environment once, in a context of its own, and keeps its texels for createEnvironment. The
- * room's programs link in parallel before the build draws with them, so the build never waits on a cold shader
- * compile, which takes about 300 ms on the main thread when a stage builds the map itself. The promise resolves
- * when the texels are ready or the build has failed, and never rejects. After a failure each stage builds its own
- * map, as createEnvironment does without this call.
+ * Resolves once the GPU has run every command submitted so far, polled once per animation frame, or after
+ * DRAW_POLLS frames. A read from the context (a pixel read, a status) waits on the page's thread for the same
+ * commands, which takes 100 ms after draws with programs the driver has not drawn with before.
+ */
+function untilDrawn(renderer: THREE.WebGLRenderer): Promise<void> {
+  const gl = renderer.getContext() as WebGL2RenderingContext
+  if (typeof gl.fenceSync !== 'function') return Promise.resolve()
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+  if (!fence) return Promise.resolve()
+  // A fence is not submitted until a flush, and would never signal.
+  gl.flush()
+  return new Promise((resolve) => {
+    let polls = 0
+    const poll = () => {
+      if (++polls >= DRAW_POLLS || gl.isContextLost() || gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED) {
+        gl.deleteSync(fence)
+        resolve()
+      } else if (document.hidden) window.setTimeout(poll, 16)
+      else requestAnimationFrame(poll)
+    }
+    poll()
+  })
+}
+
+/** The cube size PMREMGenerator.fromScene uses when its caller passes none. */
+const PMREM_SIZE = 256
+
+/**
+ * Meshes that carry the materials PMREMGenerator draws with besides the scene's own: the blur, the GGX filter, and
+ * the background box. The generator creates them inside fromScene and draws with each at once, which waits for
+ * its link. They are private members of the generator, created here by the calls fromScene makes, so they can link
+ * with the room's programs before the build. Returns null where this three.js version keeps them elsewhere, and the
+ * build then waits on them.
+ */
+function generatorWarmups(pmrem: THREE.PMREMGenerator): THREE.Object3D | null {
+  const internals = pmrem as unknown as {
+    _setSize?: (size: number) => void
+    _allocateTargets?: () => THREE.WebGLRenderTarget
+    _blurMaterial?: THREE.Material | null
+    _ggxMaterial?: THREE.Material | null
+    _backgroundBox?: THREE.Mesh | null
+  }
+  try {
+    if (typeof internals._setSize !== 'function' || typeof internals._allocateTargets !== 'function' || internals._backgroundBox !== null) return null
+    internals._setSize(PMREM_SIZE)
+    // The call creates both filter materials and returns a target, which fromScene allocates again for itself.
+    internals._allocateTargets().dispose()
+    const background = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ name: 'PMREM.Background', side: THREE.BackSide, depthWrite: false, depthTest: false }))
+    internals._backgroundBox = background
+    // A program's key records whether its geometry has positions and normals. The generator draws both filters
+    // on planes with positions and no normals, and the background on this box.
+    const group = new THREE.Group()
+    const plane = new THREE.BufferGeometry()
+    plane.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3))
+    for (const material of [internals._blurMaterial, internals._ggxMaterial]) {
+      if (material) group.add(new THREE.Mesh(plane, material))
+    }
+    group.add(new THREE.Mesh(background.geometry, background.material))
+    return group
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Builds the studio environment once, in a context of its own, and keeps its texels for createEnvironment. Every
+ * program the build draws with links in parallel first and has its first use in a frame of its own, so the build
+ * never waits on a shader compile, which takes about 300 ms on the main thread when a stage builds the map itself.
+ * The context, the links, and the build each run in their own task. The promise resolves when the texels are ready
+ * or the build has failed, and never rejects. After a failure each stage builds its own map, as createEnvironment
+ * does without this call.
  */
 export function warmEnvironment(): Promise<void> {
   warming ??= (async () => {
@@ -244,16 +327,33 @@ export function warmEnvironment(): Promise<void> {
       renderer.outputColorSpace = THREE.LinearSRGBColorSpace
       renderer.toneMapping = THREE.NoToneMapping
       renderer.setClearColor(0x000000, 0)
+      timed('environment:context', start)
+      // Creating a context waits on the GPU process, so the links start in the next frame.
+      await nextFrame()
+      const linkStart = performance.now()
       const pmrem = new THREE.PMREMGenerator(renderer)
       const room = new RoomEnvironment()
+      const warmups = generatorWarmups(pmrem)
+      const camera = new THREE.PerspectiveCamera(90, 1, 0.1, 100)
       // A program's key depends on whether an offscreen target is bound, so the compile binds one, as the build does.
       const offscreen = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })
       renderer.setRenderTarget(offscreen)
-      const compiling = renderer.compileAsync(room, new THREE.PerspectiveCamera(90, 1, 0.1, 100))
+      const compiling: Promise<unknown>[] = [renderer.compileAsync(room, camera)]
+      if (warmups) compiling.push(renderer.compileAsync(warmups, camera))
       renderer.setRenderTarget(null)
       // compileAsync resolves before the links are done where the parallel compile extension is missing.
-      await Promise.all([compiling, untilLinked(renderer)])
+      await Promise.all([...compiling, untilLinked(renderer)])
+      // A program's first use reads its log and its uniform table. One per frame keeps each frame short.
+      for (const program of [...(renderer.info.programs ?? [])]) {
+        program.getUniforms()
+        await nextFrame()
+      }
+      timed('environment:links', linkStart)
+      const buildStart = performance.now()
       const environment = pmrem.fromScene(room, ENVIRONMENT_SIGMA)
+      timed('environment:build', buildStart)
+      // The read below waits for the build's draws. The fence waits for them without holding the page.
+      await untilDrawn(renderer)
       const { width, height } = environment
       const data = new Uint16Array(width * height * 4)
       await renderer.readRenderTargetPixelsAsync(environment, 0, 0, width, height, data)
