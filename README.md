@@ -60,37 +60,37 @@ A hidden Three.js scene with procedurally generated terrain that you can sculpt 
   <tr>
     <td valign="middle"><strong>ScottyLabs AI</strong><br/><sub>Head of Agent Engineering · Apr 2026 to Present</sub></td>
     <td align="center" valign="middle"><img title="Python · FastAPI · React · TypeScript · PostgreSQL" alt="Python, FastAPI, React, TypeScript, PostgreSQL" height="28" src="https://skillicons.dev/icons?i=py,fastapi,react,ts,postgresql" />&nbsp;<img title="LangGraph" alt="LangGraph" height="28" width="28" src="https://cdn.simpleicons.org/langchain/00A67E" /></td>
-    <td valign="middle">Lead 25 engineers as architect and principal author of Bark, CMU's campus AI assistant. Designed its LangGraph agent to fetch live campus data with only the tools each question needs, which cut input tokens by 44%. Engineered a streaming guard against prompt and secret leaks, and built persistent memory with pgvector retrieval.</td>
+    <td valign="middle">Lead 25 engineers as architect and principal author of Bark, Carnegie Mellon's campus AI assistant. Designed its LangGraph agent with dynamic MCP tool selection, reducing input tokens by 44%, and engineered its deterministic streaming guard and persistent memory.</td>
   </tr>
   <tr>
-    <td valign="middle"><strong>Blue Shield of California</strong><br/><sub>Software Engineer Intern · Summer 2026</sub></td>
+    <td valign="middle"><strong>Blue Shield of California</strong><br/><sub>Software Engineer Intern · Jun 2026 to Aug 2026</sub></td>
     <td align="center" valign="middle"><img title="Android · Kotlin · Security" alt="Android, Kotlin, Security" height="28" src="https://skillicons.dev/icons?i=androidstudio,kotlin" /></td>
-    <td valign="middle">Built a replay engine for 220+ API endpoints that uncovered authentication flaws in an Android app with 500K+ users. Moved authentication and credential management to the backend. Redesigned and shipped the billing and payment flows.</td>
+    <td valign="middle">Developed a request-replay engine that assessed service-token validation across 220+ API endpoints, uncovering authentication flaws in an Android app with 500K+ users. Redesigned and shipped the billing and payment workflows.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>Sorcea Labs</strong><br/><sub>Software Engineer Intern · Jan 2026 to May 2026</sub></td>
     <td align="center" valign="middle"><img title="Flutter · Dart" alt="Flutter, Dart" height="28" src="https://skillicons.dev/icons?i=flutter,dart" /></td>
-    <td valign="middle">Developed and modernized 12 core screens across six production releases of a Flutter skincare app with 10K+ users. Engineered debounced search across 80K+ products, built shade matching, and cut homepage load time by about 75%.</td>
+    <td valign="middle">Developed and modernized 12 core screens across six production releases of a Flutter skincare app with 10K+ users. Engineered debounced search across 80K+ products, built CIELAB shade matching, and reduced homepage load time by about 75%.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>CMUMaps</strong><br/><sub>Data &amp; Software Engineer · Sep 2025 to Apr 2026</sub></td>
     <td align="center" valign="middle"><img title="Python · AWS" alt="Python, AWS" height="28" src="https://skillicons.dev/icons?i=py,aws" />&nbsp;<img title="OpenStreetMap" alt="OpenStreetMap" height="28" width="28" src="https://cdn.simpleicons.org/openstreetmap/7EBC6F" />&nbsp;<img title="ArcGIS" alt="ArcGIS" height="28" width="28" src="https://cdn.simpleicons.org/arcgis/2C7AC3" /></td>
-    <td valign="middle">Built the Python geospatial pipeline that powers CMUMaps for 12K+ users. It turns 15K+ OpenStreetMap nodes and ArcGIS facility records into footprints, floor counts, and entrances for 74 campus buildings.</td>
+    <td valign="middle">Developed the Python geospatial ETL pipeline behind CMUMaps (12K+ users). It converts 15K+ OpenStreetMap nodes and ArcGIS facility records into footprints, floor counts, and entrances for 74 campus buildings.</td>
   </tr>
   <tr>
-    <td valign="middle"><strong>Game Creation Society</strong><br/><sub>Core Developer · Fall 2025</sub></td>
+    <td valign="middle"><strong>Game Creation Society</strong><br/><sub>Core Developer · Sep 2025 to Dec 2025</sub></td>
     <td align="center" valign="middle"><img title="Unreal Engine 5" alt="Unreal Engine 5" height="28" src="https://skillicons.dev/icons?i=unreal" /></td>
-    <td valign="middle">Built grappling, tethering, and combat for a local multiplayer game in Unreal Engine 5 Blueprints, keeping physics, collision feedback, and eliminations in sync.</td>
+    <td valign="middle">Implemented grappling, tethering, and combat systems for a local multiplayer game in Unreal Engine 5, integrating physics simulation, collision detection, and player elimination state.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>Coding Minds Academy</strong><br/><sub>Instructor · Jun 2025 to Feb 2026</sub></td>
     <td align="center" valign="middle"><img title="Python · C++ · JavaScript" alt="Python, C++, JavaScript" height="28" src="https://skillicons.dev/icons?i=py,cpp,js" /></td>
-    <td valign="middle">Designed and taught programming labs that help students put algorithms into practice, working through competitive problems in Python, C++, and JavaScript.</td>
+    <td valign="middle">Designed and taught a project-based programming curriculum in Python, C++, and JavaScript, focused on algorithms and competitive problem solving.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>SoftCom Lab, Cal Poly Pomona</strong><br/><sub>Machine Learning Research Intern · Jun 2023 to Aug 2024</sub></td>
     <td align="center" valign="middle"><img title="Python · OpenCV · NumPy" alt="Python, OpenCV, NumPy" height="28" src="https://skillicons.dev/icons?i=py,opencv,numpy" /></td>
-    <td valign="middle">Developed a computer vision model that assesses exercise form for Parkinson's care, reaching 95.4% mean accuracy in controlled video trials. First-authored a peer-reviewed paper on the research (CS &amp; IT-CSCP 2024).</td>
+    <td valign="middle">Developed a computer vision model for exercise-form assessment in Parkinson's care, achieving 95.4% mean accuracy in controlled video trials. First-authored a peer-reviewed paper on a mobile Parkinson's care platform (CS &amp; IT-CSCP 2024).</td>
   </tr>
 </table>
 
@@ -107,22 +107,22 @@ A hidden Three.js scene with procedurally generated terrain that you can sculpt 
   <tr>
     <td valign="middle"><strong>ParkiWell</strong></td>
     <td align="center" valign="middle"><img title="Flutter · Dart · Python · Supabase · PostgreSQL" alt="Flutter, Dart, Python, Supabase, PostgreSQL" height="28" src="https://skillicons.dev/icons?i=flutter,dart,py,supabase,postgresql" /></td>
-    <td valign="middle">An app for managing everyday life with Parkinson's. It includes symptom tracking, medication reminders, and guided speech and movement practice. Health records are encrypted on the phone and stay available offline, with optional account backup. A motion coach, still in development, uses the phone's camera to count reps and give live feedback, and camera footage stays on the device.</td>
+    <td valign="middle">A mobile health platform for people with Parkinson's disease. ParkiWell integrates symptom tracking, medication reminders, and guided speech and movement exercises in an offline-capable Flutter application whose interface accommodates tremor and slowed movement.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>Agoriai</strong></td>
     <td align="center" valign="middle"><img title="React · TypeScript · D3 · PostgreSQL" alt="React, TypeScript, D3, PostgreSQL" height="28" src="https://skillicons.dev/icons?i=react,ts,d3,postgresql" /></td>
-    <td valign="middle">A student career network for sharing interview experiences and finding peers through the companies they are connected to. A D3 graph shows those connections, and four visibility settings applied on the server control which details appear on posts and comments. Names are shared in messages only when both people agree.</td>
+    <td valign="middle">A student career network with configurable identity disclosure. Agoriai combines interview experiences, internship discussions, and company information in one platform. Students participate under a generated alias and decide when to disclose their identity.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>Tarocchi</strong></td>
     <td align="center" valign="middle"><img title="React · Vite · TypeScript · Tailwind CSS · Express" alt="React, Vite, TypeScript, Tailwind CSS, Express" height="28" src="https://skillicons.dev/icons?i=react,vite,ts,tailwind,express" /></td>
-    <td valign="middle">A tarot game with three spreads and five illustrated settings. A React reducer tracks the spread, scenes, and choices, and an Express backend sends the question, choices, and cards to Claude, which writes the reading.</td>
+    <td valign="middle">An interactive tarot game with branching scenes and AI-generated readings. Players pose a question, choose a spread, and progress through illustrated scenes led by a pixel-art guide. Claude then interprets the randomly drawn cards in light of the question and the player's choices.</td>
   </tr>
   <tr>
     <td valign="middle"><strong>MyCommunity</strong></td>
     <td align="center" valign="middle"><img title="Java · Android · Firebase" alt="Java, Android, Firebase" height="28" src="https://skillicons.dev/icons?i=java,androidstudio,firebase" /></td>
-    <td valign="middle">An Android prototype for finding Scout troops and planning community service. It is written in Java, with Google Maps, a Firebase troop data model, and a New York Times news feed with cached article images.</td>
+    <td valign="middle">An Android prototype for Scout troop discovery and community service planning. MyCommunity combines a troop map, service-organization listings, and current news in a single Android application. It is designed to help families locate troops and to give leaders a starting point for service projects.</td>
   </tr>
 </table>
 
