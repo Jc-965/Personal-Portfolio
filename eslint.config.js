@@ -7,8 +7,9 @@ import jsxA11y from 'eslint-plugin-jsx-a11y'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  // Not source we author/lint: build output, deps, vendored upstream, tooling dumps.
-  { ignores: ['dist', 'node_modules', 'react-bits-upstream', 'output', 'scripts', '*.config.*', '.remember', '.claude/worktrees/**', 'scrollcraft'] },
+  // Lint only the project's own code. ESLint does not read .gitignore, and the
+  // other folders at the root hold build output, dependencies, and local tools.
+  { ignores: ['*', '!src/', '!api/', '!tests/', '!scripts/', '!*.config.*'] },
   js.configs.recommended,
   {
     files: ['api/**/*.js'],
@@ -26,6 +27,14 @@ export default tseslint.config(
     files: ['tests/**/*.js'],
     languageOptions: {
       globals: globals.node,
+    },
+  },
+  {
+    // The measurement scripts also hand functions to Playwright, which runs
+    // them in the page.
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      globals: { ...globals.node, ...globals.browser },
     },
   },
   ...tseslint.configs.recommended,
@@ -47,8 +56,8 @@ export default tseslint.config(
 
       // Unused code is already enforced by tsc (noUnusedLocals/noUnusedParameters).
       '@typescript-eslint/no-unused-vars': 'off',
-      // React-Three-Fiber attaches many "unknown" DOM/three.js props (position,
-      // args, attach, …); this rule is not meaningful for r3f JSX.
+      // React Three Fiber elements take three.js props such as position, args,
+      // and attach, which this rule reports as unknown DOM attributes.
       'react/no-unknown-property': 'off',
 
       // Warnings in the editor. npm run lint allows no warnings, so CI still fails on them.
@@ -61,9 +70,11 @@ export default tseslint.config(
     },
   },
   {
-    // React Three Fiber is intentionally imperative: frame callbacks mutate
-    // Three.js uniforms/refs, and canvas interaction state is synchronized in
-    // effects. React Compiler's DOM-oriented purity rules misclassify these.
+    // The sketchbook's React Three Fiber code mutates three.js uniforms and refs
+    // in frame callbacks and syncs canvas interaction state in effects, which
+    // the React Compiler purity rules report. Its scene is a focusable
+    // role="application" element with pointer handlers, which the two jsx-a11y
+    // rules treat as a non-interactive element.
     files: ['src/components/SketchbookTerrain/**/*.{ts,tsx}'],
     rules: {
       'react-hooks/immutability': 'off',
@@ -73,7 +84,7 @@ export default tseslint.config(
     },
   },
   {
-    // This module exports the provider and its paired consumer hook by design.
+    // The module exports the provider together with its hook.
     files: ['src/context/GyroscopeContext.tsx'],
     rules: {
       'react-refresh/only-export-components': 'off',

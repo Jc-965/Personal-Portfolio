@@ -1,10 +1,10 @@
 import { defineConfig, type Connect } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// Vite's dev/preview servers do no directory-index resolution for public/, so
-// the SPA fallback swallows the static case-study URLs (/projects/<name>/) and
-// serves the portfolio instead. Rewrite extensionless /projects paths to their
-// index.html. Vercel resolves these natively in production — dev-only shim.
+// The dev and preview servers do not resolve directory indexes in public/, so
+// their SPA fallback serves the portfolio for the static case-study URLs
+// (/projects/<name>/). Rewrite extensionless /projects paths to their
+// index.html. Vercel resolves these paths itself in production.
 const projectsIndexRewrite: Connect.NextHandleFunction = (req, _res, next) => {
   const url = (req.url ?? '').split('?')[0]
   if ((url === '/projects' || url.startsWith('/projects/')) && !/\.[a-z0-9]+$/i.test(url)) {
@@ -30,17 +30,17 @@ export default defineConfig({
     target: 'es2020',
     minify: 'esbuild',
     cssMinify: true,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         chunkFileNames: 'assets/[name]-[hash].js',
         assetFileNames: 'assets/[name]-[hash][extname]',
         manualChunks(id) {
-          // The roles stage, the project stages, and the hidden Sketchbook
+          // The roles stage, the project stages, and the hidden sketchbook
           // import the full three.js package entry. One named chunk holds it,
-          // so each of them shares a single copy and the entry chunk, whose
-          // hero uses raw WebGL2, never includes it.
+          // so they share a single copy and the entry chunk, whose hero uses
+          // raw WebGL2, never includes it.
           if (id.includes('/node_modules/three/build/three.module.js')) {
-            return 'three-sketchbook'
+            return 'three'
           }
         },
       },

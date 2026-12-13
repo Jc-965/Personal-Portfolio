@@ -4,7 +4,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    # Batch related bumps so the PR stream stays quiet.
+    # Group minor and patch updates into one pull request.
     groups:
       minor-and-patch:
         update-types:

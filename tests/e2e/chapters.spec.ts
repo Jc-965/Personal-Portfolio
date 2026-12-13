@@ -1,30 +1,12 @@
-import { expect, test, type Page } from '@playwright/test'
-import AxeBuilder from '@axe-core/playwright'
+import { expect, test } from '@playwright/test'
 import { CHAPTERS } from '../../src/content/chapters/index.ts'
+import { expectNoSeriousAxeViolations, showChapterStart, withoutWebGL2 } from './helpers'
 
 /**
  * Every generic chapter (src/content/chapters) behaves as the ParkiWell teardown does: the home page holds its
  * arrival as a preview that opens the journey at /<id>, Back returns to the preview, a direct load opens the
  * journey alone, reduced motion stacks the acts, and a missing WebGL2 context shows the story's poster.
  */
-
-/** Puts the top of the chapter's track at the top of the viewport, where its arrival copy is shown. */
-const showChapterStart = async (page: Page, id: string) => {
-  await page.locator('#projects').scrollIntoViewIfNeeded()
-  const chapter = page.locator(`#project-${id}`)
-  await chapter.evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY, behavior: 'instant' }))
-  return chapter
-}
-
-const withoutWebGL2 = async (page: Page) => {
-  await page.addInitScript(() => {
-    const getContext = HTMLCanvasElement.prototype.getContext
-    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
-      if (type === 'webgl2') return null
-      return Reflect.apply(getContext, this, [type, ...args])
-    } as typeof getContext
-  })
-}
 
 for (const story of Object.values(CHAPTERS)) {
   const { id, name } = story
@@ -103,8 +85,6 @@ for (const story of Object.values(CHAPTERS)) {
   test(`the ${name} chapter passes serious accessibility checks`, async ({ page }) => {
     await page.goto('/')
     await showChapterStart(page, id)
-    const results = await new AxeBuilder({ page }).include(`#project-${id}`).analyze()
-    const blocking = results.violations.filter(({ impact }) => impact === 'serious' || impact === 'critical')
-    expect(blocking, blocking.map(({ id: rule, help }) => `${rule}: ${help}`).join('\n')).toEqual([])
+    await expectNoSeriousAxeViolations(page, `#project-${id}`)
   })
 }

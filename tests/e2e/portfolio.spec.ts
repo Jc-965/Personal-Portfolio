@@ -1,29 +1,10 @@
-import { expect, test, type Page } from '@playwright/test'
-import AxeBuilder from '@axe-core/playwright'
-
-const expectNoSeriousAxeViolations = async (page: Page) => {
-  const results = await new AxeBuilder({ page }).analyze()
-  const blocking = results.violations.filter(({ impact }) => impact === 'serious' || impact === 'critical')
-  expect(blocking, blocking.map(({ id, help }) => `${id}: ${help}`).join('\n')).toEqual([])
-}
-
-/**
- * Puts the top of the ParkiWell track at the top of the viewport. The chapter
- * heading is in the arrival act, which is visible only at the start of the
- * track, and scrollIntoViewIfNeeded centres the tall #projects section deep
- * inside the track.
- */
-const showTeardownStart = async (page: Page) => {
-  await page.locator('#projects').scrollIntoViewIfNeeded()
-  const chapter = page.locator('#project-parkiwell')
-  await chapter.evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY, behavior: 'instant' }))
-  return chapter
-}
+import { expect, test } from '@playwright/test'
+import { expectNoSeriousAxeViolations, showChapterStart, withoutWebGL2 } from './helpers'
 
 test('portfolio renders immediately with recruiter contact paths', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('h1.hero__name')).toContainText('Jesse Chen')
-  // Recruiter contact paths live in the footer (hero quick links were removed).
+  // The contact links are in the footer.
   await expect(page.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', /github\.com/)
   await expect(page.getByRole('link', { name: 'LinkedIn' })).toHaveAttribute('href', /linkedin\.com/)
   await expect(page.getByRole('button', { name: 'Send an email' })).toBeVisible()
@@ -53,17 +34,17 @@ test('first load does not fetch constellation, sketchbook, or project feature ch
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await page.waitForTimeout(1200)
 
-  // The roles stage chunk and the three.js engine it imports load in an idle
-  // period after the load event (RolesSection), so the first scroll does not
-  // wait for them. The stage itself boots once the page has gone quiet, two
-  // seconds or more after the load event, which is after this window. Every
-  // other feature chunk below the fold stays behind a scroll.
+  // RolesSection requests the roles stage chunk and the three.js chunk in an
+  // idle period after the load event, so the first scroll does not wait for
+  // them. It boots the stage once the page has gone quiet, more than two
+  // seconds after the load event and so after this window. Every other feature
+  // chunk below the fold waits for a scroll.
   expect(requested.some((url) => /Sketchbook|firebase|Constellation|TeardownCanvas|ChapterCanvas|\/ParkiWell\/hd\/|\/(Agoriai|Tarocchi|MyCommunity)\/chapter\/|\/roles\//.test(url))).toBe(false)
 })
 
 test('every project is told as a chapter without case-study links', async ({ page }) => {
   await page.goto('/')
-  const chapter = await showTeardownStart(page)
+  const chapter = await showChapterStart(page, 'parkiwell')
   const projects = page.locator('#projects')
   await expect(chapter.getByRole('heading', { name: 'ParkiWell', exact: true })).toBeVisible()
   await expect(projects.locator('a[href^="/projects/"]')).toHaveCount(0)
@@ -105,13 +86,7 @@ test('reduced motion uses a single-screen opening and reachable content', async 
 })
 
 test('a missing WebGL context leaves a readable, usable landing page', async ({ page }) => {
-  await page.addInitScript(() => {
-    const getContext = HTMLCanvasElement.prototype.getContext
-    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
-      if (type === 'webgl2') return null
-      return Reflect.apply(getContext, this, [type, ...args])
-    } as typeof getContext
-  })
+  await withoutWebGL2(page)
   await page.goto('/')
   await expect(page.locator('.hero')).toHaveClass(/hero--fallback/)
   await expect(page.locator('.hero__claim')).toBeInViewport()
@@ -120,7 +95,7 @@ test('a missing WebGL context leaves a readable, usable landing page', async ({ 
 
 test('the ParkiWell teardown keeps its whole story in the DOM', async ({ page }) => {
   await page.goto('/')
-  const chapter = await showTeardownStart(page)
+  const chapter = await showChapterStart(page, 'parkiwell')
   await expect(chapter.getByRole('heading', { name: 'ParkiWell', exact: true })).toBeVisible()
   for (const text of [
     'An app for managing everyday life with Parkinson’s.',
@@ -136,7 +111,7 @@ test('the ParkiWell teardown keeps its whole story in the DOM', async ({ page })
 
 test('the phone opens the ParkiWell journey and Back returns to the home preview', async ({ page }) => {
   await page.goto('/')
-  const chapter = await showTeardownStart(page)
+  const chapter = await showChapterStart(page, 'parkiwell')
   await chapter.getByRole('button', { name: /open the teardown/ }).click()
   await expect(page).toHaveURL(/\/parkiwell$/)
   await expect(page.locator('html')).toHaveClass(/journey-open/)
@@ -166,13 +141,7 @@ test('focus on a teardown link scrolls the journey to its close act', async ({ p
 })
 
 test('without WebGL2 the teardown keeps its pin and shows the DOM stage', async ({ page }) => {
-  await page.addInitScript(() => {
-    const getContext = HTMLCanvasElement.prototype.getContext
-    HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
-      if (type === 'webgl2') return null
-      return Reflect.apply(getContext, this, [type, ...args])
-    } as typeof getContext
-  })
+  await withoutWebGL2(page)
   await page.goto('/')
   await page.locator('#projects').scrollIntoViewIfNeeded()
   const chapter = page.locator('#project-parkiwell')
@@ -201,7 +170,5 @@ test('the teardown chapter passes serious accessibility checks', async ({ page }
   await page.goto('/')
   await page.locator('#projects').scrollIntoViewIfNeeded()
   await page.locator('#project-parkiwell').scrollIntoViewIfNeeded()
-  const results = await new AxeBuilder({ page }).include('#project-parkiwell').analyze()
-  const blocking = results.violations.filter(({ impact }) => impact === 'serious' || impact === 'critical')
-  expect(blocking, blocking.map(({ id, help }) => `${id}: ${help}`).join('\n')).toEqual([])
+  await expectNoSeriousAxeViolations(page, '#project-parkiwell')
 })
