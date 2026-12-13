@@ -1,3 +1,6 @@
+// Fail a production build that is missing the Firebase settings. Vercel sets
+// VERCEL_ENV=production for production deployments, and
+// REQUIRE_PRODUCTION_ENV=1 runs the same check for any other build.
 const isProductionDeploy = process.env.VERCEL_ENV === 'production' || process.env.REQUIRE_PRODUCTION_ENV === '1'
 
 if (!isProductionDeploy) {

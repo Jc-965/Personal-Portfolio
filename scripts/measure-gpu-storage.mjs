@@ -1,9 +1,15 @@
 import { chromium } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
+import { scrollThrough, stubApi, waitForStageGl } from './perf-helpers.mjs'
 
-// Counts requested WebGL2 texture/renderbuffer storage, not driver/process RAM.
-// WeakMaps avoid keeping deleted GPU objects alive. Default canvas buffers,
-// geometry, shaders, browser caches and driver padding are excluded.
+// Records the WebGL2 texture and renderbuffer storage each canvas requests, at
+// the ParkiWell preview and again after scrolling away from it.
+// Usage: node scripts/measure-gpu-storage.mjs <output-directory> [url ...]
+
+// Runs in the page before any script. It counts the bytes that texture and
+// renderbuffer storage calls request, which is not driver or process memory.
+// Default canvas buffers, geometry, shaders, browser caches, and driver padding
+// are left out. The maps are weak so that deleted GPU objects can be collected.
 function instrumentStorage() {
   const contexts = []
   window.__gpuStorage = contexts
@@ -115,17 +121,17 @@ const results = []
 try {
   for (const url of urls) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
-    await context.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }))
+    await stubApi(context)
     const page = await context.newPage()
     await page.addInitScript(instrumentStorage)
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
     await page.goto(url)
     await page.locator('#projects').scrollIntoViewIfNeeded()
-    await page.locator('#project-parkiwell').evaluate(el => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY + (el.clientHeight - innerHeight) * 0.7, behavior: 'instant' }))
-    await page.waitForFunction(() => document.querySelector('#project-parkiwell')?.classList.contains('is-gl'), null, { timeout: 60000 })
-    // Give every preloaded scene time to finish its upload queue, then require
-    // stable storage across consecutive observations.
+    await scrollThrough(page.locator('#project-parkiwell'), 0.7)
+    await waitForStageGl(page, '#project-parkiwell', 60000)
+    // Give every preloaded scene time to finish its upload queue, then take
+    // readings until two in a row match, at most ten.
     await page.waitForTimeout(6000)
     let last = ''
     for (let i = 0; i < 10; i++) {

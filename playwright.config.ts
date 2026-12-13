@@ -4,7 +4,7 @@ export default defineConfig({
   testDir: './tests/e2e',
   outputDir: './output/playwright-results',
   fullyParallel: true,
-  // CI renders WebGL on the CPU; concurrent worlds contend for the same runner.
+  // CI renders WebGL on the CPU, so parallel workers would compete for the runner's cores.
   workers: process.env.CI ? 1 : undefined,
   timeout: process.env.CI ? 90_000 : 30_000,
   expect: { timeout: process.env.CI ? 15_000 : 5_000 },

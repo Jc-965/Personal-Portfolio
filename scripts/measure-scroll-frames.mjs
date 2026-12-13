@@ -1,14 +1,15 @@
 import { chromium, firefox, webkit } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
+import { gpuRenderer, quantile, scrollThrough, stubApi, waitForStageGl } from './perf-helpers.mjs'
 
 // Drives a production preview through real interactions in a headed browser on the hardware GPU and records frame
 // pacing for each one: wheel scrolling through the hero, the Journey list, and the Projects section, opening and
 // scrolling a project journey, and opening and switching a role journey. The window must stay visible and
 // uncovered while it runs. Usage: node scripts/measure-scroll-frames.mjs <output-directory> <url>
+// PERF_SCENARIOS records only the named scenarios, separated by commas, and PERF_RUNS repeats the whole run.
 // PERF_BROWSER=firefox or PERF_BROWSER=webkit measures that engine in place of Chrome. Install the two builds once
 // with `npx playwright install firefox webkit`. PERF_HEADLESS=1 opens no window. Headless Chrome and headless
-// Firefox draw the page in software, so their frame rates are not a real window's, and headless WebKit keeps the
-// GPU.
+// Firefox draw the page in software, so their frame rates are not a real window's. Headless WebKit keeps the GPU.
 // PERF_CPU=4 slows the main thread by that factor, to stand in for a slower processor. PERF_DEVICE=phone uses a
 // phone viewport with touch input, where the page scrolls natively. Neither changes the GPU, which Chrome cannot
 // slow down. Both need Chrome's debugging protocol.
@@ -93,7 +94,7 @@ function probe() {
       }
     }).observe({ type: 'long-animation-frame', buffered: true })
   } catch {
-    // The long-animation-frame entry type is optional.
+    // Only Chromium reports long animation frames.
   }
   try {
     new PerformanceObserver((list) => {
@@ -104,12 +105,6 @@ function probe() {
   }
 }
 
-const median = (values) => {
-  if (values.length === 0) return 0
-  const sorted = [...values].sort((a, b) => a - b)
-  return sorted[Math.floor(sorted.length / 2)]
-}
-const quantile = (sorted, q) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] ?? 0
 const round = (value, digits = 1) => Number(value.toFixed(digits))
 
 /** Frame pacing between two page times. A dropped frame is a display refresh that passed with no frame. */
@@ -157,8 +152,7 @@ try {
     const context = await browser.newContext(phone
       ? { viewport: { width: 412, height: 839 }, deviceScaleFactor: 2.625, isMobile: true, hasTouch: true }
       : { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
-    // Never write visitor data during measurement.
-    await context.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }))
+    await stubApi(context)
     const page = await context.newPage()
     const errors = []
     page.on('pageerror', (error) => errors.push(error.message))
@@ -231,8 +225,8 @@ try {
 
     // A project journey: land on the ParkiWell preview, press into the phone, scroll the journey, and leave.
     const parkiwell = page.locator('#project-parkiwell')
-    await parkiwell.evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY + (el.clientHeight - innerHeight) * 0.7, behavior: 'instant' }))
-    await page.waitForFunction(() => document.querySelector('#project-parkiwell')?.classList.contains('is-gl'), null, { timeout: 60_000 })
+    await scrollThrough(parkiwell, 0.7)
+    await waitForStageGl(page, '#project-parkiwell', 60_000)
     await page.waitForTimeout(3000)
     await scenario('open-project-journey', async () => {
       await (phone ? parkiwell.locator('.teardown__open').tap() : parkiwell.locator('.teardown__open').click())
@@ -274,12 +268,10 @@ try {
     const measures = await page.evaluate(() => performance.getEntriesByType('measure')
       .filter((entry) => /^(chapter|roles):/.test(entry.name))
       .map((entry) => ({ name: entry.name, start: Math.round(entry.startTime), ms: Math.round(entry.duration) })))
-    const gpu = await page.evaluate(() => {
-      const gl = document.createElement('canvas').getContext('webgl2')
-      const debug = gl?.getExtension('WEBGL_debug_renderer_info')
-      return gl && debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : 'unknown'
-    })
-    const refreshMs = median(state.frames.slice(1).map((time, index) => time - state.frames[index]))
+    const gpu = await gpuRenderer(page)
+    // Most frames arrive on time, so the median frame interval of the run is the display's refresh interval.
+    const intervals = state.frames.slice(1).map((time, index) => time - state.frames[index]).sort((a, b) => a - b)
+    const refreshMs = quantile(intervals, 0.5)
     const summary = Object.fromEntries(windows.map(({ name, from, to }) => [name, summarise(state, refreshMs, from, to)]))
     results.push({ run, engine, device: phone ? 'phone' : 'desktop', cpuRate, refreshHz: round(1000 / refreshMs), gpu, summary, measures, errors })
     for (const [name, stats] of Object.entries(summary)) {

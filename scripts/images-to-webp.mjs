@@ -1,19 +1,24 @@
-// Convert every JPG under public/ to WebP and delete the JPG original —
-// the site references .webp directly (WindowFrame et al.), so JPGs are only
-// a temporary drop-in format. Workflow for new screenshots:
-//   1. drop the .jpg/.jpeg export into public/<project>/
-//   2. npm run images:webp
-//   3. reference the .webp path in the component
+// Convert every JPG under public/ to WebP and delete the JPG. The site
+// references .webp files, so a JPG is only a drop-in format for a new
+// screenshot:
+//   1. Put the .jpg or .jpeg export in public/<project>/.
+//   2. Run npm run images:webp.
+//   3. Reference the .webp path in the code.
+// Social preview images stay JPEG because LinkedIn does not render WebP
+// previews: public/og-image.jpg, and the og.jpg files that
+// generate-project-pages.mjs writes under public/projects/.
 import { readdirSync, statSync, unlinkSync } from 'node:fs'
 import { join, extname } from 'node:path'
 import sharp from 'sharp'
 
 const ROOT = 'public'
+const SKIPPED = new Set([join(ROOT, 'og-image.jpg'), join(ROOT, 'projects')])
 
 function walk(dir) {
   const out = []
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry)
+    if (SKIPPED.has(full)) continue
     if (statSync(full).isDirectory()) out.push(...walk(full))
     else if (/\.jpe?g$/i.test(extname(full))) out.push(full)
   }
@@ -37,7 +42,7 @@ await Promise.all(
     const after = statSync(dest).size
     originalTotal += before
     webpTotal += after
-    unlinkSync(src) // webp verified written above; original no longer needed
+    unlinkSync(src)
     console.log(`${src} → ${dest}  (${(before / 1024) | 0}KB → ${(after / 1024) | 0}KB, jpg removed)`)
   }),
 )

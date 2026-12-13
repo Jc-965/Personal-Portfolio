@@ -1,8 +1,12 @@
 import { chromium } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
+import { gpuRenderer, quantile, scrollThrough, stubApi, waitForStageGl } from './perf-helpers.mjs'
 
-// Run against a production preview. Keep viewport, sampling time and browser
-// identical between builds; this is a local benchmark, not a Lighthouse score.
+// Samples main-thread work, frame callbacks, draw calls, and heap on the landing
+// page and the ParkiWell preview, on desktop and phone viewports. Run it against
+// a production preview, and compare builds only with the same viewport, sampling
+// time, and browser. Usage: node scripts/benchmark-performance.mjs <output-directory>
+// with PERF_URL for the site and PERF_RUNS for the number of runs per device.
 const baseURL = process.env.PERF_URL || 'http://127.0.0.1:4397'
 const output = process.argv[2] || 'output/playwright/performance/current'
 const runs = Number(process.env.PERF_RUNS || 3)
@@ -24,18 +28,21 @@ let gpu = null
 function frameStats(intervals) {
   if (intervals.length === 0) return { count: 0 }
   const sorted = [...intervals].sort((a, b) => a - b)
-  const at = (quantile) => sorted[Math.min(sorted.length - 1, Math.floor(quantile * sorted.length))]
-  const medianMs = at(0.5)
+  const medianMs = quantile(sorted, 0.5)
   return {
     count: sorted.length,
     medianMs,
-    p95Ms: at(0.95),
-    p99Ms: at(0.99),
+    p95Ms: quantile(sorted, 0.95),
+    p99Ms: quantile(sorted, 0.99),
     maxMs: sorted[sorted.length - 1],
     late: sorted.filter((ms) => ms > medianMs * 1.5).length,
   }
 }
 
+/**
+ * Runs in the page before any script. Counts frame callbacks, WebGL draw calls, the pixels the cursor canvas clears,
+ * and long tasks, and with PERF_GPU=1 also records frame intervals and long animation frames.
+ */
 function instrument({ hardware }) {
   const stats = { raf: 0, clears: 0, clearPixels: 0, draws: 0, longTasks: 0, longTaskMs: 0 }
   window.__perf = stats
@@ -78,6 +85,10 @@ function instrument({ hardware }) {
   }).observe({ type: 'long-animation-frame', buffered: true })
 }
 
+/**
+ * Measure two seconds of the current page and rewrite the results file with the new sample. The first run also saves
+ * a screenshot.
+ */
 async function sample(page, cdp, name, run, device, readyMs = null) {
   await cdp.send('HeapProfiler.collectGarbage')
   const before = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(({ name, value }) => [name, value]))
@@ -130,9 +141,8 @@ try {
       const context = await browser.newContext(device === 'desktop'
         ? { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }
         : { viewport: { width: 393, height: 851 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
-      // Never write visitor data during measurement, and make external services
-      // deterministic. Font responses remain real and are allowed to finish.
-      await context.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }))
+      // Fonts still load from the network and are allowed to finish.
+      await stubApi(context)
       const page = await context.newPage()
       const errors = []
       page.on('pageerror', error => errors.push(error.message))
@@ -140,23 +150,15 @@ try {
       const cdp = await context.newCDPSession(page)
       await cdp.send('Performance.enable')
       // The renderer name in the results shows whether the run reached the hardware GPU.
-      if (hardware && gpu === null) {
-        gpu = await page.evaluate(() => {
-          const gl = document.createElement('canvas').getContext('webgl2')
-          const info = gl && gl.getExtension('WEBGL_debug_renderer_info')
-          const name = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown'
-          if (gl) gl.getExtension('WEBGL_lose_context')?.loseContext()
-          return name
-        })
-      }
+      if (hardware && gpu === null) gpu = await gpuRenderer(page)
       await page.goto(baseURL)
       await page.evaluate(() => document.fonts.ready)
       await page.waitForTimeout(3500)
       await sample(page, cdp, 'landing', run, device)
       const previewStarted = performance.now()
       await page.locator('#projects').scrollIntoViewIfNeeded()
-      await page.locator('#project-parkiwell').evaluate(el => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY, behavior: 'instant' }))
-      await page.waitForFunction(() => document.querySelector('#project-parkiwell')?.classList.contains('is-gl'), null, { timeout: 30000 })
+      await scrollThrough(page.locator('#project-parkiwell'))
+      await waitForStageGl(page, '#project-parkiwell', 30000)
       const previewReadyMs = performance.now() - previewStarted
       await page.waitForTimeout(3500)
       if (device === 'desktop') await page.mouse.move(1100, 700)

@@ -1,8 +1,13 @@
 import { chromium } from '@playwright/test'
 import sharp from 'sharp'
 import { mkdir, writeFile } from 'node:fs/promises'
-// Compare settled production pages. Animated content may differ in phase; retain
-// screenshots and layout state for review rather than treating them as baselines.
+import { scrollThrough, stubApi, waitForStageGl } from './perf-helpers.mjs'
+
+// Screenshot the same settled views of two production builds and report how much
+// they differ. Animated content can differ in phase between the builds, so the
+// screenshots and layout state are kept for review, and they are not baselines.
+// Usage: node scripts/compare-performance-visuals.mjs <output-directory> <before-url> <after-url>
+// PERF_CASES picks cases by name, separated by commas.
 const output = process.argv[2] || 'output/playwright/performance/visuals'
 const urls = process.argv.slice(3)
 if (urls.length !== 2) throw new Error('Provide before and after production URLs after the output directory.')
@@ -30,7 +35,7 @@ try {
         const context = await browser.newContext(device === 'desktop'
           ? { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 }
           : { viewport: { width: 393, height: 851 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
-        await context.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }))
+        await stubApi(context)
         const page = await context.newPage()
         const errors = []
         page.on('pageerror', error => errors.push(error.message))
@@ -38,13 +43,11 @@ try {
         await page.evaluate(() => document.fonts.ready)
         if (scenario.path === '/') await page.locator('#projects').scrollIntoViewIfNeeded()
         const section = page.locator(scenario.selector)
-        await section.evaluate((el, progress) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY + (el.clientHeight - innerHeight) * progress, behavior: 'instant' }), scenario.progress)
-        if (scenario.selector.startsWith('#project-')) {
-          await page.waitForFunction(selector => document.querySelector(selector)?.classList.contains('is-gl'), scenario.selector, { timeout: 60000 })
-        }
+        await scrollThrough(section, scenario.progress)
+        if (scenario.selector.startsWith('#project-')) await waitForStageGl(page, scenario.selector, 60000)
         await page.waitForTimeout(8000)
-        // Re-land after font/content layout has settled, identically in both builds.
-        await section.evaluate((el, progress) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY + (el.clientHeight - innerHeight) * progress, behavior: 'instant' }), scenario.progress)
+        // Scroll again once fonts and content have settled, the same way in both builds.
+        await scrollThrough(section, scenario.progress)
         await page.waitForTimeout(2500)
         states.push(await section.evaluate(el => ({ y: scrollY, height: el.clientHeight, classes: el.className, act: el.dataset.act })))
         const path = `${output}/${device}-${scenario.name}-${version === 0 ? 'before' : 'after'}.png`
@@ -53,6 +56,7 @@ try {
         if (errors.length) throw new Error(errors.join('\n'))
         await context.close()
       }
+      // A channel value counts as changed when it differs by more than 16 of 255.
       let sum = 0, changed = 0
       for (let i = 0; i < images[0].data.length; i++) {
         const delta = Math.abs(images[0].data[i] - images[1].data[i])
