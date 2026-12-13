@@ -1,5 +1,6 @@
 /**
- * Curriculum design and teaching, grounded in portfolio.json. No student outcome metrics are claimed.
+ * Curriculum design and teaching at Coding Minds Academy, grounded in portfolio.json. No student outcome or metric
+ * is claimed.
  */
 import type { RoleStory } from '../../components/roles/types.ts'
 
@@ -21,31 +22,42 @@ export const CODING_MINDS: RoleStory = {
       span: 2.6,
       eyebrow: 'learning by building',
       lines: [
-        'Designed the curriculum around structured coding labs, turning algorithm concepts into programs students could write and run themselves.',
+        'Designed the curriculum around structured coding labs that turn algorithm concepts into programs students write and run themselves.',
         'Each lesson connects the idea behind an algorithm to the code that makes it work.',
       ],
+      // The first value is the algorithm the scene draws by default.
       choices: [
         { label: 'Bubble sort', command: 'algorithm', value: 'sort' },
         { label: 'Breadth-first search', command: 'algorithm', value: 'bfs' },
         { label: 'Binary search', command: 'algorithm', value: 'search' },
       ],
       callouts: [
-        { text: 'Choose a book to change the language', anchor: 'books' },
-        { text: 'Tap the chalk to try another input', anchor: 'chalk' },
+        { text: 'Scroll to step the algorithm', anchor: 'diagram' },
+        { text: 'The marker follows the line that runs', anchor: 'code' },
       ],
     },
     {
       key: 'impact',
-      span: 1.6,
+      span: 1.8,
       eyebrow: 'putting ideas into practice',
-      lines: ['Taught the labs with a focus on problem solving: choosing an approach, writing the code, and understanding why it works.'],
-      callouts: [],
+      lines: [
+        'Taught at Coding Minds Academy from June 2025 to February 2026.',
+        'Each lab turns an algorithm concept into a program the student writes and runs, in Python, C++, or JavaScript.',
+      ],
+      callouts: [
+        { text: 'The result of the run, checked', anchor: 'tick' },
+        { text: 'The languages students build in', anchor: 'languages' },
+      ],
     },
   ],
-  restLocal: [0.6, 0.6, 0.5],
-  room: { src: '/roles/rooms/coding-minds.webp', focusX: 0.35 },
+  restLocal: [0.6, 0.86, 0.9],
   panels: [],
+  // Yellow chalk glyphs as the board forms.
+  look: { tint: [0.92, 0.67, 0.12] },
   links: [],
-  poster: { src: '/roles/coding-minds/poster.webp', alt: 'A cutaway classroom with bubble sort code on the chalkboard, chalk bars mid-sort in front of it, desks, an ACSL pennant, and a stack of Python, C++, and JavaScript books' },
-  scene: () => import('../../components/roles/scenes/coding-minds.ts'),
+  poster: {
+    src: '/roles/coding-minds/poster.webp',
+    alt: 'A slate blackboard in an oak frame with a bubble sort lesson in chalk: bars of different heights with one pair in yellow and the sorted ones in blue, the Python for it beside them, and chalk, a felt eraser, and a pointer on the ledge',
+  },
+  scene: () => import('../../components/roles/worlds/coding-minds.ts'),
 }

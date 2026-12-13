@@ -1,7 +1,7 @@
 /**
  * The contract between the Journey section's engine (RolesSection, RolesStage) and one role: its story (copy, acts,
- * room, poster) and its scene module (the role's 3D world posed for a frame). The engine owns the rows, the journey
- * view, the renderer, the glyph room composite, and the copy. A scene owns its world.
+ * poster) and its scene module (the role's 3D world posed for a frame). The engine owns the rows, the journey view,
+ * the renderer, the glyph composite, and the copy. A scene owns its world.
  */
 import type * as THREE from 'three'
 
@@ -32,20 +32,12 @@ export interface RoleStory {
   acts: RoleAct[]
   /** Per act, the local at which its finished state rests, for the wheel detents. */
   restLocal: number[]
-  /**
-   * The photograph printed as the journey's glyph room behind the island, its focus x (0 to 1) kept in frame, and
-   * the lightness range that maps to the glyph ramp, [0.06, 0.6] when unset.
-   */
-  room: { src: string; focusX: number; levels?: readonly [number, number] }
   /** Labels the scene's panels carry, in panel order. */
   panels: string[]
   links: { label: string; href: string }[]
   credit?: string
-  /**
-   * The journey room's colour: `tint` is the linear colour of the glyph decode and the room's edge floor (the role's
-   * accent when unset), and `grade` scales the room's glyph ink per channel (1, 1, 1 when unset).
-   */
-  look?: { tint?: readonly [number, number, number]; grade?: readonly [number, number, number] }
+  /** The linear colour of the glyphs the world forms from and dissolves into. The role's accent when unset. */
+  look?: { tint?: readonly [number, number, number] }
   /** A still of the island for reduced motion and the WebGL fallback. */
   poster: { src: string; alt: string }
   scene: () => Promise<{ default: IslandFactory }>
@@ -120,9 +112,8 @@ export interface IslandOutput {
 
 export interface IslandContext {
   renderer: THREE.WebGLRenderer
-  environment: THREE.Texture
-  /** Loads an sRGB mipmapped texture through the stage's upload queue. */
-  load(src: string): { texture: THREE.Texture; ready: boolean }
+  /** Loads an sRGB mipmapped texture through the stage's upload queue. `failed` turns true if it cannot load. */
+  load(src: string): { texture: THREE.Texture; ready: boolean; failed: boolean }
   /** Asks for another frame, for a scene whose state changed outside update. */
   invalidate(): void
   /**
@@ -143,6 +134,10 @@ export interface IslandScene {
   /** A press at a pointer in the island rectangle's normalised device coordinates. Returns true if it was taken. */
   press?(ndc: { x: number; y: number }): boolean
   command?(name: string, value: string): void
+  /** Resolves once what the scene prepares after its factory returns (its print) is ready. The stage waits for it. */
+  prepared?: Promise<void>
+  /** Frees storage the scene can draw again, such as its shadow map. The stage calls it while the scene is far away. */
+  release?(): void
   dispose(): void
 }
 

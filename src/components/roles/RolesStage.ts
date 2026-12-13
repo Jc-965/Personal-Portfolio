@@ -6,8 +6,8 @@
  * On the home page it draws each visible row's island into that row's slot with the viewport and scissor, clear
  * around it, so the page background shows between islands. Slot offsets are measured on resize and the drawn
  * rectangles derive from the scroll, so no frame reads layout. Every world draws through the chapters' composite
- * (teardown/composite.ts), so it can form from glyphs and dissolve into them like a project's centrepiece, and on a
- * journey page the role's room prints around it as coloured glyphs on the site's near-black base.
+ * (teardown/composite.ts), so it can form from glyphs and dissolve into them like a project's centrepiece. On a
+ * journey page the world stands on the site's near-black base with no room around it.
  *
  * Moves between views pass through glyphs, so a world never cuts or pops between poses. Opening grows the world out
  * of its row's slot. A switch to another role dissolves the open world (leaveJourney) and forms the next one in place.
@@ -17,10 +17,12 @@
  * It draws only while something moves: the scroll, the pointer, a press, an easing, or a scene that reports busy.
  * Scenes build one at a time (pump), nearest the viewport first. A slot within LOAD_MARGIN builds at once, and one
  * further out builds while the page rests, so a world is usually ready before its row arrives and no compile runs
- * during a scroll. Scenes stay built until the section unmounts the stage.
+ * during a scroll. Scenes stay built until the section unmounts the stage. A world lights itself and draws its own
+ * shadow map (worldkit/studio.ts), so the renderer has no lights, shadow maps, or environment map of its own.
  *
- * The product target's storage and the scenes' shadow maps exist only while a journey is up or a slot is within
- * TARGET_BAND of the viewport (releaseStorage). The canvas is hidden while it holds no picture.
+ * The product target's storage exists only while a journey is up or a slot is within TARGET_BAND of the viewport
+ * (releaseStorage), and a world's shadow map only while its row is within a viewport of the screen. The canvas is
+ * hidden while it holds no picture.
  */
 import * as THREE from 'three'
 import { sceneProgress } from '../hero/world'
@@ -30,11 +32,8 @@ import { MAX_DRAG } from '../teardown/rig'
 import { actWindows, localOf } from '../teardown/timeline'
 import { createFollowGate } from '../../utils/pacing'
 import { savesData, whenIdle } from '../../utils/whenIdle'
-import { BITMAP_OPTIONS, PRIME_BUDGET, TARGET_BAND, bitmapsFlip, createEnvironment, createProductTarget, linkGate, primePipelines, settleLinks, timed, untilLinked } from '../chapter/gpu'
+import { BITMAP_OPTIONS, PRIME_BUDGET, TARGET_BAND, bitmapsFlip, createProductTarget, linkGate, primePipelines, settleLinks, timed, untilLinked, warmEnvironment } from '../chapter/gpu'
 import { createComposite } from '../teardown/composite'
-
-// RolesSection reaches the shared environment build through this chunk, so its own chunk never imports three.js.
-export { warmEnvironment } from '../chapter/gpu'
 import { buildGlyphAtlas } from '../hero/glyphAtlas'
 import { CHAPTER_RAMP } from '../teardown/materials'
 import { EXPAND_MS, FORM_MS, LEAVE_MS } from './timing'
@@ -57,9 +56,6 @@ const LABEL_DROP = 1.08
 /** Glyph cells, as the chapters': about 5.7 by 7.5 CSS px on wide screens and 4.2 by 5.5 on phones. */
 const CELL = { wide: { fontPx: 9.6, height: 7.5 }, narrow: { fontPx: 7, height: 5.5 } }
 const FONT_FAMILY = '"JetBrains Mono", "IBM Plex Mono", monospace'
-/** The room's glyph coverage, as the chapters' BACKDROP_GAIN, and its lightness range when a story sets none. */
-const ROOM_GAIN = 0.9
-const ROOM_LEVELS: readonly [number, number] = [0.06, 0.6]
 /** An sRGB hex colour in linear light, for a role's accent as the glyph tint. */
 const linearOf = (hex: string): [number, number, number] => {
   const c = new THREE.Color(hex)
@@ -71,7 +67,7 @@ const HIDDEN_SHOT: CardShot = { anchor: null, rect: null, depth: Infinity, devel
 const FRAME_SLACK = 3
 /** The longest the product target's allocation waits for an idle period, ms. */
 const RESERVE_TIMEOUT = 200
-/** The longest a neighbouring role's module and room requests wait for an idle period, ms. */
+/** The longest a neighbouring role's module request waits for an idle period, ms. */
 const WARM_TIMEOUT = 2000
 
 const ramp = (t: number, a: number, b: number) => Math.min(1, Math.max(0, (t - a) / Math.max(1e-9, b - a)))
@@ -169,11 +165,11 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   }
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFShadowMap
-  // Shadow maps redraw only for a frame that asks (shadowMap.needsUpdate): every journey frame, whose scroll moves
-  // the scene, and a home frame whose island moved. A home frame that only scrolled moved the camera, which leaves
-  // the light's shadow map as it was.
+  // The worlds light themselves and draw their own shadow maps (worldkit/studio.ts), so three's are off. A world
+  // redraws its map only for a frame that asks through shadowMap.needsUpdate: every journey frame, whose scroll
+  // moves the scene, and a home frame whose island moved. A home frame that only scrolled moved the camera, which
+  // leaves the map as it was.
+  renderer.shadowMap.enabled = false
   renderer.shadowMap.autoUpdate = false
   renderer.setClearColor(0x000000, 0)
   renderer.autoClear = false
@@ -200,9 +196,6 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     } else fail('a shared shader failed to compile')
   }
 
-  const environmentStart = performance.now()
-  const environment = createEnvironment(renderer)
-  timed('roles:environment', environmentStart)
   const target = createProductTarget(renderer)
   /**
    * The target bound while programs compile. three keys a program on whether an offscreen target is bound and not
@@ -215,7 +208,9 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   cu.uProduct.value = target.texture
   cu.uCoach.value = 0
   cu.uCopyMask.value.set(0, 0, 0, 0)
+  // A role world has no room: the composite's room layer keeps a gain of zero and no textures.
   cu.uBackMix.value = 0
+  cu.uBackGain.value = 0
   cu.uDecode.value = 1
   // The journey hides every other section, so the base is opaque to the stage's edges.
   cu.uEdge.value.set(0, 0, 1)
@@ -225,7 +220,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   const glyphContext = document.createElement('canvas').getContext('2d')
 
   // Textures, memoized by source, decoded off the main thread where bitmaps flip at decode.
-  const textures = new Map<string, { texture: THREE.Texture; ready: boolean; aspect: number }>()
+  const textures = new Map<string, { texture: THREE.Texture; ready: boolean; failed: boolean; aspect: number }>()
   const requests = new AbortController()
   const images = new THREE.ImageLoader()
   const load = (src: string) => {
@@ -234,7 +229,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     const texture = new THREE.Texture()
     texture.colorSpace = THREE.SRGBColorSpace
     texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
-    const entry = { texture, ready: false, aspect: 16 / 9 }
+    const entry = { texture, ready: false, failed: false, aspect: 16 / 9 }
     textures.set(src, entry)
     const upload = (image: ImageBitmap | HTMLImageElement, width: number, height: number) => {
       if (disposed || failed) { if ('close' in image) image.close(); return }
@@ -246,10 +241,16 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       entry.ready = true
       start()
     }
+    // A scene that waits on this texture must learn that it will not come.
+    const fail = () => {
+      if (disposed) return
+      entry.failed = true
+      start()
+    }
     bitmapsFlip().then((flips) => {
       if (disposed) return
       if (!flips) {
-        images.load(src, (image) => upload(image, image.naturalWidth, image.naturalHeight), undefined, () => undefined)
+        images.load(src, (image) => upload(image, image.naturalWidth, image.naturalHeight), undefined, fail)
         return
       }
       fetch(src, { signal: requests.signal })
@@ -259,7 +260,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
           texture.flipY = false
           upload(bitmap, bitmap.width, bitmap.height)
         })
-        .catch(() => undefined)
+        .catch(fail)
     })
     return entry
   }
@@ -321,14 +322,16 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     const id = island.entry.story.id
     const priming = () => !disposed && !failed && !lost && island.status === 'loading' && !(ahead && !journey && awayFrom(island, window.scrollY) === 0)
     const importStart = performance.now()
-    island.entry.story.scene().then(({ default: factory }) => {
+    island.entry.story.scene().then(async ({ default: factory }) => {
       timed(`roles:${id}:import`, importStart)
+      // A module the browser already holds resolves within the task that asked for it. The build waits a frame, so
+      // it never adds its time to the boot's or to the previous world's last step.
+      await new Promise<void>((resolve) => { if (document.hidden) window.setTimeout(resolve, 0); else requestAnimationFrame(() => resolve()) })
       if (disposed || failed) return
       try {
         const buildStart = performance.now()
         island.scene = factory({
           renderer,
-          environment: environment.texture,
           load,
           // A scene that changed outside update (an async load, a click) has a stale shadow map.
           invalidate: () => { island.shadowed = false; start() },
@@ -342,8 +345,9 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
         // frame waits on neither a compile nor a pipeline state.
         const compileStart = performance.now()
         const built = island.scene
-        compileFor(island, built.scene)
+        const primed = compileFor(island, built.scene)
           .then(() => primePipelines(renderer, built.scene, built.camera, compileTarget, priming, ahead ? PRIME_AHEAD : PRIME_BUDGET))
+        Promise.all([primed, built.prepared])
           .then(() => {
             timed(`roles:${id}:compile`, compileStart)
             // The primed draws left shadow maps that hold one object each. The world's first frame draws its own.
@@ -352,6 +356,14 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
             if (island.status !== 'loading') return
             island.status = 'ready'
             start()
+            pump()
+          })
+          // A world left loading would hold back every build after it.
+          .catch((error) => {
+            if (disposed || island.status !== 'loading') return
+            console.warn(`[roles] ${id} failed to prepare`, error)
+            island.status = 'failed'
+            onIslandFailed(id)
             pump()
           })
       } catch (error) {
@@ -451,7 +463,6 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   const start = () => { if (!raf && compiled && !disposed && !failed && !lost && !hidden && !document.hidden) raf = requestAnimationFrame(draw) }
   const project = new THREE.Vector3()
   const labelAt = new THREE.Vector3()
-  const origin = new THREE.Vector3()
 
   const viewRect = (island: Island) => ({ left: island.page.left, top: island.page.top - window.scrollY, width: island.page.width, height: island.page.height })
   const onScreen = (rect: { top: number; height: number }, margin = 0) => rect.top < height * (1 + margin) && rect.top + rect.height > -height * margin
@@ -482,22 +493,15 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     }, RESERVE_TIMEOUT)
   }
   /**
-   * Frees `island`'s shadow maps, the way three frees them itself when the shadow type changes. Clearing `shadowed`
-   * makes the island's next frame draw them again before its scene, as its first frame did. A home scene moves only
-   * in a frame that is stirred or busy, so the redrawn maps equal the freed ones.
+   * Frees `island`'s shadow map (IslandScene.release). Clearing `shadowed` makes the island's next frame draw it
+   * again before its scene, as its first frame did. A home scene moves only in a frame that is stirred or busy, so
+   * the redrawn map equals the freed one.
    */
   const dropShadowMaps = (island: Island) => {
     if (!island.mapped || !island.scene) return
     island.mapped = false
     island.shadowed = false
-    island.scene.scene.traverse((object) => {
-      const shadow = (object as THREE.Object3D & { shadow?: THREE.LightShadow }).shadow
-      if (!shadow?.map) return
-      shadow.map.depthTexture?.dispose()
-      shadow.map.depthTexture = null
-      shadow.map.dispose()
-      shadow.map = null
-    })
+    island.scene.release?.()
   }
   /**
    * Frees the product target's storage (about 63 bytes per device pixel) and the loaded scenes' shadow maps. It runs
@@ -549,22 +553,23 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       const distance = awayFrom(island, scroll)
       if (distance < away) { next = island; away = distance }
     }
-    if (!next) return
-    if (away <= height * LOAD_MARGIN) loadScene(next)
-    else if (ahead && away <= height * PREPARE_MARGIN) loadScene(next, true)
+    if (next && away <= height * LOAD_MARGIN) loadScene(next)
+    else if (next && ahead && away <= height * PREPARE_MARGIN) loadScene(next, true)
+    // With every world in reach prepared, the resting page builds the project chapters' environment map, which no
+    // role world uses. A chapter that boots later finds it ready.
+    else if (ahead) void warmEnvironment()
   }
   const pumpAtRest = () => {
     window.clearTimeout(restTimer)
     restTimer = window.setTimeout(pump, REST_MS + 10)
   }
 
-  /** The journey whose neighbours' modules and rooms were last requested. */
+  /** The journey whose neighbours' modules were last requested. */
   let warmedFor = ''
   let cancelWarm: (() => void) | null = null
   /**
-   * Requests the next and previous roles' scene modules and room images in an idle period, so a switch finds them in
-   * the module map and the HTTP cache. It builds no scene and uploads no texture. loadScene and load still do both
-   * when the role opens.
+   * Requests the next and previous roles' scene modules in an idle period, so a switch finds them in the module
+   * map. It builds no scene. loadScene still does that when the role opens.
    */
   const warmNeighbours = (id: string) => {
     if (warmedFor === id || savesData()) return
@@ -578,8 +583,6 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       for (const entry of [entries[at - 1], entries[at + 1]]) {
         if (!entry) continue
         if (islands.get(entry.story.id)?.status === 'idle') entry.story.scene().catch(() => undefined)
-        const src = entry.story.room.src
-        if (!textures.has(src)) fetch(src, { signal: requests.signal }).then((response) => response.blob()).catch(() => undefined)
       }
     }, WARM_TIMEOUT)
   }
@@ -670,33 +673,18 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   /**
    * Draws `island`'s world into `rect` through the glyph composite: the scene into the rectangle's place in the
    * full-size product target (the composite reads it pixel for pixel), then the composite into the same rectangle
-   * on the canvas. `decode` and `gather` form the world from glyphs (1 and 1 resolved), `reveal` prints the role's
-   * room around it, and `base` is the opacity of the black base under the room.
+   * on the canvas. `decode` and `gather` form the world from glyphs (1 and 1 resolved), and `base` is the opacity
+   * of the black base under it.
    */
-  const drawWorld = (island: Island, rect: { left: number; top: number; width: number; height: number }, o: { decode: number; gather: number; reveal: number; base: number; room: boolean }) => {
+  const drawWorld = (island: Island, rect: { left: number; top: number; width: number; height: number }, o: { decode: number; gather: number; base: number }) => {
     const scene = island.scene
     if (!scene) return
     const story = island.entry.story
-    const room = o.room ? load(story.room.src) : null
-    const levels = story.room.levels ?? ROOM_LEVELS
-    cu.uBackA.value = room?.ready ? room.texture : null
-    cu.uBackB.value = cu.uBackA.value
-    cu.uBackAspect.value.set(room?.aspect ?? 16 / 9, room?.aspect ?? 16 / 9)
-    cu.uFocus.value.set(story.room.focusX, 0.5, story.room.focusX, 0.5)
-    cu.uLevels.value.set(levels[0], levels[1], levels[0], levels[1])
-    cu.uMirror.value.set(0, 0)
-    cu.uBackGain.value = room?.ready ? ROOM_GAIN : 0
-    cu.uGlyphOnly.value = 0
     cu.uTint.value.set(...(story.look?.tint ?? linearOf(island.entry.facts.accent)))
-    cu.uGrade.value.set(...(story.look?.grade ?? [1, 1, 1]))
-    cu.uPointer.value.set(island.tiltX, -island.tiltY)
-    cu.uReveal.value = o.reveal
     cu.uDecode.value = o.decode
     cu.uGather.value = o.gather
     cu.uEdge.value.set(0, 0, o.base)
     const px = renderer.getPixelRatio()
-    const centre = toView(scene.camera, origin, rect)
-    cu.uRevealAt.value.set(centre ? centre.x * px : buffer.x / 2, centre ? (height - centre.y) * px : buffer.y / 2)
     const x = Math.round(rect.left * px)
     const y = Math.round((height - rect.top - rect.height) * px)
     const w = Math.max(1, Math.round(rect.width * px))
@@ -811,7 +799,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
         drew = true
         renderer.shadowMap.needsUpdate = !island.shadowed || island.stirred || out.busy
         island.shadowed = true
-        drawWorld(island, rect, { decode, gather, reveal: 0, base: 0, room: false })
+        drawWorld(island, rect, { decode, gather, base: 0 })
       }
       if (unbuilt) pump()
     }
@@ -895,18 +883,18 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
           ? scene.update(frameFor(open, 'home', aspect, () => 0, dt, now, 0, 0))
           : scene.update(frameFor(open, 'journey', aspect, local, dt, now, push, dragYaw))
         if (out.busy) moving = true
-        const room = load(open.entry.story.room.src)
         drew = true
         renderer.shadowMap.needsUpdate = true
         open.shadowed = false
-        drawWorld(open, rect, { decode, gather, reveal, base, room: true })
+        drawWorld(open, rect, { decode, gather, base })
         if (!homePose) reportFrame(open, out, rect, p)
-        if (!journey.ready && out.ready && room.ready) {
+        if (!journey.ready && out.ready) {
           journey.ready = true
           journey.onReady()
           pumpAtRest()
         }
-      } else moving = true
+        // A world that failed never draws. Its journey shows the static page, so the loop has nothing to wait for.
+      } else if (open.status !== 'failed') moving = true
     }
     // The canvas shows in the frame that draws on it. It hides one frame after the frame that cleared it, so the
     // clear is presented first and the canvas is never hidden with a picture. While hidden it is one full-viewport
@@ -920,6 +908,10 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     drewLast = drew
     if (storageWanted()) reserveTarget()
     else if (!moving) releaseStorage()
+    // A resting page also frees the shadow maps of worlds more than a viewport away, each about 12 MB.
+    if (!moving && !journey) {
+      for (const island of islands.values()) if (island.mapped && awayFrom(island, window.scrollY) > height) dropShadowMaps(island)
+    }
     if (journey?.ready && !moving) warmNeighbours(journey.id)
     if (moving) raf = requestAnimationFrame(draw)
     else lastPaint = 0
@@ -1145,17 +1137,17 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       canvas.removeEventListener('webglcontextlost', onLost)
       boxObserver.disconnect()
       detachJourney?.()
+      // A world's dispose deletes its programs, so the pending links settle first.
+      if (!lost) settleLinks(renderer)
       for (const island of islands.values()) {
         island.detach?.()
         island.scene?.dispose()
       }
       for (const { texture } of textures.values()) texture.dispose()
-      if (!lost) settleLinks(renderer)
       composite.dispose()
       atlas?.dispose()
       target.dispose()
       compileTarget.dispose()
-      environment.dispose()
       renderer.dispose()
       if (!lost) renderer.forceContextLoss()
       canvas.remove()

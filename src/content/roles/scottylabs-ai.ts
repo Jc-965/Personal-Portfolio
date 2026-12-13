@@ -4,60 +4,58 @@
 import type { RoleStory } from '../../components/roles/types.ts'
 
 export const SCOTTYLABS_AI: RoleStory = {
-  id: "scottylabs-ai",
+  id: 'scottylabs-ai',
   acts: [
     {
-      key: "arrival",
+      key: 'arrival',
       span: 1.4,
       lines: [
-        "ScottyLabs AI",
-        "Head of Agent Engineering",
-        "Bark helps CMU students find their way around campus, look up courses, and check dining and transit information. It brings live university data into a conversation and can pick up where an earlier chat left off.",
+        'ScottyLabs AI',
+        'Head of Agent Engineering',
+        'Bark answers CMU students’ questions about campus maps, courses, dining, and transit. It fetches live campus data inside the conversation and remembers earlier chats.',
       ],
       callouts: [],
     },
     {
-      key: "work",
+      key: 'work',
       span: 2.6,
-      eyebrow: "building Bark",
+      eyebrow: 'patching in the right tool',
       lines: [
-        "Leading a team of 25 engineers as Bark’s architect and principal developer.",
-        "The LangGraph agent checks live campus data through MCP tools before answering. Selecting only the tools relevant to each question and trimming the input context cut prompt costs by 44%.",
+        'Leading 25 engineers as Bark’s architect and principal author.',
+        'The LangGraph agent fetches live campus data through MCP tools. Connecting only the tools a question needs cut input tokens by 44%.',
       ],
-      readout: ["Responses stream directly into chat"],
-      callouts: [{ text: "Choose a campus tool to ask Bark", anchor: "tool" }],
+      // The first value is the tool the scene patches by default.
+      choices: [
+        { label: 'Maps', command: 'tool', value: 'maps' },
+        { label: 'Courses', command: 'tool', value: 'courses' },
+        { label: 'Dining', command: 'tool', value: 'dining' },
+        { label: 'Transit', command: 'tool', value: 'transit' },
+      ],
+      readout: ['Frame batching cut frontend re-renders 88% while streaming'],
+      callouts: [{ text: 'Choose the tool a question needs', anchor: 'tool' }],
     },
     {
-      key: "impact",
-      span: 1.6,
-      eyebrow: "memory and safeguards",
+      key: 'impact',
+      span: 1.8,
+      eyebrow: 'guard and memory',
       lines: [
-        "The guard checks for prompt injection and leaks during streaming, with 300 ms latency and no extra model call. Bark recalls earlier chats through pgvector search.",
+        'A deterministic guard checks every streamed chunk for prompt and secret leakage. It recorded zero failures in more than 550,000 tests.',
+        'Memory extracts facts from conversations automatically, retrieves them with pgvector, and lets the user delete any of them.',
       ],
-      callouts: [],
+      callouts: [
+        { text: 'Every streamed chunk passes the guard', anchor: 'guard' },
+        { text: 'One card per remembered fact', anchor: 'memory' },
+      ],
     },
   ],
-  restLocal: [0.6, 0.6, 0.5],
-  room: { src: "/roles/rooms/scottylabs-ai.webp", focusX: 0.35 },
-  // Hover names for the scene's pick targets, in its panel order: the four MCP tools, the core, the guard, the
-  // memory, the SSE pipeline's three server stages, and the chat window.
-  panels: [
-    "Campus maps",
-    "Course information",
-    "Dining information",
-    "Transit information",
-    "Bark agent",
-    "Injection guard",
-    "Conversation memory",
-    "LangGraph agent",
-    "FastAPI backend",
-    "Express server",
-    "React chat",
-  ],
+  restLocal: [0.62, 0.86, 0.96],
+  panels: [],
+  // Warm brass glyphs as the board forms.
+  look: { tint: [0.9, 0.55, 0.16] },
   links: [],
   poster: {
-    src: "/roles/scottylabs-ai/poster.webp",
-    alt: "Bark as a glowing violet core above a Scottie dog, fed by campus map, course, dining, and transit tools, answering into a chat window through an injection guard",
+    src: '/roles/scottylabs-ai/poster.webp',
+    alt: 'A walnut telephone switchboard named Bark: a field of brass jacks with one braided cord patched into the maps jack, a gauge of input tokens, a paper tape under a brass guard, and a brass Scottie on top',
   },
-  scene: () => import("../../components/roles/scenes/scottylabs-ai.ts"),
-};
+  scene: () => import('../../components/roles/worlds/scottylabs-ai.ts'),
+}
