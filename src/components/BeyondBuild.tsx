@@ -14,7 +14,6 @@ interface LifeItem {
   title: string
   subtitle: string
   accent: string
-  accentRgb: string
   stats: LifeStat[]
   bullets: string[]
 }
@@ -26,7 +25,6 @@ const items: LifeItem[] = [
     title: 'Arcadia App Development',
     subtitle: 'Developer & Treasurer',
     accent: '#3aa39b',
-    accentRgb: '58, 163, 155',
     stats: [
       { label: 'STUDENTS', value: '2K+' },
       { label: 'EVENTS', value: '50+' },
@@ -42,7 +40,6 @@ const items: LifeItem[] = [
     title: 'Eagle Scout',
     subtitle: 'Boy Scouts of America',
     accent: '#b38e5d',
-    accentRgb: '179, 142, 93',
     stats: [
       { label: 'SERVICE HRS', value: '200+' },
       { label: 'VOLUNTEERS', value: '15' },
@@ -59,7 +56,6 @@ const items: LifeItem[] = [
     title: 'Clarinetist',
     subtitle: 'Soloist & Performer',
     accent: '#9c7fae',
-    accentRgb: '156, 127, 174',
     stats: [
       { label: 'YEARS', value: '4' },
       { label: 'ANNUAL HRS', value: '200+' },
@@ -102,14 +98,8 @@ function LifeCard({ item, index }: { item: LifeItem; index: number }) {
           {...tiltProps}
           className="life-card"
           data-cursor
-          style={{
-            '--life-accent': item.accent,
-            '--life-accent-rgb': item.accentRgb,
-          } as React.CSSProperties}
+          style={{ '--life-accent': item.accent } as React.CSSProperties}
         >
-          <span className="life-card__index" aria-hidden="true">
-            {String(index + 1).padStart(2, '0')}
-          </span>
           <span className="life-card__corner life-card__corner--tl" aria-hidden="true" />
           <span className="life-card__corner life-card__corner--tr" aria-hidden="true" />
           <span className="life-card__corner life-card__corner--bl" aria-hidden="true" />
@@ -167,10 +157,8 @@ export default function BeyondBuild() {
       </m.header>
 
       <div className="life-scatter">
-        <div className="life-scatter__bg" aria-hidden="true">
-          <span className="life-scatter__glow life-scatter__glow--1" />
-          <span className="life-scatter__glow life-scatter__glow--2" />
-        </div>
+        {/* Draws nothing. It is the section's scroll anchor (see beyond-build.css). */}
+        <div className="life-scatter__bg" aria-hidden="true" />
         <div className="life-scatter__cards">
           {items.map((item, i) => (
             <LifeCard key={item.id} item={item} index={i} />

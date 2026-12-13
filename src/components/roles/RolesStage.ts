@@ -26,16 +26,15 @@
  */
 import * as THREE from 'three'
 import { sceneProgress } from '../hero/world'
-import { GLIDE_TIME, glideStep, type Glide } from '../stage/glide'
+import { FRAME_SLACK, RESERVE_TIMEOUT, createGlyphCells } from '../stage/canvas'
+import { glideToward, type Glide } from '../stage/glide'
 import { LABEL_DROP, type CardShot } from '../stage/labels'
-import { MAX_DRAG } from '../stage/interaction'
-import { actWindows, localOf } from '../stage/timeline'
+import { dragYawAt } from '../stage/interaction'
+import { actWindows, approach, localOf, ramp, smoother } from '../stage/timeline'
 import { createFollowGate } from '../../utils/pacing'
 import { savesData, whenIdle } from '../../utils/whenIdle'
-import { BITMAP_OPTIONS, PRIME_BUDGET, TARGET_BAND, bitmapsFlip, createProductTarget, linkGate, primePipelines, settleLinks, timed, untilLinked, warmEnvironment } from '../stage/gpu'
+import { BITMAP_OPTIONS, LINK_POLLS, PRIME_BUDGET, TARGET_BAND, bitmapsFlip, createProductTarget, linkGate, primePipelines, settleLinks, timed, untilLinked, warmEnvironment } from '../stage/gpu'
 import { createComposite } from '../stage/composite'
-import { buildGlyphAtlas } from '../hero/glyphAtlas'
-import { CHAPTER_RAMP } from '../stage/glsl'
 import { EXPAND_MS, FORM_MS, LEAVE_MS } from './timing'
 import type { IslandFrame, IslandOutput, IslandScene, RoleFacts, RoleStory } from './types'
 
@@ -51,19 +50,8 @@ const PREPARE_MARGIN = 3
 const REST_MS = 140
 /** The priming budget of a scene built ahead of need, ms. Its row is still away, so it can take longer. */
 const PRIME_AHEAD = 3000
-/**
- * Journey progress within END_REACH of either end follows the scroll on the shorter END_GLIDE_TIME (seconds), so
- * the pose settles before the stage unpins, as in the chapters' canvases.
- */
-const END_REACH = 0.12
-const END_GLIDE_TIME = 0.06
 /** Milliseconds of the launch bump that plays as a journey opens from its row. */
 const PUSH_MS = 900
-/** Animation frames the boot waits for the composite's programs to link before it starts drawing regardless. */
-const LINK_POLLS = 120
-/** Glyph cells, as the chapters': about 5.7 by 7.5 CSS px on wide screens and 4.2 by 5.5 on phones. */
-const CELL = { wide: { fontPx: 9.6, height: 7.5 }, narrow: { fontPx: 7, height: 5.5 } }
-const FONT_FAMILY = '"JetBrains Mono", "IBM Plex Mono", monospace'
 /** An sRGB hex colour in linear light, for a role's accent as the glyph tint. */
 const linearOf = (hex: string): [number, number, number] => {
   const c = new THREE.Color(hex)
@@ -71,21 +59,8 @@ const linearOf = (hex: string): [number, number, number] => {
 }
 /** A hidden panel's shot: no anchor, so its label keeps its place and stays off. */
 const HIDDEN_SHOT: CardShot = { anchor: null, rect: null, depth: Infinity, develop: 0, opacity: 0 }
-/** rAF timestamps jitter by a millisecond or two, so a frame counts as due this much before its interval ends. */
-const FRAME_SLACK = 3
-/** The longest the product target's allocation waits for an idle period, ms. */
-const RESERVE_TIMEOUT = 200
 /** The longest a neighbouring role's module request waits for an idle period, ms. */
 const WARM_TIMEOUT = 2000
-
-// A linear ramp, the quintic smoothstep, and an exponential approach, as in worldkit/math.ts. The ramp in
-// stage/timeline.ts is a smoothstep and not interchangeable with this one.
-const ramp = (t: number, a: number, b: number) => Math.min(1, Math.max(0, (t - a) / Math.max(1e-9, b - a)))
-const smoother = (t: number) => {
-  const x = Math.min(1, Math.max(0, t))
-  return x * x * x * (x * (x * 6 - 15) + 10)
-}
-const approach = (from: number, to: number, dt: number, tc: number) => (Math.abs(to - from) < 1e-4 ? to : from + (to - from) * (1 - Math.exp(-dt / tc)))
 
 /** A rectangle in CSS px. */
 export interface Rect {
@@ -234,9 +209,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   // The journey hides every other section, so the base is opaque to the stage's edges.
   cu.uEdge.value.set(0, 0, 1)
   cu.uGather.value = 1
-  let atlas: THREE.CanvasTexture | null = null
-  let atlasKey = ''
-  const glyphContext = document.createElement('canvas').getContext('2d')
+  const glyphs = createGlyphCells([cu])
 
   // Textures, memoized by source, decoded off the main thread where bitmaps flip at decode.
   const textures = new Map<string, { texture: THREE.Texture; ready: boolean; failed: boolean; aspect: number }>()
@@ -432,27 +405,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     cu.uRes.value.copy(buffer)
     cu.uPixelRatio.value = pixelRatio
     cu.uCopyNarrow.value = narrow ? 1 : 0
-    // Cells are whole device pixels, so every glyph lands on the same pixel phase and stays crisp. The atlas is
-    // rebuilt only when the cell metrics change.
-    const cell = narrow ? CELL.narrow : CELL.wide
-    if (glyphContext) glyphContext.font = `500 ${cell.fontPx}px ${FONT_FAMILY}`
-    const advance = glyphContext?.measureText('M').width || cell.fontPx * 0.6
-    const cellW = Math.max(2, Math.round(advance * pixelRatio))
-    const cellH = Math.max(3, Math.round(cell.height * pixelRatio))
-    cu.uCell.value.set(cellW, cellH)
-    const key = `${cellW}:${cellH}:${pixelRatio}:${cell.fontPx}`
-    if (key !== atlasKey) {
-      const glyphs = buildGlyphAtlas(cellW / pixelRatio, cellH / pixelRatio, cell.fontPx, Math.ceil(pixelRatio * 2), CHAPTER_RAMP)
-      if (glyphs) {
-        atlas?.dispose()
-        atlas = new THREE.CanvasTexture(glyphs)
-        atlas.flipY = false
-        atlas.generateMipmaps = false
-        atlas.minFilter = THREE.LinearFilter
-        cu.uAtlas.value = atlas
-        atlasKey = key
-      }
-    }
+    glyphs.apply(narrow, pixelRatio)
     for (const island of islands.values()) measureSlot(island)
     if (journey) {
       journey.trackTop = journey.track.getBoundingClientRect().top + window.scrollY
@@ -820,10 +773,8 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     if (journey && open) {
       // The journey: progress from the track's scroll, glided.
       const fraction = sceneProgress(window.scrollY - journey.trackTop, journey.trackHeight, height)
-      const atEnd = fraction > 1 - END_REACH || fraction < END_REACH
-      journey.glide = glideStep(journey.glide, fraction, dt, atEnd ? END_GLIDE_TIME : GLIDE_TIME)
-      if (Math.abs(journey.glide.value - fraction) < 1e-4 && Math.abs(journey.glide.velocity) < 1e-3) journey.glide = { value: fraction, velocity: 0 }
-      else moving = true
+      journey.glide = glideToward(journey.glide, fraction, dt)
+      if (journey.glide.value !== fraction || journey.glide.velocity !== 0) moving = true
       const p = journey.glide.value
       const windows = actWindows(open.entry.story.acts)
       const local = (key: string) => localOf(windows, key, p)
@@ -983,7 +934,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     detachJourney?.()
     const toNdc = (event: PointerEvent) => ({ x: (event.clientX / width) * 2 - 1, y: -((event.clientY / height) * 2 - 1) })
     const move = (event: PointerEvent) => {
-      if (drag && event.pointerId === drag.id) dragGoal = Math.max(-MAX_DRAG, Math.min(MAX_DRAG, drag.start + (event.clientX - drag.x) * 0.006))
+      if (drag && event.pointerId === drag.id) dragGoal = dragYawAt(drag.start, event.clientX - drag.x)
       if (event.pointerType === 'mouse') {
         const ndc = toNdc(event)
         island.pointer.x = ndc.x
@@ -1155,7 +1106,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       }
       for (const { texture } of textures.values()) texture.dispose()
       composite.dispose()
-      atlas?.dispose()
+      glyphs.dispose()
       target.dispose()
       compileTarget.dispose()
       renderer.dispose()

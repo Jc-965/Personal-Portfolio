@@ -158,17 +158,17 @@ const RELEASE_MARGIN = '350% 0px'
 /**
  * The renderer boots once the track is within 1.5 viewports and the page has been scrolled, or at once on the
  * journey page. The first load of the home page never fetches the three.js chunk or the screens, even when a short
- * initial layout puts the stage that close. With `release`, the home page drops the renderer again once the track
- * is more than 3.5 viewports away and boots it on the next approach. A preview track is about 2.7 viewports tall,
- * so neighbouring stages hold their contexts and textures at the same time. The largest allocation, the product
- * target, has its own tighter rule in the canvas (TARGET_BAND in gpu.ts). The journey page never releases.
+ * initial layout puts the stage that close. The home page drops the renderer again once the track is more than 3.5
+ * viewports away and boots it on the next approach. A preview track is about 2.7 viewports tall, so neighbouring
+ * stages hold their contexts and textures at the same time. The largest allocation, the product target, has its own
+ * tighter rule in the canvas (TARGET_BAND in gpu.ts). The journey page never releases.
  *
  * Another project's or role's journey hides this stage, which leaves it without a box, and the far observer then
  * reports it as far. The renderer is kept through that journey, because dropping it there costs a teardown on open
  * and a full boot on close. The canvas sleeps while it has no box, and the distance is measured again when the
  * journey closes.
  */
-export function useNearBoot(track: HTMLElement | null, enabled: boolean, viewRef: RefObject<ChapterView>, release = false): boolean {
+export function useNearBoot(track: HTMLElement | null, enabled: boolean, viewRef: RefObject<ChapterView>): boolean {
   const [near, setNear] = useState(false)
   useEffect(() => {
     if (!track || !enabled) return
@@ -179,7 +179,6 @@ export function useNearBoot(track: HTMLElement | null, enabled: boolean, viewRef
       booted = true
       setNear(true)
       window.removeEventListener('scroll', boot)
-      if (!release) observer.disconnect()
     }
     const observer = new IntersectionObserver(([entry]) => {
       intersecting = entry.isIntersecting
@@ -190,7 +189,7 @@ export function useNearBoot(track: HTMLElement | null, enabled: boolean, viewRef
     const root = document.documentElement
     const journeyElsewhere = () => root.classList.contains('journey-open') || root.classList.contains('roles-open')
     let rootWatch: MutationObserver | null = null
-    const far = release ? new IntersectionObserver(([entry]) => {
+    const far = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting || !booted || viewRef.current === 'journey') return
       if (journeyElsewhere()) {
         // Observing again delivers the track's real distance once the journey has closed.
@@ -198,8 +197,8 @@ export function useNearBoot(track: HTMLElement | null, enabled: boolean, viewRef
           if (journeyElsewhere()) return
           rootWatch?.disconnect()
           rootWatch = null
-          far?.unobserve(track)
-          far?.observe(track)
+          far.unobserve(track)
+          far.observe(track)
         })
         rootWatch.observe(root, { attributes: true, attributeFilter: ['class'] })
         return
@@ -207,23 +206,23 @@ export function useNearBoot(track: HTMLElement | null, enabled: boolean, viewRef
       booted = false
       setNear(false)
       window.addEventListener('scroll', boot, { passive: true })
-    }, { rootMargin: RELEASE_MARGIN }) : null
-    far?.observe(track)
+    }, { rootMargin: RELEASE_MARGIN })
+    far.observe(track)
     return () => {
       observer.disconnect()
-      far?.disconnect()
+      far.disconnect()
       rootWatch?.disconnect()
       window.removeEventListener('scroll', boot)
     }
-  }, [track, enabled, viewRef, release])
+  }, [track, enabled, viewRef])
   return near
 }
 
 /**
  * Focus inside a hidden act (the close act's links, which stay focusable) scrolls the window to the middle of that
  * act's window, so the act and the focused link are on screen. The act then follows once the glided progress
- * arrives. The preview has no hidden act to reach, since every act after the arrival is inert there. `actSelector`
- * matches an act element carrying data-act-key.
+ * arrives. The preview has no hidden act to reach, since every act after the arrival is inert there. An act is a
+ * .teardown__act element carrying data-act-key.
  */
 export function useFocusAct(
   track: HTMLElement | null,
@@ -232,13 +231,12 @@ export function useFocusAct(
   windows: readonly { key: string; start: number; end: number }[],
   actRef: RefObject<number>,
   viewRef: RefObject<ChapterView>,
-  actSelector: string,
 ) {
   useEffect(() => {
     if (!track || !enabled) return
     const onFocusIn = (event: FocusEvent) => {
       if (viewRef.current === 'preview') return
-      const key = (event.target as Element | null)?.closest<HTMLElement>(actSelector)?.dataset.actKey
+      const key = (event.target as Element | null)?.closest<HTMLElement>('.teardown__act')?.dataset.actKey
       const index = windows.findIndex((w) => w.key === key)
       if (index < 0 || index === actRef.current) return
       const top = track.getBoundingClientRect().top + window.scrollY
@@ -250,7 +248,7 @@ export function useFocusAct(
     }
     track.addEventListener('focusin', onFocusIn)
     return () => track.removeEventListener('focusin', onFocusIn)
-  }, [track, stageRef, enabled, windows, actRef, viewRef, actSelector])
+  }, [track, stageRef, enabled, windows, actRef, viewRef])
 }
 
 /**

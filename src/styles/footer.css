@@ -48,11 +48,6 @@
 .footer__social-link::before { content: '[ '; opacity: 0.6; }
 .footer__social-link::after { content: ' ]'; opacity: 0.6; }
 
-/* The icons in the markup are not drawn. */
-.footer__social-link svg {
-  display: none;
-}
-
 .footer__social-text {
   display: inline-block;
   transform: translateY(1px);

@@ -1,16 +1,12 @@
 import { useState, useEffect } from 'react'
 import { storageGet, storageSet } from '../../utils/safeStorage'
 
-interface SketchCounterProps {
-  className?: string
-}
-
 /**
  * The visit number under the photo buttons. Each mount records a visit through /api/sketch-visit. If that request
  * fails or takes more than six seconds, a count kept in localStorage is shown instead, which only counts visits
  * from this browser.
  */
-export default function SketchCounter({ className = '' }: SketchCounterProps) {
+export default function SketchCounter() {
   const [count, setCount] = useState<number | null>(null)
 
   useEffect(() => {
@@ -46,7 +42,7 @@ export default function SketchCounter({ className = '' }: SketchCounterProps) {
   if (count === null) return null
 
   return (
-    <div className={`sketch-counter ${className}`.trim()}>
+    <div className="sketch-counter">
       <div className="sketch-counter__button" aria-label="Field folio number" role="status">
         <span className="sketch-counter__label">field folio #{count.toLocaleString()}</span>
       </div>

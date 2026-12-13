@@ -2,54 +2,31 @@ import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState
 import PhoneFrame from '../PhoneFrame'
 import Printed from '../hero/Printed'
 import { sceneProgress } from '../hero/world'
-import { prefersReduced, setStyle } from '../stage/dom'
+import { FLOOR_GAP, NARROW_MAX, PRINT_SPEED, placeHit, placeLabels, placeLeaders, prefersReduced, rideCopy, typeReadout, type Ride } from '../stage/dom'
 import { useFocusAct, useNearBoot, usePinnedStage, usePrintGate, useWheelDetent, type StageControl } from '../stage/stageHooks'
 import { useJourneyView } from '../stage/useJourneyView'
 import { savesData, whenIdle } from '../../utils/whenIdle'
 import type { ActKey, ScreenKey, TeardownStory } from '../../content/teardown/types'
 import type { TeardownFrame } from './TeardownCanvas'
 import { layoutCardLabels } from '../stage/labels'
-import { routeLeaders, type Box, type Point } from '../stage/leaders'
 import type { Interaction } from '../stage/interaction'
 import { ACT_SCREEN, PHONE, poseAt, projectPoint, projectRect, restPoints, type Pose, type WorldRect } from './rig'
-import { RIDE_FADE, actAt, actCopyRide, actWindows, previewEnd, previewProgress, previewTravel, ramp, totalSpan } from '../stage/timeline'
+import { actAt, actWindows, previewProgress, previewTravel, smoothRamp, totalSpan, trackRests } from '../stage/timeline'
 import '../../styles/teardown.css'
 
 const TeardownCanvas = lazy(() => import('./TeardownCanvas'))
 
 type Mode = 'dom' | 'gl' | 'static'
-type Ride = ReturnType<typeof actCopyRide>
 
 /** Acts that show a phone in the reduced-motion layout. Each shows the rig's screen for that act, so the hand act's callouts sit beside the form they describe. */
 const STATIC_PHONE_ACTS: ReadonlySet<ActKey> = new Set<ActKey>(['arrival', 'hand', 'day', 'coach', 'close'])
 const AMBER = '#eab76a'
-/** Stage widths below this use the phone layout, matching the 767px breakpoint in teardown.css. */
-const NARROW_MAX = 768
-/** CSS px the phone layout's copy region starts below the product's lowest projected point. */
-const FLOOR_GAP = 12
 /** A product part counts toward the floor once its opacity reaches this, so a card fading in or out off frame does not move the copy. */
 const FLOOR_OPACITY = 0.05
-/** copyRide's full travel, +0.45 to -0.45, in units of the ride scale. A phone ride is capped so that travel fits its region. */
-const RIDE_SPAN = 0.9
-/** copyRide's |y| while the copy is fully opaque. The phone ride is scaled so the block's top meets the floor there. */
-const RIDE_OPAQUE = RIDE_FADE[0]
-/** Smallest phone ride scale as a fraction of the stage height, so a block with no headroom still moves. */
-const RIDE_FLOOR = 0.08
 /** The pointer state the phone layout's floor is computed with. Teardown does not track the pointer, so the floor ignores tilt and drag. */
 const STILL: Interaction = { dragYaw: 0, tiltX: 0, tiltY: 0 }
-/** A leader line draws in as its callout's ride y falls from LINE_START to LINE_END, each callout LINE_STEP after the one before it in callout order. */
-const LINE_START = 0.4
-const LINE_END = 0.24
-const LINE_STEP = 0.025
-/** Explode values over which a glass leader may draw, so none lands on layers that are still stacked together. */
+/** Explode values over which a glass leader draws in, so none lands on layers that are still stacked together. */
 const GLASS_APART: readonly [number, number] = [0.5, 0.8]
-/**
- * CSS px the proof readout keeps between its bottom border and the stage's bottom edge on phones. The readout types
- * from 3% of its act, so on the way in it rises only from this line instead of from below the edge.
- */
-const READOUT_CLEAR = 20
-
-const clamp = (value: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, value))
 
 /**
  * Lowest projected point of the product as a fraction of the stage height, 0 when nothing projects. A part
@@ -111,13 +88,12 @@ function Teardown({ story }: { story: TeardownStory }) {
   const { view, viewRef, open, back, returnRef } = useJourneyView({
     id: story.id,
     title: `${story.name} teardown · Jesse Chen`,
+    acts: story.acts,
     track,
     stageRef,
     controlRef,
     progressRef,
     pinMeasureRef,
-    previewEnd: previewEnd(story.acts),
-    previewEndFraction: (previewEnd(story.acts) * totalSpan(story.acts)) / previewTravel(story.acts),
   })
   const windows = useMemo(() => actWindows(story.acts), [story])
   const backdrops = useMemo(() => story.acts.map((a) => a.backdrop), [story])
@@ -152,7 +128,7 @@ function Teardown({ story }: { story: TeardownStory }) {
   // The phone layout's floor in stage px: the product's lowest projected point plus FLOOR_GAP. In gl mode it
   // comes from the rig at the glided progress, the same pose the canvas drew. In dom mode it is the bottom of
   // the DOM stage's phone.
-  const floorAt = useCallback((progress: number, stage: HTMLElement, stageH: number) => {
+  const floorAt = useCallback((stageH: number, progress: number, stage: HTMLElement) => {
     if (modeRef.current === 'gl') {
       const aspect = stage.clientWidth / stageH
       const pose = poseAt({ progress, windows, backdrops, narrow: true, aspect, interaction: STILL, poseFrames: story.pose.frames })
@@ -162,67 +138,22 @@ function Teardown({ story }: { story: TeardownStory }) {
     return phone ? phone.offsetTop + phone.offsetHeight + FLOOR_GAP : 0
   }, [windows, backdrops, coachLow, story])
 
-  // Rides every act's copy block with the scroll, writing --copy-y in svh (1svh is 1% of the 100svh stage) and
-  // --copy-o on the act, with no React render. On wide stages a block's path spans the stage height.
-  //
-  // On phones the copy region runs from the floor to the stage bottom: --copy-floor on the rail sets the region's
-  // top each frame, and the rail's clip keeps a block off the product. An act rests at the region's bottom, and
-  // its ride is scaled to its headroom so that on the way out its top meets the floor at |y| = RIDE_OPAQUE, where
-  // the fade starts. The path is symmetric, so on the way in the block starts that far below its rest, past the
-  // stage bottom, and rises in from the edge. A block taller than the region is scaled by its overflow instead, so
-  // its top shows at the same point on the way in and its bottom from rest on. The proof readout types while it
-  // rides in, so on the way in it rises only from READOUT_CLEAR above the stage bottom.
-  //
-  // Every height is read before the first write, so the call forces no layout of its own.
-  const rideCopy = useCallback((progress: number) => {
-    const stage = stageRef.current
-    const rail = railRef.current
-    if (!stage || !rail) return
-    const stageH = stage.clientHeight || 1
-    const narrow = stage.clientWidth < NARROW_MAX
-    const acts = Array.from(rail.children) as HTMLElement[]
-    const floor = narrow ? Math.round(floorAt(progress, stage, stageH)) : 0
-    const railTop = rail.offsetTop
-    const scales = acts.map((el) => {
-      if (!narrow) return stageH
-      const headroom = railTop + el.offsetTop - floor
-      return Math.min((stageH - floor) / RIDE_SPAN, Math.max(RIDE_FLOOR * stageH, Math.abs(headroom) / RIDE_OPAQUE))
-    })
-    const readout = narrow ? acts[proofIndex] : undefined
-    const readoutDrop = readout ? Math.max(0, stageH - READOUT_CLEAR - (railTop + readout.offsetTop + readout.offsetHeight)) : 0
-    const rides = windows.map((_, i) => actCopyRide(windows, i, progress))
-    ridesRef.current = rides
-    if (narrow && floor !== floorRef.current) {
-      floorRef.current = floor
-      rail.style.setProperty('--copy-floor', `${floor}px`)
-    }
-    acts.forEach((el, i) => {
-      const ride = rides[i]
-      if (!ride) return
-      const scale = el === readout && ride.y > 0 ? Math.min(scales[i], readoutDrop / RIDE_OPAQUE) : scales[i]
-      setStyle(el, '--copy-y', `${((ride.y * scale * 100) / stageH).toFixed(2)}svh`)
-      setStyle(el, '--copy-o', ride.opacity.toFixed(3))
-    })
-  }, [windows, floorAt, proofIndex])
-
   // Sets the act, the arrival print, the copy ride, and the proof readout from one progress value. The
   // scroll listener calls it in dom mode and onFrame calls it with the canvas's glided progress in gl mode,
-  // so the copy moves in step with the stage the reader sees.
+  // so the copy moves in step with the stage the reader sees. The proof readout's first line is about half typed
+  // when the panel's ride brings it to full opacity at about 0.1 of the act, and the readout rests for about 0.57
+  // viewport-heights before the stack closes at 0.8.
   const follow = useCallback((progress: number) => {
     progressRef.current = progress
     const current = actAt(windows, progress)
     setAct(current.index)
     if (progress > 0) requestPrint()
-    rideCopy(progress)
-    if (current.index === proofIndex) {
-      // Typing starts 3% into the act, so the first line is about half typed by the time the panel's ride brings
-      // it to full opacity at about 0.1. The last line is typed by about 0.49, and the readout rests for about
-      // 0.57 viewport-heights before the stack closes at 0.8.
-      stageRef.current?.querySelectorAll<HTMLElement>('.teardown__readout li').forEach((li, i, all) => {
-        setStyle(li, '--typed', clamp((current.local - 0.03) * all.length * 2.2 - i, 0, 1).toFixed(3))
-      })
-    }
-  }, [windows, proofIndex, rideCopy, requestPrint])
+    const stage = stageRef.current
+    const rail = railRef.current
+    if (!stage || !rail) return
+    ridesRef.current = rideCopy(stage, rail, windows, progress, floorAt, proofIndex, floorRef)
+    if (current.index === proofIndex) typeReadout(rail.children[proofIndex], current.local)
+  }, [windows, proofIndex, floorAt, requestPrint])
 
   // Scroll drives the copy only in dom mode, before the renderer is ready and after a fallback.
   useEffect(() => {
@@ -244,98 +175,31 @@ function Teardown({ story }: { story: TeardownStory }) {
     }
   }, [track, mode, follow, toProgress, view])
 
-  useFocusAct(track, stageRef, mode !== 'static', windows, actRef, viewRef, '.teardown__act')
+  useFocusAct(track, stageRef, mode !== 'static', windows, actRef, viewRef)
 
-  // The preview's track runs previewTravel viewport-heights for the whole story's totalSpan, and holds only the
-  // rests up to its last frame.
-  const detentRests = useCallback(() => {
-    const preview = viewRef.current === 'preview'
-    const scale = preview ? totalSpan(story.acts) / previewTravel(story.acts) : 1
-    const last = preview ? previewEnd(story.acts) + 1e-9 : 1
-    return restPoints(windows, window.innerWidth < NARROW_MAX).filter((r) => r <= last).map((r) => r * scale)
-  }, [windows, story, viewRef])
+  const detentRests = useCallback(
+    () => trackRests(restPoints(windows, window.innerWidth < NARROW_MAX), story.acts, viewRef.current === 'preview'),
+    [windows, story, viewRef],
+  )
   useWheelDetent(track, stageRef, mode !== 'static', detentRests)
 
-  const near = useNearBoot(track, mode !== 'static' && !failed, viewRef, true)
+  const near = useNearBoot(track, mode !== 'static' && !failed, viewRef)
 
-  // Places the card labels and the leader lines for one frame. Runs after rideCopy, so the callout rects it
-  // reads include this frame's ride. Reads every rect first, then writes, so one call forces layout once.
+  // Places the card labels, the leader lines, and the phone's click target for one frame. Runs after the copy ride,
+  // so the callout rects it reads include this frame's ride. Every rect is read before the first write.
   const placeOverlay = useCallback((frame: TeardownFrame) => {
     const stage = stageRef.current
     const svg = linesRef.current
     if (!stage || !svg) return
-    const gl = modeRef.current === 'gl'
     const stageRect = stage.getBoundingClientRect()
-    const writes: (() => void)[] = []
-
-    // Card labels follow labels.ts: centred under their cards, hidden while a nearer card covers them, and
-    // pushed apart in order of x. The labels are in story order, the order of frame.cards.
+    // The labels are in story order, the order of frame.cards.
     const labels = Array.from(stage.querySelectorAll<HTMLElement>('.teardown__card-label'))
     const sizes = labels.map((label) => ({ w: label.offsetWidth, h: label.offsetHeight }))
-    const places = layoutCardLabels(frame.cards, sizes, { width: stageRect.width, height: stageRect.height })
-    labels.forEach((label, k) => writes.push(() => {
-      const place = places[k]
-      if (place) setStyle(label, 'transform', `translate3d(${place.left.toFixed(1)}px, ${place.top.toFixed(1)}px, 0)`)
-      label.classList.toggle('is-on', place?.on ?? false)
-    }))
-
-    // A leader line draws from its callout toward the anchor as the callout rides in (positive ride.y), holds
-    // its full length on the way out, and fades with its callout through the opacity, so it never retracts
-    // from the anchor while the callout is still readable. leaders.ts routes each act's leaders from the
-    // callouts' ridden rects, which are read every frame only for acts whose copy is showing. On phones a
-    // callout whose middle is above the rail's top, where the rail's clip hides it, keeps no leader. A glass
-    // leader also waits for the stack to come apart (GLASS_APART), so it never points at layers that are still
-    // stacked together.
-    const narrow = stageRect.width < NARROW_MAX
-    const clipTop = narrow && railRef.current ? railRef.current.getBoundingClientRect().top : -Infinity
-    const leaders = Array.from(stage.querySelectorAll<HTMLElement>('.teardown__callout[data-anchor]'), (label) => {
-      const key = label.dataset.anchor ?? ''
-      const [, ai, ci] = key.split(':').map(Number)
-      const ride = ridesRef.current[ai]
-      const rect = gl && ride && ride.opacity > 0 ? label.getBoundingClientRect() : null
-      const box: Box | null = rect && rect.top + rect.height / 2 >= clipTop
-        ? { left: rect.left - stageRect.left, top: rect.top - stageRect.top, right: rect.right - stageRect.left, bottom: rect.bottom - stageRect.top }
-        : null
-      return { key, ai, ci, ride, box, anchor: gl ? frame.anchors.get(key) ?? null : null, path: svg.querySelector<SVGPathElement>(`path[data-anchor="${key}"]`) }
-    })
-    // The callouts are in DOM order, which is callout order within each act whatever order teardown.css shows.
-    const routes = new Map<string, Point[] | null>()
-    for (const ai of new Set(leaders.map((leader) => leader.ai))) {
-      const group = leaders.filter((leader) => leader.ai === ai)
-      const route = routeLeaders(group.map((leader) => leader.box), group.map((leader) => leader.anchor), narrow)
-      group.forEach((leader, k) => routes.set(leader.key, route[k]))
-    }
-    for (const { key, ai, ci, ride, path } of leaders) {
-      if (!path) continue
-      const route = routes.get(key)
-      const start = LINE_START - LINE_STEP * ci
-      const apart = ai === glassIndex ? ramp(frame.explode, GLASS_APART[0], GLASS_APART[1]) : 1
-      const drawn = ride ? (ride.y > 0 ? 1 - ramp(ride.y, start - (LINE_START - LINE_END), start) : 1) * apart : 0
-      const reveal = route && ride ? drawn * ride.opacity : 0
-      if (!route || reveal <= 0) {
-        writes.push(() => setStyle(path, 'opacity', '0'))
-        continue
-      }
-      // The path runs from the callout to the anchor, so its dash draws in from the callout's side.
-      const d = route.map((point, k) => `${k ? 'L' : 'M'}${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join('')
-      writes.push(() => {
-        setStyle(path, 'd', d)
-        setStyle(path, 'strokeDashoffset', (1 - drawn).toFixed(3))
-        setStyle(path, 'opacity', (0.75 * reveal).toFixed(3))
-      })
-    }
+    const glassGate = smoothRamp(frame.explode, GLASS_APART[0], GLASS_APART[1])
+    placeLeaders(stage, railRef.current, svg, stageRect, ridesRef.current, modeRef.current === 'gl' ? frame.anchors : null, false, glassIndex, glassGate)
+    placeLabels(labels, layoutCardLabels(frame.cards, sizes, { width: stageRect.width, height: stageRect.height }))
     // The phone's click target follows its projected screen, so the cursor locks onto the phone as it turns.
-    const hit = phoneHitRef.current
-    if (hit) {
-      const r = frame.phone
-      writes.push(() => {
-        setStyle(hit, '--hit-x', `${(r?.left ?? 0).toFixed(1)}px`)
-        setStyle(hit, '--hit-y', `${(r?.top ?? 0).toFixed(1)}px`)
-        setStyle(hit, '--hit-w', `${(r?.width ?? 0).toFixed(1)}px`)
-        setStyle(hit, '--hit-h', `${(r?.height ?? 0).toFixed(1)}px`)
-      })
-    }
-    writes.forEach((write) => write())
+    placeHit(phoneHitRef.current, frame.phone)
   }, [glassIndex])
   const onFrame = useCallback((frame: TeardownFrame) => {
     if (modeRef.current === 'gl') follow(frame.progress)
@@ -427,7 +291,7 @@ function Teardown({ story }: { story: TeardownStory }) {
                 {a.key === 'arrival' && (
                   <>
                     <h3 id={titleId} className="teardown__title">
-                      {isStatic ? a.lines[0] : printed ? <Printed text={a.lines[0]} delay={0} speed={14} /> : (
+                      {isStatic ? a.lines[0] : printed ? <Printed text={a.lines[0]} delay={0} speed={PRINT_SPEED} /> : (
                         // Hidden until the print starts, so the print never replaces visible text. The hidden
                         // copy holds the heading's box, and the sr-only copy holds its accessible name.
                         <>
@@ -472,7 +336,7 @@ function Teardown({ story }: { story: TeardownStory }) {
                 {a.callouts.length > 0 && (
                   <ul className="teardown__callouts teardown__callouts--anchored">
                     {a.callouts.map((c, ci) => (
-                      <li key={c.text} className="teardown__callout" data-anchor={`c:${ai}:${ci}`}>
+                      <li key={c.text} className="teardown__callout" data-anchor={`c:${ai}:${ci}`} data-point={`c:${ai}:${ci}`} data-act={ai} data-index={ci}>
                         <span className="teardown__slashes" aria-hidden="true">//</span> {c.text}
                       </li>
                     ))}

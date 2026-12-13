@@ -15,7 +15,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { whenIdle } from '../../../utils/whenIdle'
 import type { ChapterScene, SceneFactory, SceneFrame, SceneOutput, ScenePanel } from '../types'
-import { clamp01, ease, ramp, smoother } from './math'
+import { approach, clamp01, ramp, smoother } from '../../stage/timeline'
 
 /** The sheet in world units: W wide and D tall, PANELS accordion panels across, one half fold along y = 0. */
 const W = 3.4
@@ -1305,7 +1305,7 @@ const createScene: SceneFactory = (ctx) => {
       if (signIndex >= 0 && signs[signIndex].group.visible && signs[signIndex].group.rotation.x > -0.05) overSign = signIndex
     }
     const probing = f.pointer.inside && overPin < 0 && overSign < 0 && rise > 0.98 && lay > 0.99 && probeLand(rise)
-    const on = ease(probe.on, probing ? 1 : 0, dt, HOVER_EASE)
+    const on = approach(probe.on, probing ? 1 : 0, dt, HOVER_EASE)
     if (on !== probe.on) busy = true
     probe.on = on
 
@@ -1316,7 +1316,7 @@ const createScene: SceneFactory = (ctx) => {
       const drop = ramp(t, 0.08 + 0.035 * i, 0.22 + 0.035 * i)
       const shown = weights.many.value + (i === OWN ? weights.one.value : 0)
       pin.shown = shown
-      const lifted = ease(pin.hover, (overPin === i || picked === i) && drop >= 1 ? 1 : 0, dt, HOVER_EASE)
+      const lifted = approach(pin.hover, (overPin === i || picked === i) && drop >= 1 ? 1 : 0, dt, HOVER_EASE)
       if (lifted !== pin.hover) busy = true
       pin.hover = lifted
       const under = Math.max(sink, 1 - shown)
@@ -1339,7 +1339,7 @@ const createScene: SceneFactory = (ctx) => {
     let lead = 0
     signs.forEach((sign, i) => {
       const goal = (overSign === i || held === i) ? 1 : 0
-      const next = ease(sign.hover, goal, dt, HOVER_EASE)
+      const next = approach(sign.hover, goal, dt, HOVER_EASE)
       if (next !== sign.hover) busy = true
       sign.hover = next
       lead = Math.max(lead, next)

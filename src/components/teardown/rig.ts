@@ -20,7 +20,7 @@
 import type { ActKey, Anchor, ScreenKey } from '../../content/teardown/types.ts'
 import type { Interaction } from '../stage/interaction.ts'
 import { LABEL_DROP, type CardShot } from '../stage/labels.ts'
-import { actAt, backdropAt, clamp01, localOf, ramp, smoother, type ActWindow } from '../stage/timeline.ts'
+import { actAt, backdropAt, clamp01, lerp, localOf, smoothRamp, smoother, type ActWindow } from '../stage/timeline.ts'
 
 export type Vec3 = [number, number, number]
 
@@ -183,8 +183,7 @@ export const ROOM_SWAP = 0.0328
  * from glyphs by 0.62 of the arrival and the room has printed by 0.63. In the close the room holds with the posed
  * phone and the settled copy until 0.66, starts to dissolve just before the phone does (0.69), and is gone at 0.95
  * with the phone's scatter, which stops short of the unpin to cover the glide's lag (END_GLIDE_TIME in
- * TeardownCanvas.tsx). The spans are fractions of the acts, so a span change cannot move them off the product's
- * phases.
+ * stage/glide.ts). The spans are fractions of the acts, so a span change cannot move them off the product's phases.
  */
 const ROOM_REVEAL = { inEnd: 0.63, out: [0.66, 0.95] } as const
 
@@ -267,7 +266,6 @@ const LAUNCH_PUSH = 0.05
 /** Extra light on the lit body at a full launch push, as a fraction of its light. */
 const LAUNCH_FLARE = 0.25
 
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]
 const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 const mul = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s]
@@ -323,7 +321,7 @@ export function poseAt(input: RigInput): Pose {
   const arrival = L('arrival'), hand = L('hand'), day = L('day'), quiet = L('quiet')
   const glass = L('glass'), proof = L('proof'), coach = L('coach'), close = L('close')
   /** An act's transition: 0 at its start, 1 from `end` of the act on. */
-  const rise = (local: number, end = RAMP_END) => ramp(local, 0, end)
+  const rise = (local: number, end = RAMP_END) => smoothRamp(local, 0, end)
 
   // Each act's term is 0 before the act and complete after it, so the sums chain. The phone reaches the day row's
   // station by DAY_FORM, as card 0 reaches the spotlight, and the quiet act folds the row away.
@@ -336,15 +334,15 @@ export function poseAt(input: RigInput): Pose {
   // glass is still seating (boot), so the closed phone shows the sharp capture for the act's last 0.09
   // viewport-heights.
   const dayOut = rise(day, DAY_FORM) * (1 - rise(quiet, REVEAL_END))
-  const seated = ramp(proof, 0.8, 1)
-  const codeOut = ramp(proof, 0.8, 0.88)
-  const relit = ramp(proof, 0.88, 0.9)
-  const boot = ramp(proof, 0.9, 0.95)
+  const seated = smoothRamp(proof, 0.8, 1)
+  const codeOut = smoothRamp(proof, 0.8, 0.88)
+  const relit = smoothRamp(proof, 0.88, 0.9)
+  const boot = smoothRamp(proof, 0.9, 0.95)
   const explode = rise(glass, EXPLODE_END) * (1 - seated)
   // Proof hides the screen and the glass light by 0.1 of the act, so the code layer and the readout read clean
   // from there to the stack's close at 0.8, about 1.26 viewport-heights. A slower fade, over 0.2, lets Home's
   // cards and chart line print through the code.
-  const proofDim = ramp(proof, 0, 0.1) * (1 - relit)
+  const proofDim = smoothRamp(proof, 0, 0.1) * (1 - relit)
   const spread = narrow ? 0.75 : 1
 
   // The arrival's turn runs with the product's formation (REVEAL_END). The day's turn runs with the phone's move
@@ -366,7 +364,7 @@ export function poseAt(input: RigInput): Pose {
   windows.forEach((win, i) => {
     const next = windows[i + 1]
     const leaving = next ? rise(localOf(windows, next.key, p), next.key === 'day' ? DAY_FORM : RAMP_END) : 0
-    yaw += HOLD_TURN[win.key] * ramp(localOf(windows, win.key, p), RAMP_END, 1) * (1 - leaving)
+    yaw += HOLD_TURN[win.key] * smoothRamp(localOf(windows, win.key, p), RAMP_END, 1) * (1 - leaving)
   })
 
   let pitch = 0.95 - 0.95 * rise(arrival, REVEAL_END)
@@ -417,7 +415,7 @@ export function poseAt(input: RigInput): Pose {
 
   // The quiet act takes the main screen's develop down to about two thirds, at full opacity, while the phone
   // turns to 80 degrees.
-  const quietDim = rise(quiet, REVEAL_END) * (1 - ramp(glass, 0, 0.6))
+  const quietDim = rise(quiet, REVEAL_END) * (1 - smoothRamp(glass, 0, 0.6))
   // An act whose screen differs from the one the act before ended on re-encodes the main plane over its first
   // SWAP_SPAN: the develop dips to SWAP_FLOOR at the midpoint and the texture swaps there, under the glyphs, so it
   // never pops. The proof act ends on the coach capture, so the coach act enters on its own screen and never dips.
@@ -425,13 +423,13 @@ export function poseAt(input: RigInput): Pose {
   const prevKey = actIndex > 0 ? windows[actIndex - 1].key : actKey
   const entered = prevKey === 'proof' ? ACT_SCREEN.coach : ACT_SCREEN[prevKey]
   const swapping = ACT_SCREEN[actKey] !== entered
-  const swapDip = swapping ? ramp(actLocal, 0, SWAP_SPAN / 2) * (1 - ramp(actLocal, SWAP_SPAN / 2, SWAP_SPAN)) : 0
+  const swapDip = swapping ? smoothRamp(actLocal, 0, SWAP_SPAN / 2) * (1 - smoothRamp(actLocal, SWAP_SPAN / 2, SWAP_SPAN)) : 0
   // The proof screen is hidden from 0.1 (proofDim). Its develop dips to SWAP_FLOOR from 0.5 to 0.6, where it takes
   // the coach capture, and it stays glyphs until it is opaque again at 0.9, then resolves as the stack seats.
   const bootsCoach = actKey === 'proof' && actLocal >= 0.6
   const screenKey = bootsCoach ? ACT_SCREEN.coach : swapping && actLocal < SWAP_SPAN / 2 ? entered : ACT_SCREEN[actKey]
-  const proofBoot = 1 - (1 - SWAP_FLOOR) * ramp(proof, 0.5, 0.6) * (1 - boot)
-  const screenDevelop = ramp(arrival, 0.3, REVEAL_END) * (1 - 0.35 * quietDim) * (1 - (1 - SWAP_FLOOR) * swapDip) * proofBoot
+  const proofBoot = 1 - (1 - SWAP_FLOOR) * smoothRamp(proof, 0.5, 0.6) * (1 - boot)
+  const screenDevelop = smoothRamp(arrival, 0.3, REVEAL_END) * (1 - 0.35 * quietDim) * (1 - (1 - SWAP_FLOOR) * swapDip) * proofBoot
   // Proof hides the screen in front of the code layer, since the composite blends in linear light and even 5% of
   // the Home capture's white text prints legibly over the code. The narrow day phone's screen goes dark behind
   // the deck for the same reason: it fades out while card 0 crosses onto it and is gone by card 0's hold, so the
@@ -439,10 +437,10 @@ export function poseAt(input: RigInput): Pose {
   // last card, leaves the centre, since no card follows it, so the deck ends on a lit phone instead of a black
   // display with a bright rim.
   const deckLast = DECK.start + 3 * DECK.step + DECK.hold[1] * DECK.window
-  const deckDark = narrow ? ramp(day, DECK.start, DECK.start + DECK.hold[0] * DECK.window) * (1 - ramp(day, deckLast, 1)) : 0
-  const screenOpacity = ramp(arrival, 0.15, 0.45) * (1 - proofDim) * (1 - deckDark)
+  const deckDark = narrow ? smoothRamp(day, DECK.start, DECK.start + DECK.hold[0] * DECK.window) * (1 - smoothRamp(day, deckLast, 1)) : 0
+  const screenOpacity = smoothRamp(arrival, 0.15, 0.45) * (1 - proofDim) * (1 - deckDark)
   const screen = plane(screenCenter, right, up, PHONE.sx, PHONE.sy, PHONE.sRadius, screenDevelop, screenOpacity, screenKey)
-  const code = plane(codeCenter, right, up, CODE.hx, CODE.hy, CODE.radius, 1, ramp(glass, 0.1, EXPLODE_END) * (1 - codeOut), 'code')
+  const code = plane(codeCenter, right, up, CODE.hx, CODE.hy, CODE.radius, 1, smoothRamp(glass, 0.1, EXPLODE_END) * (1 - codeOut), 'code')
 
   // The dolly is a chain of wide lerps, each act's easing out of the one before, so the distance never steps. The
   // day camera settles at DAY_PUSH of its framing distance while the phone moves to its station and then holds, so
@@ -504,10 +502,10 @@ export function poseAt(input: RigInput): Pose {
       // at the frame's edge, so it covers the phone opaquely whenever the two overlap.
       const s = DECK.start + i * DECK.step
       const wnd = clamp01((day - s) / DECK.window)
-      const across = 0.5 * ramp(wnd, 0, DECK.hold[0]) + 0.5 * ramp(wnd, DECK.hold[1], 1)
+      const across = 0.5 * smoothRamp(wnd, 0, DECK.hold[0]) + 0.5 * smoothRamp(wnd, DECK.hold[1], 1)
       const x = 0.85 - 1.7 * across
-      const develop = ramp(wnd, 0.02, DECK.hold[0])
-      const opacity = ramp(wnd, 0, DECK.fade) * (1 - ramp(wnd, 1 - DECK.fade, 1)) * (1 - rise(quiet, 0.5))
+      const develop = smoothRamp(wnd, 0.02, DECK.hold[0])
+      const opacity = smoothRamp(wnd, 0, DECK.fade) * (1 - smoothRamp(wnd, 1 - DECK.fade, 1)) * (1 - rise(quiet, 0.5))
       return plane([x, -DECK.drop, DECK.z], [1, 0, 0], [0, 1, 0], PHONE.sx, PHONE.sy, PHONE.sRadius, develop, opacity, key)
     }
     // Each card peels off the front of the screen, matching the phone's turn and size there, and travels to the
@@ -525,7 +523,7 @@ export function poseAt(input: RigInput): Pose {
     const settle = smoother(settleT)
     const peelTurn = smoother((peelT - FLIGHT.lag) / (1 - FLIGHT.lag))
     const settleTurn = smoother((settleT - FLIGHT.lag) / (1 - FLIGHT.lag))
-    const home = ramp(quiet, FOLD.step * i, FOLD.step * i + FOLD.span)
+    const home = smoothRamp(quiet, FOLD.step * i, FOLD.step * i + FOLD.span)
     const step = i - 1.5
     const slot: Vec3 = [(DAY_ROW.cardX + i * DAY_ROW.pitch) * reach, 0, DAY_ROW.arcZ * Math.abs(step)]
     const spot: Vec3 = [spotX, 0, spotZ]
@@ -540,9 +538,9 @@ export function poseAt(input: RigInput): Pose {
     const cardPitch = lerp(lerp(pitch, 0, peelTurn) + tip, pitch, home)
     const b = basis(cardYaw, cardPitch)
     const scale = lerp(lerp(1, DAY_ROW.scale, settle), 1, home)
-    const center = add(lerp3(flight, phonePos, home), [0, 0, FOLD.back * ramp(home, 0, 0.5)])
+    const center = add(lerp3(flight, phonePos, home), [0, 0, FOLD.back * smoothRamp(home, 0, 0.5)])
     const develop = smoother(peelT)
-    const opacity = ramp(wnd, 0.06, 0.2) * (1 - ramp(home, FOLD.fade[0], FOLD.fade[1]))
+    const opacity = smoothRamp(wnd, 0.06, 0.2) * (1 - smoothRamp(home, FOLD.fade[0], FOLD.fade[1]))
     return plane(center, mul(b.right, scale), mul(b.up, scale), PHONE.sx, PHONE.sy, PHONE.sRadius, develop, opacity, key)
   })
 
@@ -550,18 +548,18 @@ export function poseAt(input: RigInput): Pose {
   // The coach figure draws from 0.12 of its act, on the whole phone the proof act closed, while the phone moves
   // aside, and is gone a tenth into the close, so its head ring and limbs never ghost over the evening room as it
   // swaps in.
-  const coachDraw = ramp(coach, 0.12, 0.45)
-  const coachAmount = coachDraw * (1 - ramp(close, 0, 0.1))
+  const coachDraw = smoothRamp(coach, 0.12, 0.45)
+  const coachAmount = coachDraw * (1 - smoothRamp(close, 0, 0.1))
   // The product forms from 0.1 to 0.62 of the arrival, about 0.9 viewport-heights of scroll, and holds. In the
   // close the reassembled phone turns to its close pose by half the act and rests there, with the copy settled from
   // 0.4 (CLOSE_SETTLE in stage/timeline.ts) and the evening room whole from 0.22 (ROOM_SWAP) until 0.66
   // (ROOM_REVEAL), so the finished close holds for about 0.45 viewport-heights. The dissolve runs from 0.69 to 0.91
   // of the act and the scatter ends at 0.95, about 0.14 viewport-heights before the stage unpins, which covers the
-  // glide's lag behind a fast wheel (END_GLIDE_TIME in TeardownCanvas.tsx), so no loose characters remain after the
+  // glide's lag behind a fast wheel (END_GLIDE_TIME in stage/glide.ts), so no loose characters remain after the
   // stage unpins. The gather reverses behind the dissolve so the characters drift apart instead of holding a
   // phone-shaped block. Both phases ease on the quintic, so the characters start and settle without a jolt.
-  const decode = smoother(ramp(arrival, 0.1, 0.62)) * (1 - smoother(ramp(close, 0.69, 0.91)))
-  const gather = smoother(ramp(arrival, 0, 0.5)) * (1 - smoother(ramp(close, 0.72, 0.95)))
+  const decode = smoother(smoothRamp(arrival, 0.1, 0.62)) * (1 - smoother(smoothRamp(close, 0.69, 0.91)))
+  const gather = smoother(smoothRamp(arrival, 0, 0.5)) * (1 - smoother(smoothRamp(close, 0.72, 0.95)))
 
   return {
     camera: { pos: [target[0], cameraY, target[2] - dist], right: [1, 0, 0], up: [0, 1, 0], forward: [0, 0, 1], focal: FOCAL, shift },
@@ -574,7 +572,7 @@ export function poseAt(input: RigInput): Pose {
     // The glass light drives both the sheet's rim and its opacity in product.ts, so proof hides the fanned sheet,
     // whose rim otherwise outlines a clipped rectangle at the frame's top and right edges, and leaves the code layer
     // and the chassis in focus.
-    glass: { center: glassCenter, light: (0.35 + 0.65 * explode) * (1 - proofDim) * ramp(arrival, 0.2, 0.45), sweep: lerp(-1.4, 1.4, ramp(glass, 0.05, 0.95)), band: explode },
+    glass: { center: glassCenter, light: (0.35 + 0.65 * explode) * (1 - proofDim) * smoothRamp(arrival, 0.2, 0.45), sweep: lerp(-1.4, 1.4, smoothRamp(glass, 0.05, 0.95)), band: explode },
     screen,
     code,
     cards,
@@ -582,7 +580,7 @@ export function poseAt(input: RigInput): Pose {
     // span, so the stage pins and unpins with nothing drawn but the copy.
     backdrop: {
       ...bd,
-      reveal: ramp(arrival, 0, ROOM_REVEAL.inEnd) * (1 - ramp(close, ROOM_REVEAL.out[0], ROOM_REVEAL.out[1])),
+      reveal: smoothRamp(arrival, 0, ROOM_REVEAL.inEnd) * (1 - smoothRamp(close, ROOM_REVEAL.out[0], ROOM_REVEAL.out[1])),
     },
     // The figure slides in from the right as it draws, starting 0.25 (wide) or 0.3 (narrow) right of its station
     // at 0.12 of the act and landing at 0.45, when it is fully drawn. The wide station at x 0.66 keeps the arms

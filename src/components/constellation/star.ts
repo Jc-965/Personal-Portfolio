@@ -27,6 +27,18 @@ export type EditableStarPatch = Partial<Pick<Star, 'x' | 'y' | 'color' | 'messag
 export const MERGE_THRESHOLD = 250
 export const MEGA_STAR_COUNT = 10
 
+/**
+ * The colours a visitor can pick. The API accepts only these
+ * (ALLOWED_COLORS in api/_constellationService.js).
+ */
+export const STAR_COLORS = [
+  { value: '#00ffff', label: 'Cyan' },
+  { value: '#ff00ff', label: 'Magenta' },
+  { value: '#00ff41', label: 'Green' },
+  { value: '#ffcc00', label: 'Yellow' },
+  { value: '#ff3366', label: 'Red' },
+]
+
 const FALLBACK_COLOR = '#00ffff'
 // Fraction of the sky kept clear at each edge when placing a new star.
 const VISIT_STAR_MARGIN = 0.08

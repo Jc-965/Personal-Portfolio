@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { EDGE_HOLD, PREVIEW_HOLD, actCopyRide, actWindows, actAt, copyRide, dwell, localOf, previewEnd, previewProgress, previewTravel, ramp, smoother, totalSpan } from '../../src/components/stage/timeline.ts'
+import { EDGE_HOLD, PREVIEW_HOLD, actCopyRide, actWindows, actAt, approach, clamp01, copyRide, dwell, lerp, localOf, phoneRideScale, previewEnd, previewProgress, previewTravel, ramp, smoothRamp, smoother, totalSpan, trackRests } from '../../src/components/stage/timeline.ts'
 
 const ACTS = [
   { key: 'arrival', span: 1 }, { key: 'hand', span: 0.9 }, { key: 'day', span: 1.4 }, { key: 'quiet', span: 0.4 },
@@ -45,10 +45,22 @@ test('localOf clamps to 0 before an act and 1 after it', () => {
   assert.ok(Math.abs(localOf(windows, 'glass', mid) - 0.5) < 1e-9)
 })
 
-test('ramp is a clamped smoothstep', () => {
-  assert.equal(ramp(0, 0.2, 0.6), 0)
-  assert.equal(ramp(1, 0.2, 0.6), 1)
-  assert.ok(Math.abs(ramp(0.4, 0.2, 0.6) - 0.5) < 1e-12)
+test('clamp01 and lerp', () => {
+  assert.equal(clamp01(1.5), 1)
+  assert.equal(clamp01(-0.5), 0)
+  assert.equal(lerp(2, 4, 0.25), 2.5)
+})
+
+test('ramp is linear between its ends and clamped outside them', () => {
+  assert.equal(ramp(0.375, 0.25, 0.75), 0.25)
+  assert.equal(ramp(0.1, 0.25, 0.75), 0)
+  assert.equal(ramp(0.9, 0.25, 0.75), 1)
+})
+
+test('smoothRamp is a clamped smoothstep', () => {
+  assert.equal(smoothRamp(0, 0.2, 0.6), 0)
+  assert.equal(smoothRamp(1, 0.2, 0.6), 1)
+  assert.ok(Math.abs(smoothRamp(0.4, 0.2, 0.6) - 0.5) < 1e-12)
 })
 
 test('smoother is a clamped quintic that starts and ends at rest', () => {
@@ -56,9 +68,16 @@ test('smoother is a clamped quintic that starts and ends at rest', () => {
   assert.equal(smoother(0), 0)
   assert.equal(smoother(1), 1)
   assert.equal(smoother(2), 1)
+  assert.equal(smoother(0.5), 0.5)
   assert.ok(near(smoother(0.5), 0.5))
   // Zero slope at both ends: a small step away from an end moves the value by far less than the step.
   assert.ok(smoother(0.01) < 1e-5 && 1 - smoother(0.99) < 1e-5)
+})
+
+test('approach lands exactly on its goal once within 1e-4', () => {
+  let value = 0
+  for (let i = 0; i < 600 && value !== 1; i++) value = approach(value, 1, 1 / 60, 0.2)
+  assert.equal(value, 1)
 })
 
 test('dwell is monotonic from 0 to 1, passes through the middle, and lingers there', () => {
@@ -133,4 +152,23 @@ test('the arrival copy holds the centre until the preview ends', () => {
   const at = (local) => actCopyRide(windows, 0, windows[0].start + local * (windows[0].end - windows[0].start))
   assert.deepEqual(at(0.64), at(0))
   assert.ok(at(0.8).y < 0, 'the copy rides out after the hold')
+})
+
+test('a phone ride is scaled to its headroom, kept moving without any, and fits its region', () => {
+  const stageH = 800
+  // A block whose top rests 80 px below a floor at 400: its top meets the floor where the fade starts.
+  assert.ok(near(phoneRideScale(stageH, 400, 480) * 0.32, 80))
+  // No headroom still moves the block by the smallest scale.
+  assert.ok(near(phoneRideScale(stageH, 400, 400), 0.08 * stageH))
+  // The full travel never exceeds the region below the floor.
+  assert.ok(phoneRideScale(stageH, 700, 0) * 0.9 <= stageH - 700 + 1e-9)
+})
+
+test('the preview track keeps only the rests up to its end, scaled to its own travel', () => {
+  const end = previewEnd(ACTS)
+  const rests = [end / 2, end, end + 0.1, 0.9]
+  assert.deepEqual(trackRests(rests, ACTS, false), rests)
+  const scaled = trackRests(rests, ACTS, true)
+  assert.equal(scaled.length, 2)
+  assert.ok(near(scaled[1], (end * totalSpan(ACTS)) / previewTravel(ACTS)))
 })

@@ -4,22 +4,21 @@ import type { ScreenKey, TeardownStory } from '../../content/teardown/types'
 import { lenisRef } from '../../scroll/lenisRef'
 import { pageScrollY } from '../../scroll/scrollSignal'
 import { whenIdle, whenScrollRests } from '../../utils/whenIdle'
-import { BITMAP_OPTIONS, TARGET_BAND, bitmapsFlip, createEnvironment, createProductTarget, linkGate, primePipelines, settleLinks, timed, warmEnvironment } from '../stage/gpu'
+import { BITMAP_OPTIONS, TARGET_BAND, bitmapsFlip, createEnvironment, createProductTarget, createUploadQueue, settleLinks, timed, warmEnvironment, warmStage } from '../stage/gpu'
 import { LAUNCH_MS, type ChapterView, type StageControl } from '../stage/stageHooks'
-import { buildGlyphAtlas } from '../hero/glyphAtlas'
 import { sceneProgress } from '../hero/world'
 import { buildCodeTexture } from './codeTexture'
 import { COACH_BONES, jointsAt } from './coach'
-import { createComposite } from '../stage/composite'
+import { BUILD_WAIT, FORM_MS, FRAME_SLACK, RESERVE_TIMEOUT, createCopyMask, createGlyphCells } from '../stage/canvas'
+import { createComposite, setRooms } from '../stage/composite'
 import { entryReveal, isChapter, stageEdges, stageTopAt } from '../stage/edges'
-import { GLIDE_TIME, glideStep, type Glide } from '../stage/glide'
-import { CHAPTER_RAMP } from '../stage/glsl'
-import { MAX_DRAG, type Interaction } from '../stage/interaction'
+import { glideToward, type Glide } from '../stage/glide'
+import { listenPointer, settle, type Interaction } from '../stage/interaction'
 import type { CardShot } from '../stage/labels'
 import { createProduct, type PlaneMesh } from './product'
 import { ACT_SCREEN, FOCAL, anchorWorld, cardShots, coachWorld, poseAt, projectPoint, projectRect, type PlanePose, type Pose, type Vec3 } from './rig'
 import { applyLensShift, toThreePosition, verticalFov } from './threeMap'
-import { actAt, actCopyRide, actWindows, localOf, previewProgress, smoother } from '../stage/timeline'
+import { actAt, actWindows, localOf, previewProgress, smoother } from '../stage/timeline'
 
 export interface TeardownFrame {
   /** Glided story progress, the value every visual and the act state follow. */
@@ -54,44 +53,9 @@ export interface TeardownCanvasProps {
 
 type Callbacks = Pick<TeardownCanvasProps, 'onFrame' | 'onReady' | 'onFallback'>
 
-/**
- * Glyph cells, about 5.7 by 7.5 CSS px on wide screens and 4.2 by 5.5 on phones. The width is the font's advance.
- * The font is 1.28 times its row, so a lowercase glyph's body fills about 70% of the row and a capital nearly all
- * of it, and neighbouring rows close into a picture. A font the size of its row or smaller leaves a gap between
- * rows that reads as scanlines and collapses the room into stripes. The tallest glyphs (#, %, @) lose a sliver at
- * the top and bottom of their atlas cell, which the picture never shows.
- */
-const CELL = { wide: { fontPx: 9.6, height: 7.5 }, narrow: { fontPx: 7, height: 5.5 } }
-const FONT_FAMILY = '"JetBrains Mono", "IBM Plex Mono", monospace'
-/** Pixels of the right edge left to the scroll rail. */
-const RAIL_GUTTER = 32
-/** rAF timestamps jitter by a millisecond or two, so a frame counts as due this much before its interval ends. */
-const FRAME_SLACK = 3
-/** Milliseconds a track that has come near waits for an idle period before its product target is allocated anyway. */
-const RESERVE_TIMEOUT = 200
-/** The longest the stage's build waits for the scroll to rest on the home page, ms. */
-const BUILD_WAIT = 500
-/**
- * Time constants of the pointer easing, seconds. The tilt follows the pointer with a soft ease instead of
- * snapping to it, and a drag follows more closely.
- */
-const EASE = { dragYaw: 0.2, tiltX: 0.32, tiltY: 0.32 } as const
 /** The key light's resting position in three.js space, and how far it swings with the pointer at the stage's edges. */
 const KEY_REST: [number, number, number] = [-2.2, 2.6, 3]
 const KEY_SWING: [number, number] = [4, 2.8]
-/** An interaction this close to its goal, in its own units, lands on it and stops the loop. */
-const EASE_REST = 1e-3
-/**
- * Progress within this much of either end of the story follows the scroll on the shorter END_GLIDE_TIME, so the
- * pose settles before the stage unpins. At 0.06 s a wheel flick of 2500 px/s leaves the glide about half a frame
- * behind the scroll, so the close dissolve finishes while the stage is still pinned.
- */
-const END_REACH = 0.12
-const END_GLIDE_TIME = 0.06
-/** Milliseconds a canvas that appears mid-formation takes to form the phone and the room from glyphs. */
-const FORM_MS = 1400
-/** Frames the mount waits for parallel program links before it draws regardless, about 2 s at 60 Hz. */
-const LINK_POLLS = 120
 
 type Loaded = { texture: THREE.Texture; ready: boolean; width: number; height: number; aspect: number }
 
@@ -236,9 +200,8 @@ function mount(
   const images = new THREE.ImageLoader()
   const owned: THREE.Texture[] = []
   const drawingBuffer = new THREE.Vector2(1, 1)
-  let atlas: THREE.CanvasTexture | null = null
-  let atlasKey = ''
-  const glyphContext = document.createElement('canvas').getContext('2d')
+  // The composite and every product plane draw glyphs.
+  const glyphs = createGlyphCells([cu, ...planes.map((plane) => plane.material.uniforms)])
   let code: THREE.CanvasTexture | null = null
   let narrow = stage.clientWidth < 768
   let width = 1
@@ -282,51 +245,29 @@ function mount(
   let frameInterval = 1000 / 60
   let lastAct = -1
   let copyDirty = true
-  let copyRail: { left: number; right: number; top: number } | null = null
-  let copyBlocks: HTMLElement[] = []
-  const inkRange = document.createRange()
+  const copyMask = createCopyMask(stage, cu, false)
   const interaction: Interaction = { dragYaw: 0, tiltX: 0, tiltY: 0 }
   const goal: Interaction = { dragYaw: 0, tiltX: 0, tiltY: 0 }
-  let drag: { id: number; x: number; start: number } | null = null
-  const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)')
 
   stop = () => { cancelAnimationFrame(raf); raf = 0; lastPaint = 0 }
 
-  /**
-   * Texture uploads waiting to run, oldest first. They start once every program has linked and then run one per
-   * frame, so no frame carries two uploads and none waits behind the links in the GPU process. A screen's upload
-   * blocks the main thread for about 20 to 25 ms.
-   */
-  const uploads: (() => void)[] = []
   const pendingBitmaps = new Set<ImageBitmap>()
   const requests = new AbortController()
-  let uploadFrame = 0
   /**
    * True while the launch pulse plays on a stage that has already appeared. Lenis holds the scroll for the pulse
    * (useJourneyView.open), so no texture still queued can come on screen before it ends, and an upload during it
    * costs the pulse a frame.
    */
   const launchHolds = () => ready && !!lenisRef.current && pulseStart >= 0 && performance.now() - pulseStart < LAUNCH_MS
-  const pumpUploads = () => {
-    uploadFrame = 0
-    if (disposed || failed || !compiled) return
-    if (!launchHolds()) uploads.shift()?.()
-    if (uploads.length) uploadFrame = requestAnimationFrame(pumpUploads)
-  }
-  const queueUpload = (job: () => void, urgent: boolean) => {
-    if (disposed || failed) return
-    if (urgent) uploads.unshift(job)
-    else uploads.push(job)
-    if (compiled && !uploadFrame) uploadFrame = requestAnimationFrame(pumpUploads)
-  }
+  const uploads = createUploadQueue(() => !disposed && !failed, () => compiled, launchHolds)
   const start = () => { if (!raf && (visible || flush) && compiled && !document.hidden && !lost && !failed && !disposed) raf = requestAnimationFrame(draw) }
 
   /**
-   * Loads an sRGB, mipmapped image texture and queues its upload (queueUpload), so first use never stalls a frame.
-   * Where bitmaps flip at decode, the image decodes off the main thread into an ImageBitmap. An image element
-   * decodes inside texImage2D on the main thread instead, about 15 ms of a 1320x2868 screen's upload. The bitmap
-   * is closed once uploaded, since three uploads a texture again only when its version changes, and nothing here
-   * bumps it after the first upload. A failed load leaves the texture unready.
+   * Loads an sRGB, mipmapped image texture and queues its upload, so first use never stalls a frame. Where bitmaps
+   * flip at decode, the image decodes off the main thread into an ImageBitmap. An image element decodes inside
+   * texImage2D on the main thread instead, about 15 ms of a 1320x2868 screen's upload. The bitmap is closed once
+   * uploaded, since three uploads a texture again only when its version changes, and nothing here bumps it after the
+   * first upload. A failed load leaves the texture unready.
    */
   const load = (src: string, urgent = false): Loaded => {
     const texture = new THREE.Texture()
@@ -337,7 +278,7 @@ function mount(
     const upload = (image: ImageBitmap | HTMLImageElement, width: number, height: number) => {
       if (disposed || failed) { if ('close' in image) image.close(); return }
       if ('close' in image) pendingBitmaps.add(image)
-      queueUpload(() => {
+      uploads.add(() => {
         entry.width = width
         entry.height = height
         entry.aspect = width / Math.max(1, height)
@@ -409,72 +350,9 @@ function mount(
     fontsReady.then(() => whenIdle(uploadCode, 2000), () => whenIdle(uploadCode, 2000))
   }
 
-  /** Eases each interaction toward its goal with its own time constant. Returns true while anything is still moving. */
-  const settle = (dt: number) => {
-    let moving = false
-    for (const key of ['dragYaw', 'tiltX', 'tiltY'] as const) {
-      const delta = goal[key] - interaction[key]
-      if (Math.abs(delta) > EASE_REST) {
-        interaction[key] += delta * (1 - Math.exp(-dt / EASE[key]))
-        moving = true
-      } else interaction[key] = goal[key]
-    }
-    return moving
-  }
-
-  /**
-   * The rail's left and right edges and its top in stage CSS px, and its act blocks in act order. The rail's rect is
-   * independent of the active act, since the acts ride inside it on --copy-y. It is measured on resize and again
-   * on the frame after each act change, so a layout change that coincides with an act boundary is picked up
-   * without waiting for a resize.
-   */
   const measureCopy = () => {
     copyDirty = false
-    const railEl = stage.querySelector<HTMLElement>('.teardown__rail')
-    const rail = railEl?.getBoundingClientRect()
-    copyBlocks = railEl ? (Array.from(railEl.children) as HTMLElement[]) : []
-    if (!rail || !rail.width || !rail.height) { copyRail = null; return }
-    const rect = stage.getBoundingClientRect()
-    copyRail = { left: rail.left - rect.left, right: rail.right - rect.left, top: rail.top - rect.top }
-  }
-
-  /**
-   * Right edge of a copy block's ink, CSS px from the block's left edge. A line is a block box as wide as the rail,
-   * so a child counts its contents (a line's text runs, a list's item boxes) and, when it is narrower than the
-   * block, its own border box, which takes in the readout panel's padding. The ride moves a block only vertically,
-   * so differences of client x are exact.
-   */
-  const inkRight = (block: HTMLElement) => {
-    const left = block.getBoundingClientRect().left
-    let right = 0
-    for (const child of Array.from(block.children) as HTMLElement[]) {
-      if (child.offsetWidth < block.clientWidth) right = Math.max(right, child.getBoundingClientRect().right - left)
-      inkRange.selectNodeContents(child)
-      right = Math.max(right, inkRange.getBoundingClientRect().right - left)
-    }
-    return right
-  }
-
-  /**
-   * The copy mask for one frame, in device px. Phones shade from the rail's top down. Wide stages shade the
-   * active act's block where Teardown rides it this frame (actCopyRide), out to the right edge of the block's ink
-   * (inkRight) rather than the rail's, so the room right of a short act's copy keeps its glyphs. The shade fades
-   * with the block's opacity, so an act with no copy shades nothing. offsetTop and offsetHeight exclude the ride's
-   * transform, so the ride's y is added here, and the proof readout grows as it types, so the block is read every
-   * frame. The draw runs before Teardown's writes for the frame, so the reads find layout clean.
-   */
-  const applyCopyMask = (progress: number) => {
-    const px = renderer.getPixelRatio()
-    cu.uCopyNarrow.value = narrow ? 1 : 0
-    if (!copyRail) { cu.uCopyMask.value.set(0, 0, 0, 0); return }
-    if (narrow) { cu.uCopyMask.value.set(copyRail.right * px, copyRail.top * px, 0, 1); return }
-    const act = actAt(windows, progress).index
-    const block = copyBlocks[act]
-    const ride = actCopyRide(windows, act, progress)
-    const blockH = block?.offsetHeight ?? 0
-    const top = copyRail.top + (block?.offsetTop ?? 0) + ride.y * height
-    const right = block && blockH > 0 && ride.opacity > 0 ? copyRail.left + inkRight(block) : copyRail.right
-    cu.uCopyMask.value.set(right * px, top * px, (top + blockH) * px, blockH > 0 ? ride.opacity : 0)
+    copyMask.measure()
   }
 
   /** Plane uniforms. A plane whose texture has not arrived stays hidden instead of drawing black. */
@@ -494,30 +372,7 @@ function mount(
   }
 
   const applyComposite = (pose: Pose, aspect: number) => {
-    const { a, b, mix, gain, glyphOnly } = pose.backdrop
-    const roomA = a >= 0 && rooms[a]?.ready ? a : -1
-    const roomB = b >= 0 && rooms[b]?.ready ? b : -1
-    // Until both rooms of a dissolve have loaded, the one that has stands in for both.
-    const first = rooms[roomA >= 0 ? roomA : roomB] ?? null
-    const second = rooms[roomB] ?? first
-    // Focus points count y from the top of the photo, and texture v counts from the bottom.
-    const focus = (index: number): [number, number] => {
-      const [x, y] = story.backdrops[index]?.focus ?? [0.5, 0.5]
-      return [x, 1 - y]
-    }
-    const levels = (index: number): [number, number] => story.backdrops[index]?.levels ?? [0, 1]
-    const mirror = (index: number) => (story.backdrops[index]?.mirror ? 1 : 0)
-    const slotA = roomA >= 0 ? roomA : roomB
-    const slotB = roomB >= 0 ? roomB : roomA
-    cu.uBackA.value = first?.texture ?? null
-    cu.uBackB.value = second?.texture ?? null
-    cu.uBackAspect.value.set(first?.aspect ?? 16 / 9, second?.aspect ?? 16 / 9)
-    cu.uFocus.value.set(...focus(slotA), ...focus(slotB))
-    cu.uLevels.value.set(...levels(slotA), ...levels(slotB))
-    cu.uMirror.value.set(mirror(slotA), mirror(slotB))
-    cu.uBackMix.value = roomA >= 0 && roomB >= 0 ? mix : 0
-    cu.uBackGain.value = first ? gain : 0
-    cu.uGlyphOnly.value = glyphOnly
+    setRooms(cu, rooms, story.backdrops, pose.backdrop)
     cu.uPointer.value.set(interaction.tiltX, -interaction.tiltY)
     // The room prints in from, and dissolves back into, the product's place, in device px from the bottom left.
     const at = projectPoint(pose, pose.phone.pos, aspect)
@@ -589,12 +444,8 @@ function mount(
     const dt = lastPaint ? Math.min(0.1, (now - lastPaint) / 1000) : 0
     lastPaint = now
     if (copyDirty) measureCopy()
-    const easing = settle(dt)
-    const atEnd = progress > 1 - END_REACH || progress < END_REACH
-    glide = glideStep(glide, progress, dt, atEnd ? END_GLIDE_TIME : GLIDE_TIME)
-    // The follow decays toward the target without reaching it, so it lands on the target once it is within
-    // 1e-4 progress and moving slower than 1e-3 progress per second.
-    if (Math.abs(glide.value - progress) < 1e-4 && Math.abs(glide.velocity) < 1e-3) glide = { value: progress, velocity: 0 }
+    const easing = settle(interaction, goal, dt)
+    glide = glideToward(glide, progress, dt)
     const aspect = width / height
     // The launch bump is a sine over LAUNCH_MS from the click, so it starts and ends at rest.
     const launch = pulseStart < 0 ? 1 : Math.min(1, (now - pulseStart) / LAUNCH_MS)
@@ -633,7 +484,7 @@ function mount(
     if (form >= 1) formStart = -1
     const formed = smoother(form)
     applyComposite(form < 1 ? { ...pose, decode: Math.min(pose.decode, formed), gather: Math.min(pose.gather, formed), backdrop: { ...pose.backdrop, reveal: Math.min(pose.backdrop.reveal, formed) } } : pose, aspect)
-    applyCopyMask(glide.value)
+    copyMask.apply(windows, glide.value, narrow, height, renderer.getPixelRatio())
 
     if (sceneDrawn && cu.uGather.value === 0 && cu.uDecode.value === 0) {
       // The composite scales the product's glyphs by uGather and takes none of its resolved texels at uDecode 0,
@@ -736,29 +587,7 @@ function mount(
       verifyTarget = true
     }
     measureCopy()
-
-    // Cells are whole device pixels, so every glyph lands on the same pixel phase and stays crisp.
-    const cell = narrow ? CELL.narrow : CELL.wide
-    if (glyphContext) glyphContext.font = `500 ${cell.fontPx}px ${FONT_FAMILY}`
-    const advance = glyphContext?.measureText('M').width || cell.fontPx * 0.6
-    const cellW = Math.max(2, Math.round(advance * pixelRatio))
-    const cellH = Math.max(3, Math.round(cell.height * pixelRatio))
-    cu.uCell.value.set(cellW, cellH)
-    planes.forEach((plane) => plane.material.uniforms.uCell.value.set(cellW, cellH))
-    const nextAtlasKey = `${cellW}:${cellH}:${pixelRatio}:${cell.fontPx}`
-    if (nextAtlasKey !== atlasKey) {
-      const glyphs = buildGlyphAtlas(cellW / pixelRatio, cellH / pixelRatio, cell.fontPx, Math.ceil(pixelRatio * 2), CHAPTER_RAMP)
-      if (glyphs) {
-        atlas?.dispose()
-        atlas = new THREE.CanvasTexture(glyphs)
-        atlas.flipY = false
-        atlas.generateMipmaps = false
-        atlas.minFilter = THREE.LinearFilter
-        cu.uAtlas.value = atlas
-        planes.forEach((plane) => { plane.material.uniforms.uAtlas.value = atlas })
-        atlasKey = nextAtlasKey
-      }
-    }
+    glyphs.apply(narrow, pixelRatio)
 
     trackTop = track.getBoundingClientRect().top + window.scrollY
     trackHeight = track.offsetHeight
@@ -768,30 +597,6 @@ function mount(
     onScroll()
   }
 
-  const onPointerDown = (event: PointerEvent) => {
-    if (event.button !== 0 || event.clientX > window.innerWidth - RAIL_GUTTER) return
-    if ((event.target as Element | null)?.closest('a, button')) return
-    drag = { id: event.pointerId, x: event.clientX, start: goal.dragYaw }
-    stage.setPointerCapture?.(event.pointerId)
-  }
-  const onPointerMove = (event: PointerEvent) => {
-    if (drag && event.pointerId === drag.id) {
-      goal.dragYaw = Math.max(-MAX_DRAG, Math.min(MAX_DRAG, drag.start + (event.clientX - drag.x) * 0.006))
-      start()
-    }
-    if (finePointer.matches) {
-      goal.tiltX = (event.clientX / window.innerWidth - 0.5) * 2
-      goal.tiltY = (event.clientY / window.innerHeight - 0.5) * 2
-      start()
-    }
-  }
-  const release = (event: PointerEvent) => {
-    if (!drag || event.pointerId !== drag.id) return
-    drag = null
-    goal.dragYaw = 0
-    start()
-  }
-  const onLeave = () => { goal.tiltX = 0; goal.tiltY = 0; start() }
   const onLost = () => {
     lost = true
     fail('the WebGL context was lost')
@@ -807,63 +612,21 @@ function mount(
     },
   }
 
-  // Program warm-up, spread over frames before the stage shows, so its first frames build no programs or
-  // pipeline state:
-  //
-  // 1. compile() submits a program for every mesh in the scene, visible or not, so the internals and glass
-  //    programs exist before the glass act shows them. Where KHR_parallel_shader_compile exists the driver links
-  //    them in the background. compileAsync is avoided because its polling cannot be cancelled and reads deleted
-  //    programs after an unmount.
-  // 2. awaitLinks polls once a frame until every link reports complete, so the first draw never blocks on a link.
-  //    After LINK_POLLS frames it moves on anyway, and a link that is still pending blocks that one draw.
-  // 3. A program's first use reads its info logs and its uniform table, about 100 ms across the teardown's
-  //    programs, so each program goes through that first use (getUniforms) one per frame.
-  // 4. primePipelines draws each material once into a 1 by 1 target with the product target's format, so the
-  //    first scene pass builds no pipeline state.
-  let polls = 0
-  let warming = 0
-  let linksReady = () => true
-  let primed = false
   const primeTarget = createProductTarget(renderer)
-  const warmed = new Set<unknown>()
-  const awaitLinks = () => {
-    warming = 0
-    if (disposed || failed) return
-    const programs = renderer.info.programs ?? []
-    if (++polls < LINK_POLLS && !linksReady()) {
-      warming = requestAnimationFrame(awaitLinks)
-      return
-    }
-    const cold = programs.find((program) => !warmed.has(program))
-    if (cold) {
-      warmed.add(cold)
-      cold.getUniforms()
-      warming = requestAnimationFrame(awaitLinks)
-      return
-    }
-    if (!primed) {
-      primed = true
-      primePipelines(renderer, scene, camera, primeTarget, () => !disposed && !failed && !lost).then(() => {
-        if (!disposed && !failed) warming = requestAnimationFrame(awaitLinks)
-      })
-      return
-    }
-    compiled = true
-    timed(`chapter:${story.id}:programs`, mountStart)
-    if (uploads.length && !uploadFrame) uploadFrame = requestAnimationFrame(pumpUploads)
-    if (targetNear) reserveTarget()
-    start()
-  }
-  // The programs are submitted on the frame after the scene is built, so the two never share one task.
-  warming = requestAnimationFrame(() => {
-    warming = 0
-    if (disposed || failed) return
-    renderer.setRenderTarget(target)
-    renderer.compile(scene, camera)
-    renderer.setRenderTarget(null)
-    renderer.compile(composite.scene, composite.camera)
-    linksReady = linkGate(renderer)
-    warming = requestAnimationFrame(awaitLinks)
+  const cancelWarm = warmStage(renderer, {
+    scene,
+    camera,
+    target,
+    primeTarget,
+    composite,
+    alive: () => !disposed && !failed,
+    done: () => {
+      compiled = true
+      timed(`chapter:${story.id}:programs`, mountStart)
+      uploads.start()
+      if (targetNear) reserveTarget()
+      start()
+    },
   })
 
   const resizeObserver = new ResizeObserver(measure)
@@ -875,15 +638,11 @@ function mount(
     resizeObserver.observe(track)
     // Rebuild the atlas once the font loads, since a fallback font can have the same cell metrics but different
     // glyph shapes.
-    fontsReady.then(() => { atlasKey = ''; measure(); requestJourney() }, requestJourney)
+    fontsReady.then(() => { glyphs.invalidate(); measure(); requestJourney() }, requestJourney)
   })
   window.addEventListener('scroll', onScroll, { passive: true })
   window.addEventListener('resize', onScroll, { passive: true })
-  stage.addEventListener('pointerdown', onPointerDown)
-  stage.addEventListener('pointerleave', onLeave)
-  stage.addEventListener('pointermove', onPointerMove, { passive: true })
-  stage.addEventListener('pointerup', release)
-  stage.addEventListener('pointercancel', release)
+  const stopPointer = listenPointer(stage, goal, start)
   document.addEventListener('visibilitychange', onVisibility)
   canvas.addEventListener('webglcontextlost', onLost)
 
@@ -892,26 +651,21 @@ function mount(
     requests.abort()
     pendingBitmaps.forEach((bitmap) => bitmap.close())
     pendingBitmaps.clear()
-    uploads.length = 0
+    uploads.clear()
     control.current = null
     stop()
-    cancelAnimationFrame(warming)
+    cancelWarm()
     cancelAnimationFrame(sizing)
-    cancelAnimationFrame(uploadFrame)
     window.clearTimeout(codeRetry)
     cancelReserve?.()
     resizeObserver.disconnect()
     window.removeEventListener('scroll', onScroll)
     window.removeEventListener('resize', onScroll)
-    stage.removeEventListener('pointerdown', onPointerDown)
-    stage.removeEventListener('pointerleave', onLeave)
-    stage.removeEventListener('pointermove', onPointerMove)
-    stage.removeEventListener('pointerup', release)
-    stage.removeEventListener('pointercancel', release)
+    stopPointer()
     document.removeEventListener('visibilitychange', onVisibility)
     canvas.removeEventListener('webglcontextlost', onLost)
     owned.forEach((texture) => texture.dispose())
-    atlas?.dispose()
+    glyphs.dispose()
     code?.dispose()
     primeTarget.dispose()
     if (!lost) {

@@ -14,19 +14,16 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { clamp01, glide, lerp, linear, ramp, smooth, smoother } from '../worldkit/math'
-import { FONT, type Region } from '../worldkit/text'
+import { createQuads, fillSpaced, FONT, type Region } from '../worldkit/text'
 import type { Shot } from '../worldkit/rig'
-import { createWorld } from '../worldkit/world'
+import { createFace, createWorld } from '../worldkit/world'
 import type { IslandFactory } from '../types'
 
-/** The plate leans back by this many radians. */
-const TILT = 0.1
-/** The glass in world units. A point on its face is u across, v up from the lower edge, and w out of the face. */
+/** The plate leans back 0.1 radians. A point on its face is u across, v up from the lower edge, and w out of it. */
+const FACE = createFace(0.1, [0, 0.13, 0.06])
+/** The glass's width and height in world units. */
 const PLATE_W = 3.6
 const PLATE_H = 2.3
-const FACE = new THREE.Matrix4().makeRotationX(-TILT).setPosition(0, 0.13, 0.06)
-const face = (u: number, v: number, w = 0) => new THREE.Vector3(u, v, w).applyMatrix4(FACE)
-const list = (p: THREE.Vector3): [number, number, number] => [p.x, p.y, p.z]
 
 /** The slab's thickness, the width of its ground bevel, the corner it has clipped, and its notches along the top. */
 const THICK = 0.08
@@ -152,36 +149,22 @@ function pose(t: number, out: Float32Array) {
   }
 }
 
-const HOME: Shot = { at: list(face(0, 1.09)), span: [4.0, 2.85], yaw: 0.3, pitch: 0.1 }
+const HOME: Shot = { at: FACE.tuple(0, 1.09), span: [4.0, 2.85], yaw: 0.3, pitch: 0.1 }
 const KNOTS = [
   { t: 0, shot: HOME },
-  { t: 0.62, shot: { at: list(face(0, 1.12)), span: [3.95, 2.75], yaw: 0.17, pitch: 0.06 } },
-  { t: 1 + SCRUB[0], shot: { at: list(face(FIRST + 0.38, 1.3)), span: [1.7, 1.74], yaw: 0.14, pitch: 0.03, pool: 1.6 } },
-  { t: 1 + SCRUB[1], shot: { at: list(face(FIRST + TRAVEL - 0.42, 1.3)), span: [1.7, 1.74], yaw: -0.1, pitch: 0.03, pool: 1.6 } },
-  { t: 2.02, shot: { at: list(face(FIRST + TRAVEL - 0.44, 1.29)), span: [1.74, 1.78], yaw: -0.11, pitch: 0.03, pool: 1.6 } },
-  { t: 2.42, shot: { at: list(face(0, 1.13)), span: [3.95, 2.65], yaw: 0.1, pitch: 0.05 } },
-  { t: 2.8, shot: { at: list(face(0, 1.06)), span: [3.8, 2.45], yaw: 0.04, pitch: 0.04 } },
-  { t: 3, shot: { at: list(face(0, 1.05)), span: [3.76, 2.42], yaw: 0.02, pitch: 0.04 } },
+  { t: 0.62, shot: { at: FACE.tuple(0, 1.12), span: [3.95, 2.75], yaw: 0.17, pitch: 0.06 } },
+  { t: 1 + SCRUB[0], shot: { at: FACE.tuple(FIRST + 0.38, 1.3), span: [1.7, 1.74], yaw: 0.14, pitch: 0.03, pool: 1.6 } },
+  { t: 1 + SCRUB[1], shot: { at: FACE.tuple(FIRST + TRAVEL - 0.42, 1.3), span: [1.7, 1.74], yaw: -0.1, pitch: 0.03, pool: 1.6 } },
+  { t: 2.02, shot: { at: FACE.tuple(FIRST + TRAVEL - 0.44, 1.29), span: [1.74, 1.78], yaw: -0.11, pitch: 0.03, pool: 1.6 } },
+  { t: 2.42, shot: { at: FACE.tuple(0, 1.13), span: [3.95, 2.65], yaw: 0.1, pitch: 0.05 } },
+  { t: 2.8, shot: { at: FACE.tuple(0, 1.06), span: [3.8, 2.45], yaw: 0.04, pitch: 0.04 } },
+  { t: 3, shot: { at: FACE.tuple(0, 1.05), span: [3.76, 2.42], yaw: 0.02, pitch: 0.04 } },
 ] as const
 
 /** The plate's light, the grey of its scale, and the accent of a measured joint. */
 const MINT = '#dcfff0'
 const GREY = '#8fa3a8'
 const AMBER = '#ffb24a'
-
-/** Spaced capitals centred on (x, y), the way a plate is lettered. */
-function caps(g: CanvasRenderingContext2D, text: string, x: number, y: number, px: number, tracking = 0.14, weight = 600) {
-  g.font = `${weight} ${px}px ${FONT.mono}`
-  g.textBaseline = 'middle'
-  g.textAlign = 'left'
-  const gap = px * tracking
-  const widths = Array.from(text, (c) => g.measureText(c).width)
-  let at = x - (widths.reduce((sum, w) => sum + w, 0) + gap * (text.length - 1)) / 2
-  Array.from(text).forEach((c, i) => {
-    g.fillText(c, at, y)
-    at += widths[i] + gap
-  })
-}
 
 /** Paints white lettering with a soft halo around it, so print on the plate glows a little. */
 function glowing(g: CanvasRenderingContext2D, blur: number, paint: () => void) {
@@ -217,14 +200,7 @@ const scene: IslandFactory = (ctx) => {
 
   // The plate: a slab of glass with ground edges, one corner clipped and three notches cut beside it, and a black
   // emulsion on its back. The picture lies on the emulsion and is seen through the glass.
-  const plate = new THREE.Group()
-  plate.applyMatrix4(FACE)
-  world.scene.add(plate)
-  const on = <T extends THREE.Object3D>(object: T, u: number, v: number, w = 0) => {
-    object.position.set(u, v, w)
-    plate.add(object)
-    return object
-  }
+  const { group: plate, on } = FACE.mount(world.scene)
   const HALF = PLATE_W / 2
   const ROUND = 0.03
   const outline = new THREE.Shape()
@@ -314,7 +290,7 @@ const scene: IslandFactory = (ctx) => {
   const prints: THREE.BufferGeometry[] = []
   let printed = 0
   const print = (region: Region, width: number, u: number, v: number, tint: readonly number[], columns = 1) => {
-    const quad = atlas.fit(new THREE.PlaneGeometry(width, (width * region.h) / region.w, columns, 1), region)
+    const quad = atlas.plane(region, width, columns)
     quad.translate(u, v, LIFT)
     const count = quad.getAttribute('position').count
     const colours = new Float32Array(count * 3)
@@ -327,7 +303,7 @@ const scene: IslandFactory = (ctx) => {
   const lettered = (text: string, px: number, size: number) => {
     const pad = Math.round(px * 0.9)
     const region = atlas.draw(Math.round(text.length * px * 0.75) + pad * 2, px * 2, (g, w, h) => {
-      glowing(g, px * 0.3, () => caps(g, text, w / 2, h / 2 + px * 0.05, px))
+      glowing(g, px * 0.3, () => fillSpaced(g, text, w / 2, h / 2 + px * 0.05, px))
     })
     return { region, width: (region.w * size) / px, inset: (pad * size) / px }
   }
@@ -381,24 +357,11 @@ const scene: IslandFactory = (ctx) => {
   const GLYPH_W = (DEGREES * CELL.w) / CELL.px
   const GLYPH_H = (DEGREES * CELL.h) / CELL.px
   const ADVANCE = DEGREES * 0.64
-  const readGeometry = world.keep(new THREE.BufferGeometry())
-  const readAt = new THREE.BufferAttribute(new Float32Array(READOUTS * GLYPHS * 12), 3).setUsage(THREE.DynamicDrawUsage)
-  const readUv = new THREE.BufferAttribute(new Float32Array(READOUTS * GLYPHS * 8), 2).setUsage(THREE.DynamicDrawUsage)
-  const readTint = new THREE.BufferAttribute(new Float32Array(READOUTS * GLYPHS * 12), 3)
+  const glyphs = createQuads(READOUTS * GLYPHS)
+  world.keep(glyphs.geometry)
   const WARM = linear(AMBER)
-  for (let i = 0; i < readTint.count; i++) readTint.setXYZ(i, WARM[0], WARM[1], WARM[2])
-  const readNormal = new THREE.BufferAttribute(new Float32Array(READOUTS * GLYPHS * 12), 3)
-  const readIndex: number[] = []
-  for (let q = 0; q < READOUTS * GLYPHS; q++) {
-    readIndex.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3)
-    for (let c = 0; c < 4; c++) readNormal.setXYZ(q * 4 + c, 0, 0, 1)
-  }
-  readGeometry.setAttribute('position', readAt)
-  readGeometry.setAttribute('uv', readUv)
-  readGeometry.setAttribute('color', readTint)
-  readGeometry.setAttribute('normal', readNormal)
-  readGeometry.setIndex(readIndex)
-  const readout = world.bare(new THREE.Mesh(readGeometry, lettering.material))
+  for (let i = 0; i < glyphs.color.count; i++) glyphs.color.setXYZ(i, WARM[0], WARM[1], WARM[2])
+  const readout = world.bare(new THREE.Mesh(glyphs.geometry, lettering.material))
   readout.renderOrder = 4
   readout.frustumCulled = false
   plate.add(readout)
@@ -411,27 +374,17 @@ const scene: IslandFactory = (ctx) => {
     const advance = ADVANCE * size
     let x = u - ((long ? 4 : 3) * advance) / 2 + advance / 2
     for (let g = 0; g < GLYPHS; g++) {
-      const q = (r * GLYPHS + g) * 4
+      const q = r * GLYPHS + g
       const place = long ? g : g + 1
       const which = place === 0 ? Math.floor(degrees / 100) : place === 1 ? Math.floor(degrees / 10) % 10 : place === 2 ? degrees % 10 : place === 3 ? 10 : -1
       const w = which < 0 ? 0 : (GLYPH_W / 2) * size
       const h = which < 0 ? 0 : (GLYPH_H / 2) * size
-      readAt.setXYZ(q, x - w, v - h, LIFT)
-      readAt.setXYZ(q + 1, x + w, v - h, LIFT)
-      readAt.setXYZ(q + 2, x + w, v + h, LIFT)
-      readAt.setXYZ(q + 3, x - w, v + h, LIFT)
+      glyphs.setRect(q, x - w, v - h, x + w, v + h, LIFT)
       if (which >= 0) {
-        const u0 = lerp(strip.u0, strip.u1, which / CELLS)
-        const u1 = lerp(strip.u0, strip.u1, (which + 1) / CELLS)
-        readUv.setXY(q, u0, strip.v0)
-        readUv.setXY(q + 1, u1, strip.v0)
-        readUv.setXY(q + 2, u1, strip.v1)
-        readUv.setXY(q + 3, u0, strip.v1)
+        glyphs.setUv(q, lerp(strip.u0, strip.u1, which / CELLS), strip.v0, lerp(strip.u0, strip.u1, (which + 1) / CELLS), strip.v1)
         x += advance
       }
     }
-    readAt.needsUpdate = true
-    readUv.needsUpdate = true
   }
 
   // The exposures: the figure's pose at every station, drawn once and faded in as the repetition passes it.
@@ -481,7 +434,7 @@ const scene: IslandFactory = (ctx) => {
 
   // Naming: one panel per keypoint, in the story's order. Only the keypoint under the pointer shows its label, or
   // the one last pressed when there is no pointer to hover with.
-  const UP = new THREE.Vector3(0, 1, 0).transformDirection(FACE)
+  const UP = new THREE.Vector3(0, 1, 0).transformDirection(FACE.matrix)
   const RIGHT = new THREE.Vector3(1, 0, 0)
   const joints = Array.from({ length: KEYPOINTS }, () => new THREE.Vector3())
   for (let i = 0; i < KEYPOINTS; i++) world.panels.push(world.panel(joints[i], RIGHT, UP, 0, 0))
@@ -512,8 +465,8 @@ const scene: IslandFactory = (ctx) => {
   const anchorExposure = new THREE.Vector3()
   world.anchors.set('joint', anchorJoint)
   world.anchors.set('exposure', anchorExposure)
-  world.anchors.set('sequence', face(FIRST + 3 * STEP - 0.1, GROUND + STATURE * 0.36, LIFT))
-  world.anchors.set('caption', face(-first.width / 2 + first.inset, 0.35, LIFT))
+  world.anchors.set('sequence', FACE.point(FIRST + 3 * STEP - 0.1, GROUND + STATURE * 0.36, LIFT))
+  world.anchors.set('caption', FACE.point(-first.width / 2 + first.inset, 0.35, LIFT))
 
   const p = new THREE.Vector3()
   const q = new THREE.Vector3()
@@ -577,7 +530,7 @@ const scene: IslandFactory = (ctx) => {
       live.fade(dotAt[i], KEYPOINT_BRIGHT[i] * (1 - 0.85 * amber))
       live.move(amberAt[i], p, p)
       live.fade(amberAt[i], amber)
-      joints[i].copy(p).applyMatrix4(FACE)
+      joints[i].copy(p).applyMatrix4(FACE.matrix)
     }
     p.set(station - 0.42, scanV, LIFT)
     q.set(station + 0.42, scanV, LIFT)
@@ -644,7 +597,7 @@ const scene: IslandFactory = (ctx) => {
 
     // The callouts point at the measured elbow and at the exposures just behind the figure.
     anchorJoint.copy(joints[MEASURES[0][0]])
-    anchorExposure.set(Math.max(FIRST, station - STEP * 2), GROUND + STATURE * 0.3, LIFT).applyMatrix4(FACE)
+    anchorExposure.set(Math.max(FIRST, station - STEP * 2), GROUND + STATURE * 0.3, LIFT).applyMatrix4(FACE.matrix)
   }, {
     // A press on a keypoint names it, which is how a touch screen hovers. A press elsewhere clears the name.
     press(ndc) {

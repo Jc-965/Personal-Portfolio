@@ -18,7 +18,7 @@
 import * as THREE from 'three'
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { clamp01, easeOut, glide, mulberry32, ramp, seat, smooth } from '../worldkit/math'
-import { FONT } from '../worldkit/text'
+import { fillSpaced, FONT } from '../worldkit/text'
 import type { Shot } from '../worldkit/rig'
 import { createWorld } from '../worldkit/world'
 import type { IslandFactory, IslandPanel } from '../types'
@@ -319,18 +319,6 @@ function clipLine(line: readonly number[], x0: number, z0: number, x1: number, z
   return pieces
 }
 
-/** Spaced capitals from x, the way a label is set. */
-function caps(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, tracking = 0.12, weight = 600, family: string = FONT.mono) {
-  g.font = `${weight} ${size}px ${family}`
-  g.textBaseline = 'middle'
-  g.textAlign = 'left'
-  let at = x
-  for (const c of text) {
-    g.fillText(c, at, y)
-    at += g.measureText(c).width + size * tracking
-  }
-}
-
 const scene: IslandFactory = (ctx) => {
   // One lamp high over the mat's near left, so every card throws a clear shadow to its right, with a pale fill that
   // carries a little of the mat's green. Contact darkening starts at the sheet's top, so a wall deepens toward its foot.
@@ -507,16 +495,16 @@ const scene: IslandFactory = (ctx) => {
     g.textAlign = 'left'
     g.textBaseline = 'middle'
     g.fillText('CMUMaps', 44, 92)
-    caps(g, 'CARNEGIE MELLON CAMPUS', 48, 178, 30, 0.16)
+    fillSpaced(g, 'CARNEGIE MELLON CAMPUS', 48, 178, 30, { tracking: 0.16, align: 'left' })
     // 100 m of the campus is 0.27 world units, and the card prints 1,200 px per unit.
     const bar = 100 * METRE * 1200
     g.fillRect(48, 236, bar * 2, 4)
     g.fillRect(48, 236, bar, 16)
     for (const [k, label] of [[0, '0'], [1, '100'], [2, '200 m']] as const) {
       g.fillRect(48 + k * bar - 2, 226, 4, 30)
-      caps(g, label, 48 + k * bar - 8, 284, 24, 0.06, 500)
+      fillSpaced(g, label, 48 + k * bar - 8, 284, 24, { tracking: 0.06, weight: 500, align: 'left' })
     }
-    caps(g, 'Map data © OpenStreetMap contributors', 48, h - 46, 24, 0.02, 500)
+    fillSpaced(g, 'Map data © OpenStreetMap contributors', 48, h - 46, 24, { tracking: 0.02, weight: 500, align: 'left' })
     // North is the card's far edge, as it is the sheet's.
     g.fillStyle = INK.accent
     g.beginPath()

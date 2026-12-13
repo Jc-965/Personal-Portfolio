@@ -1,22 +1,36 @@
 /**
  * Pure scroll timeline shared by every pinned stage (the teardown, the project chapters, and the role journeys):
  * act windows, progress within them, the copy's ride through an act, the home preview's mapping, and the rooms each
- * act shows. Progress runs from 0 to 1 over the whole story.
+ * act shows. Progress runs from 0 to 1 over the whole story. It also holds the scalar ramps and eases that the
+ * stages and the chapter scenes shape their motion with.
  */
+
+export const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+
+/** 0 at or below `a`, 1 at or above `b`, linear between. */
+export const ramp = (t: number, a: number, b: number) => clamp01((t - a) / Math.max(1e-9, b - a))
+
+/** Cubic smoothstep of `t` across [a, b]: the ramp eased in and out, with zero slope at both ends. */
+export function smoothRamp(t: number, a: number, b: number): number {
+  const x = ramp(t, a, b)
+  return x * x * (3 - 2 * x)
+}
+
+/** Quintic smootherstep of `t`, clamped to 0 to 1, with zero velocity and acceleration at both ends. */
+export const smoother = (t: number) => {
+  const x = clamp01(t)
+  return x * x * x * (x * (x * 6 - 15) + 10)
+}
+
+/** Eases `from` toward `to` with time constant `tc` seconds, landing on it once within 1e-4. */
+export const approach = (from: number, to: number, dt: number, tc: number) => (Math.abs(to - from) < 1e-4 ? to : from + (to - from) * (1 - Math.exp(-dt / tc)))
 
 export interface ActWindow<K extends string = string> {
   key: K
   /** Story progress where the act begins, 0 to 1. */
   start: number
   end: number
-}
-
-export const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
-
-/** Quintic smootherstep of `t`, clamped to 0 to 1, with zero velocity and acceleration at both ends. */
-export const smoother = (t: number) => {
-  const x = clamp01(t)
-  return x * x * x * (x * (x * 6 - 15) + 10)
 }
 
 /**
@@ -28,10 +42,12 @@ const LINGER = 0.75
 /** Vertical travel of the copy block, in stage heights, from local 0 to local 1. */
 const RIDE = 0.9
 /**
- * |y| at which the copy starts to fade, and |y| at which it is gone. The phone layouts read the first value and
- * scale their ride so a block's top meets the product floor there, so the clip and the fade start together.
+ * |y| at which the copy starts to fade, and |y| at which it is gone. A phone ride is scaled so a block's top meets
+ * the product floor at the first value (phoneRideScale), so the clip and the fade start together.
  */
 export const RIDE_FADE: readonly [number, number] = [0.32, 0.45]
+/** Smallest phone ride scale, as a fraction of the stage height, so a block with no headroom still moves. */
+const RIDE_FLOOR = 0.08
 
 export function totalSpan(acts: readonly { span: number }[]): number {
   return acts.reduce((sum, act) => sum + act.span, 0)
@@ -54,20 +70,14 @@ export function actAt<K extends string>(windows: readonly ActWindow<K>[], progre
   let index = windows.findIndex((w) => p < w.end)
   if (index < 0) index = windows.length - 1
   const w = windows[index]
-  return { index, key: w.key, local: clamp01((p - w.start) / Math.max(1e-9, w.end - w.start)) }
+  return { index, key: w.key, local: ramp(p, w.start, w.end) }
 }
 
 /** Progress within one act: 0 before it, 1 after it. Chained effects rely on that monotonic shape. */
 export function localOf<K extends string>(windows: readonly ActWindow<K>[], key: K, progress: number): number {
   const w = windows.find((entry) => entry.key === key)
   if (!w) return 0
-  return clamp01((progress - w.start) / Math.max(1e-9, w.end - w.start))
-}
-
-/** Smoothstep of `t` across [a, b], clamped to 0 to 1. */
-export function ramp(t: number, a: number, b: number): number {
-  const x = clamp01((t - a) / Math.max(1e-9, b - a))
-  return x * x * (3 - 2 * x)
+  return ramp(progress, w.start, w.end)
 }
 
 /**
@@ -81,13 +91,26 @@ export function dwell(t: number): number {
 }
 
 /**
- * The copy block's ride across its act. `y` is its vertical offset as a fraction of the stage height: +0.45 at
- * local 0 (below centre), 0 at 0.5, and -0.45 at 1, slower through the middle of the act. `opacity` is 1 while
- * |y| <= 0.32, which holds from about 0.085 to 0.915 of the act, and 0 once |y| reaches 0.45.
+ * The copy block's ride across its act. `y` is its vertical offset in units of the ride scale (the stage height on
+ * wide stages, phoneRideScale on phones): +0.45 at local 0 (below centre), 0 at 0.5, and -0.45 at 1, slower through
+ * the middle of the act. `opacity` is 1 while |y| <= 0.32, which holds from about 0.085 to 0.915 of the act, and 0
+ * once |y| reaches 0.45.
  */
 export function copyRide(local: number): { y: number; opacity: number } {
   const y = RIDE / 2 - RIDE * dwell(local)
-  return { y, opacity: 1 - ramp(Math.abs(y), RIDE_FADE[0], RIDE_FADE[1]) }
+  return { y, opacity: 1 - smoothRamp(Math.abs(y), RIDE_FADE[0], RIDE_FADE[1]) }
+}
+
+/**
+ * The phone layout's ride scale in stage px. The copy region runs from `floor` to the stage's bottom, and a block
+ * rests at the region's bottom with its top at `top`. The scale fits the block's headroom, so that on the way out its
+ * top meets the floor at |y| = RIDE_FADE[0], where the fade starts. The ride is symmetric, so on the way in the block
+ * starts as far below its rest, past the stage's bottom, and rises in from the edge. A block taller than the region
+ * is scaled by its overflow instead, so its top shows at the same point on the way in and its bottom from rest on.
+ * The full travel is capped to the region's height.
+ */
+export function phoneRideScale(stageH: number, floor: number, top: number): number {
+  return Math.min((stageH - floor) / RIDE, Math.max(RIDE_FLOOR * stageH, Math.abs(top - floor) / RIDE_FADE[0]))
 }
 
 /**
@@ -117,6 +140,16 @@ export function previewProgress(fraction: number, acts: readonly { span: number 
 }
 
 /**
+ * Rest points (story progress) as fractions of the current track's travel. The preview's track runs previewTravel
+ * viewport-heights for the whole story's totalSpan, and keeps only the rests up to its end.
+ */
+export function trackRests(rests: readonly number[], acts: readonly { span: number }[], preview: boolean): number[] {
+  const scale = preview ? totalSpan(acts) / previewTravel(acts) : 1
+  const last = preview ? previewEnd(acts) + 1e-9 : 1
+  return rests.filter((r) => r <= last).map((r) => r * scale)
+}
+
+/**
  * Share of the last act over which its copy rides in to the centre, where it then holds until the stage unpins.
  * In the teardown the copy settles before the phone reaches its close pose at 0.5 and rests with it until the
  * room starts to dissolve at 0.66 (ROOM_REVEAL in teardown/rig.ts).
@@ -137,17 +170,15 @@ const GLASS_LATE = 0.12
  */
 export function actCopyRide<K extends string>(windows: readonly ActWindow<K>[], index: number, progress: number): { y: number; opacity: number } {
   const local = localOf(windows, windows[index].key, progress)
-  if (index === 0) return copyRide(0.5 + 0.5 * clamp01((local - EDGE_HOLD) / (1 - EDGE_HOLD)))
-  if (index === windows.length - 1) return copyRide(0.5 * clamp01(local / CLOSE_SETTLE))
-  if (windows[index].key === 'glass') return copyRide(clamp01((local - GLASS_LATE) / (1 - GLASS_LATE)))
+  if (index === 0) return copyRide(0.5 + 0.5 * ramp(local, EDGE_HOLD, 1))
+  if (index === windows.length - 1) return copyRide(0.5 * ramp(local, 0, CLOSE_SETTLE))
+  if (windows[index].key === 'glass') return copyRide(ramp(local, GLASS_LATE, 1))
   return copyRide(local)
 }
 
 /** Room gain in an act with a room, and the gain an act without one holds the previous room at. */
 const BACKDROP_GAIN = 0.9
 const HELD_GAIN = 0.3
-
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 
 /**
  * Backdrop pair, dissolve, gain, and glyph-only amount for a progress. An act
@@ -166,7 +197,7 @@ export function backdropAt<K extends string>(windows: readonly ActWindow<K>[], b
   let held: number | null = null
   for (let i = index - 1; i >= 0 && held === null; i--) held = backdrops[i] ?? null
   const win = windows[index]
-  const s = ramp(local, 0, Math.min(0.7, swap / Math.max(1e-9, win.end - win.start)))
+  const s = smoothRamp(local, 0, Math.min(0.7, swap / Math.max(1e-9, win.end - win.start)))
   if (cur !== null && prev !== null) return { a: prev, b: cur, mix: prev === cur ? 1 : s, gain: BACKDROP_GAIN, glyphOnly: 0 }
   if (cur !== null && held !== null) return { a: held, b: cur, mix: held === cur ? 1 : s, gain: lerp(HELD_GAIN, BACKDROP_GAIN, s), glyphOnly: 1 - s }
   if (cur !== null) return { a: cur, b: cur, mix: 1, gain: BACKDROP_GAIN * s, glyphOnly: 0 }

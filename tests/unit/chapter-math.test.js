@@ -1,22 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
-import { aimCamera, ease, mulberry32, ramp, smoother } from '../../src/components/chapter/scenes/math.ts'
-
-test('the scenes ramp is linear between its ends and clamped outside them', () => {
-  assert.equal(ramp(0.375, 0.25, 0.75), 0.25)
-  assert.equal(ramp(0.1, 0.25, 0.75), 0)
-  assert.equal(ramp(0.9, 0.25, 0.75), 1)
-  assert.equal(smoother(0.5), 0.5)
-  assert.equal(smoother(-1), 0)
-  assert.equal(smoother(2), 1)
-})
-
-test('ease lands exactly on its goal once within 1e-4', () => {
-  let value = 0
-  for (let i = 0; i < 600 && value !== 1; i++) value = ease(value, 1, 1 / 60, 0.2)
-  assert.equal(value, 1)
-})
+import { aimCamera, mulberry32 } from '../../src/components/chapter/scenes/math.ts'
 
 test('mulberry32 repeats its sequence for a seed', () => {
   const a = mulberry32(2026)

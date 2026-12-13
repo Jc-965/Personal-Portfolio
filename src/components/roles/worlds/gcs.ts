@@ -516,7 +516,7 @@ const scene: IslandFactory = (ctx) => {
 
   // The other player's run ends where its head first touches the active player's trail. The search walks the
   // run forward and stops at the first point within reach of the trail's last stretch. The starburst is centred
-  // on the head, which keeps it clear of the active player.
+  // just above the head, clear of the active player.
   const contact = new THREE.Vector3(1.6, 1.3, PLAY_Z)
   const blast = new THREE.Vector3(1.45, 1.3, PLAY_Z)
   {

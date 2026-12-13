@@ -320,7 +320,7 @@ export default function SketchbookScene({
         >
           {captureState === 'capturing' ? 'developing' : 'photo'}
         </button>
-        <SketchCounter className="sketch-photo-stack__counter" />
+        <SketchCounter />
       </div>
 
       <div className={`sketch-world-help sketch-ui-surface ${uiHidden ? 'sketch-world-help--hidden' : ''}`}>

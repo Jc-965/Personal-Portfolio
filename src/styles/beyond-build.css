@@ -2,16 +2,16 @@
   position: relative;
 }
 
+/* An empty layer behind the cards. Chrome's scroll anchoring uses it as the
+   section's anchor, so the visible content stays in place when a lazy section
+   above mounts at a different height from its placeholder. Without it the
+   view shifts by that difference, which happens on phones under reduced
+   motion. */
 .life-scatter__bg {
   position: absolute;
   inset: -50px 0;
   pointer-events: none;
   overflow: hidden;
-}
-
-/* The two glow spans in the markup are not drawn. */
-.life-scatter__glow {
-  display: none;
 }
 
 .life-scatter__cards {
@@ -40,11 +40,6 @@
 
 .life-card-wrap:hover .life-card-pose {
   transform: rotate(0deg) translateY(-6px);
-}
-
-/* The index number in the markup is not drawn. */
-.life-card__index {
-  display: none;
 }
 
 .life-card {

@@ -462,3 +462,52 @@ export function createComposite(): Composite {
     },
   }
 }
+
+/** A room photograph's texture as a stage loads it. */
+export interface RoomTexture {
+  texture: THREE.Texture
+  ready: boolean
+  aspect: number
+}
+/** A room photograph's framing as the story gives it: its focus point, its lightness levels, and its mirroring. */
+export interface RoomFraming {
+  focus: readonly [number, number]
+  levels: readonly [number, number]
+  mirror?: boolean
+}
+
+const CENTRE: readonly [number, number] = [0.5, 0.5]
+const FULL_RANGE: readonly [number, number] = [0, 1]
+
+/**
+ * Writes the room uniforms for a backdrop pair (backdropAt in timeline.ts): rooms `a` and `b`, -1 for none, the
+ * dissolve `mix` from a to b, the room's `gain`, and its `glyphOnly` thinning. Until both rooms of a dissolve have
+ * loaded, the one that has stands in for both, and the room draws nothing until one has.
+ */
+export function setRooms(
+  uniforms: Record<string, THREE.IUniform>,
+  rooms: readonly (RoomTexture | null)[],
+  framing: readonly RoomFraming[],
+  pair: { a: number; b: number; mix: number; gain: number; glyphOnly: number },
+) {
+  const roomA = pair.a >= 0 && rooms[pair.a]?.ready ? pair.a : -1
+  const roomB = pair.b >= 0 && rooms[pair.b]?.ready ? pair.b : -1
+  const first = rooms[roomA >= 0 ? roomA : roomB] ?? null
+  const second = rooms[roomB] ?? first
+  const slotA = roomA >= 0 ? roomA : roomB
+  const slotB = roomB >= 0 ? roomB : roomA
+  const focusA = framing[slotA]?.focus ?? CENTRE
+  const focusB = framing[slotB]?.focus ?? CENTRE
+  const levelsA = framing[slotA]?.levels ?? FULL_RANGE
+  const levelsB = framing[slotB]?.levels ?? FULL_RANGE
+  uniforms.uBackA.value = first?.texture ?? null
+  uniforms.uBackB.value = second?.texture ?? null
+  uniforms.uBackAspect.value.set(first?.aspect ?? 16 / 9, second?.aspect ?? 16 / 9)
+  // Focus points count y from the top of the photo, and texture v counts from the bottom.
+  uniforms.uFocus.value.set(focusA[0], 1 - focusA[1], focusB[0], 1 - focusB[1])
+  uniforms.uLevels.value.set(levelsA[0], levelsA[1], levelsB[0], levelsB[1])
+  uniforms.uMirror.value.set(framing[slotA]?.mirror ? 1 : 0, framing[slotB]?.mirror ? 1 : 0)
+  uniforms.uBackMix.value = roomA >= 0 && roomB >= 0 ? pair.mix : 0
+  uniforms.uBackGain.value = first ? pair.gain : 0
+  uniforms.uGlyphOnly.value = pair.glyphOnly
+}
