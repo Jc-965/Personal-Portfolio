@@ -4,13 +4,15 @@ import {
   onChildChanged,
   onChildRemoved,
   onValue,
+  type DataSnapshot,
 } from 'firebase/database'
 import { getFirebase } from './firebase'
 
 interface ConstellationRealtimeHandlers {
-  onStarAdded: (key: string, value: unknown) => void
-  onStarChanged: (key: string, value: unknown) => void
+  /** A star was added or changed. `value` is the unvalidated database record. */
+  onStarUpdate: (key: string, value: unknown) => void
   onStarRemoved: (key: string) => void
+  /** The local star list is up to date. `isInitial` is true the first time. */
   onStarsSynced: (isInitial: boolean) => void
   onMetadata: (value: unknown) => void
   onStarsError: () => void
@@ -18,18 +20,15 @@ interface ConstellationRealtimeHandlers {
 }
 
 /**
- * Firebase stays behind this async module boundary so the constellation shell,
- * cached stars, and the visitor's optimistic star can paint before the SDK is
- * downloaded and initialized.
+ * Subscribe to the stars and the metadata counters. Returns an unsubscribe
+ * function, or null when Firebase is not configured.
  *
- * Stars sync per child rather than per tree: one visitor dragging their star
- * used to hand every other browser a freshly materialized object for the whole
- * sky several times a second. Child events carry just the star that moved, so
- * remote motion arrives sooner and costs one object instead of hundreds.
+ * Stars are followed with child listeners, so a position update delivers one
+ * star and the whole collection is never rebuilt. This module is imported
+ * dynamically to keep the Firebase SDK out of the initial bundle.
  */
 export function subscribeToConstellation({
-  onStarAdded,
-  onStarChanged,
+  onStarUpdate,
   onStarRemoved,
   onStarsSynced,
   onMetadata,
@@ -41,27 +40,22 @@ export function subscribeToConstellation({
 
   const starsRef = dbRef(database, 'stars')
   let initialSyncDone = false
+  const handleStar = (snapshot: DataSnapshot) => {
+    if (snapshot.key) onStarUpdate(snapshot.key, snapshot.val())
+  }
 
   const unsubscribers = [
-    onChildAdded(
-      starsRef,
-      snapshot => { if (snapshot.key) onStarAdded(snapshot.key, snapshot.val()) },
-      onStarsError,
-    ),
-    onChildChanged(
-      starsRef,
-      snapshot => { if (snapshot.key) onStarChanged(snapshot.key, snapshot.val()) },
-      onStarsError,
-    ),
+    onChildAdded(starsRef, handleStar, onStarsError),
+    onChildChanged(starsRef, handleStar, onStarsError),
     onChildRemoved(
       starsRef,
       snapshot => { if (snapshot.key) onStarRemoved(snapshot.key) },
       onStarsError,
     ),
-    // Fires after the initial child batch and after every later update. Its
-    // snapshot is deliberately never read: calling val() here would rebuild the
-    // entire sky as a plain object on every single star move, which is exactly
-    // the cost the child listeners above avoid.
+    // Fires once the initial child events have been delivered and again after
+    // every later change. Do not read the snapshot here: val() would build the
+    // whole collection as an object on every star move, which is the cost the
+    // child listeners avoid.
     onValue(
       starsRef,
       () => {

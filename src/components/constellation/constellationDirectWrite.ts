@@ -2,15 +2,17 @@ import { ref as dbRef, update } from 'firebase/database'
 import { getFirebase, getFirebaseApp } from './firebase'
 
 /**
- * Direct position writes: browser -> Firebase over the already-open WebSocket,
- * instead of browser -> Vercel function -> Firebase REST (three hops and
- * ~200ms+ per drag frame). Security rules allow an authenticated client to
- * write exactly two leaves — stars/$key/x and stars/$key/y — and only when the
- * star's ownerUid matches the anonymous uid minted here. Creation, captions,
- * moderation, and merges all remain server-only.
+ * Direct position writes for the visitor's own star. A drag writes x and y to
+ * Firebase over the open WebSocket, which saves a serverless function call and
+ * a REST request for every position.
  *
- * This module is imported dynamically alongside constellationRealtime so
- * firebase/auth stays out of the initial bundle.
+ * The database rules let a signed-in client write only stars/$key/x and
+ * stars/$key/y, and only when the star's ownerUid equals the anonymous uid
+ * from this module. Creating a star, changing its colour or message, and
+ * merging all go through the API.
+ *
+ * Imported dynamically, like constellationRealtime, so the Firebase SDK stays
+ * out of the initial bundle.
  */
 
 let uidPromise: Promise<string | null> | null = null
@@ -18,8 +20,8 @@ let uidPromise: Promise<string | null> | null = null
 export function ensureAnonymousUid(): Promise<string | null> {
   if (!uidPromise) {
     uidPromise = signIn().then(uid => {
-      // A failed sign-in (provider disabled, network down) should not poison
-      // the whole session — let a later drag attempt retry.
+      // Do not cache a failed sign-in (provider disabled, network down), so
+      // the next call tries again.
       if (uid == null) uidPromise = null
       return uid
     })
@@ -52,8 +54,8 @@ export async function writeStarPosition(
   try {
     const database = getFirebase()
     if (!database) return false
-    // One multi-path update so x and y land atomically; each leaf is validated
-    // independently by the security rules.
+    // One multi-path update writes x and y atomically. The security rules
+    // check each path separately.
     await update(dbRef(database), {
       [`stars/${starKey}/x`]: x,
       [`stars/${starKey}/y`]: y,

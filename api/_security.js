@@ -1,8 +1,7 @@
-// Lightweight, dependency-free hardening for the public star-message API
-// routes. Everything here is in-process: a per-instance rate limiter plus a
-// same-origin guard. On a low-traffic personal site this keeps a warm Fluid
-// Compute instance effective; under heavy scale-out the limit becomes
-// per-instance, so a shared store (Vercel KV / Upstash) would be the next step.
+// Request guards for the API routes: a same-origin check and a per-IP rate
+// limit. The limiter counts in process memory, so each serverless instance
+// counts separately and a cold start resets it. That is enough for a
+// low-traffic site. Enforcing one limit across instances needs a shared store.
 
 const RATE_LIMIT_STORE = new Map()
 const MAX_TRACKED_KEYS = 5000
@@ -15,8 +14,8 @@ function sweepExpired(now) {
 
 export function getClientIp(request) {
   const headers = request.headers || {}
-  // x-real-ip is set by Vercel's edge and is harder to spoof than a
-  // client-supplied x-forwarded-for chain, so prefer it.
+  // Vercel sets x-real-ip at its edge, so prefer it to the x-forwarded-for
+  // chain, which a client can extend.
   const realIp = headers['x-real-ip']
   if (typeof realIp === 'string' && realIp.trim()) return realIp.trim()
 
@@ -28,8 +27,10 @@ export function getClientIp(request) {
   return request.socket?.remoteAddress || 'unknown'
 }
 
+/** Count one request against a fixed window of `windowMs` for `key`. */
 export function checkRateLimit(key, { limit, windowMs }) {
   const now = Date.now()
+  // Bound the store: drop expired entries first, then the oldest key.
   if (RATE_LIMIT_STORE.size >= MAX_TRACKED_KEYS && !RATE_LIMIT_STORE.has(key)) {
     sweepExpired(now)
     if (RATE_LIMIT_STORE.size >= MAX_TRACKED_KEYS) {
@@ -52,11 +53,11 @@ export function checkRateLimit(key, { limit, windowMs }) {
   return { allowed: true, retryAfterSec: 0 }
 }
 
-// A cross-site page can fire a POST at our API even though CORS blocks it from
-// reading the response — so the write would still land. Browsers always attach
-// an Origin header on such POSTs, so we reject any Origin whose host differs
-// from the request host. Missing Origin (non-browser clients, some privacy
-// tooling) is allowed through and left to the rate limiter.
+// CORS stops another site from reading the response to a POST, but the POST
+// itself still reaches the API and would write. Browsers attach an Origin
+// header to such requests, so an Origin whose host differs from the request
+// host is rejected. A request without an Origin (a non-browser client) passes
+// this check and is left to the rate limiter.
 export function isSameOriginRequest(request) {
   const headers = request.headers || {}
   const origin = headers.origin
@@ -73,9 +74,9 @@ export function isSameOriginRequest(request) {
 }
 
 /**
- * Applies the same-origin guard and per-IP rate limit. Writes a 403/429
- * response and returns false when the request should be rejected; returns true
- * when the handler may continue.
+ * Apply the same-origin check and the per-IP rate limit for `route`. Returns
+ * true when the handler may continue. Otherwise writes a 403 or 429 response
+ * and returns false.
  */
 export function guardApiRequest(request, response, { route, limit, windowMs }) {
   if (!isSameOriginRequest(request)) {

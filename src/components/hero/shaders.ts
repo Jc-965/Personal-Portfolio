@@ -1,56 +1,41 @@
-import { CAMERA, RIG } from './world'
-
-/** Uniforms the glyph pass takes for the pointer pull and the press. */
-export const POINTER_UNIFORMS = `
-uniform vec2 uPointer;
-uniform float uPull;
-uniform float uPullRadius;
-uniform float uPullDepth;
-uniform vec4 uPress;
-uniform float uPressPush;`
-
 /**
- * The pointer draws the glyph field toward itself: nothing moves right under
- * it, the pull peaks a little way out and fades past the reach. Uniform
- * regions look the same, so what shows is the edges of the text leaning in.
- * The glyphs under it also step up the ramp a little. A press bumps the cells
- * around a click outward and lets them settle, the same move the page's
- * background grid makes.
+ * The hero's two shader passes.
+ *
+ * SCENE ray-marches the world once per character cell. Its target is a texture of one texel per cell, and each
+ * texel holds the cell's brightness in r, a depth fade in g (1 near, 0 far), the material id over 8 in b, and in a
+ * the line of the name that was hit (1 for the first line, 0 for the second).
+ *
+ * GLYPHS covers the canvas. It finds the cell under each pixel, takes the glyph for that cell's brightness from
+ * the atlas, and tints it by depth and material.
+ *
+ * In world space x points right, y up, and z away from the opening camera. Screen space runs from -aspect to
+ * aspect in x and from -1 to 1 in y.
  */
-export const POINTER_BOOST = `
-// Strength of the pull at a point, 0 to 1, peaking at about .58 of the reach.
-float pullAt(vec2 at) {
-  float d = distance(at, uPointer) / max(uPullRadius, 1.0);
-  return d * exp(-d * d * 1.5) * 2.86 * uPull;
-}
-vec2 pullShiftPx(vec2 at) {
-  vec2 to = uPointer - at;
-  float d = length(to);
-  if (d < 1.0) return vec2(0.0);
-  return (to / d) * pullAt(at) * uPullDepth;
-}
-// uPress is (x, y, reach, strength). The push is strongest at the click and
-// fades to nothing at the edge of its reach, like the grid's click.
-vec2 pressShiftPx(vec2 at) {
-  vec2 away = at - uPress.xy;
-  float d = length(away);
-  float reach = uPress.z;
-  if (reach < 1.0 || d < 1.0 || d >= reach) return vec2(0.0);
-  float push = (1.0 - d / reach) * uPress.w * uPressPush;
-  // The innermost cells stretch outward instead of sampling across the centre.
-  return (away / d) * min(push, d * .8);
-}`
+import { CAMERA, RIG } from './world'
 
 /** GLSL float literal, so integers never land in a mix() as ints. */
 const f = (n: number) => (Number.isInteger(n) ? `${n}.0` : `${n}`)
 
-/** World geometry is evaluated at character resolution, then drawn from a crisp glyph atlas. */
+/** One triangle that covers the viewport, built from gl_VertexID, so the draw binds no vertex buffer. */
 export const VERTEX = `#version 300 es
 void main() {
   vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`
 
+/**
+ * Scene pass uniforms:
+ * - uGrid: columns and rows of the character grid, which is the size of the render target.
+ * - uAspect: width over height of the grid in pixels. uNarrow: 1 on the narrow rig, 0 on the wide one.
+ * - uTime: seconds of scene time. uProgress: scroll progress along the camera path, 0 to 1. uLook: pointer pan,
+ *   added to the ray direction.
+ * - uName: signed distance field of the lettering, with the edge at 0.5. uNamePos and uNameSize: the slab's centre
+ *   and size in world units. uNameSpread: the world distance that the field's range of 0 to 1 spans.
+ * - uNameReveal: 0 to 1 as the name is revealed from the left, and negative when there is no name to draw.
+ *
+ * geometry() returns (distance, material). The materials are 1 terrain, 2 gateway, 3 inner ring, 4 pillars, and
+ * 5 name. Material 0 is the sky.
+ */
 export const SCENE = `#version 300 es
 precision highp float;
 out vec4 fragColor;
@@ -98,29 +83,29 @@ vec3 gateway() { return vec3(mix(${f(RIG.wide.gate.x)}, ${f(RIG.narrow.gate.x)},
 vec2 geometry(vec3 p) {
   vec2 res = vec2((p.y - terrain(p.xz)) * .55, 1.0);
   vec3 q = p - gateway();
-  // Separate front and back rims give the opening real thickness.
+  // Gateway: front and back rims 1.35 apart, and an outer ring.
   float d = min(ring(q, 5.1, .19), ring(q - vec3(0, 0, 1.35), 5.1, .19));
   d = min(d, ring(q, 5.8, .12));
-  // Repeated radial ribs belong to the stationary portal, not the camera.
+  // 36 ribs between the rims: the angle is folded into one sector and scaled to arc length.
   float angle = atan(q.y, q.x);
   vec3 rib = vec3(length(q.xy) - 5.43, mod(angle + PI / 36.0, PI / 18.0) - PI / 36.0, q.z - .65);
   rib.y *= 5.43;
   d = min(d, box(rib, vec3(.36, .035, .7)));
   if (d < res.x) res = vec2(d, 2.0);
-  // A tilted inner mechanism rotates slowly without moving the destination.
+  // Inner ring. It rocks by up to .18 rad about an axis that turns slowly.
   vec3 inner = q;
   inner.xy = rotate(uTime * .035) * inner.xy;
   inner.xz = rotate(.18 * sin(uTime * .1)) * inner.xz;
   d = ring(inner, 4.65, .065);
   if (d < res.x) res = vec2(d, 3.0);
-  // Near pillars frame the shot and pass the viewer quickly during travel.
+  // Three pillars beside the flight path.
   d = box(p - vec3(-7.5, 3.0, -1.0), vec3(.38, 6.0, .7));
   d = min(d, box(p - vec3(-10.0, 5.0, 22.0), vec3(.8, 9.0, 1.1)));
   d = min(d, box(p - vec3(19.0, 6.5, 32.0), vec3(.8, 11.0, 1.1)));
   if (d < res.x) res = vec2(d, 4.0);
-  // The name stands as a thick slab ahead of the opening camera. Its lettering
-  // is a signed distance texture, extruded into a thin plate so the side faces
-  // never fill the counters from the camera's angle, and carved in from the left.
+  // The name: a signed distance texture extruded into a plate .2 deep. A deeper
+  // plate's side walls would fill the letter counters at this camera angle.
+  // uNameReveal moves a clip plane from the plate's left edge to its right.
   if (uNameReveal > 0.0) {
     vec3 s = p - uNamePos;
     d = box(s, vec3(uNameSize * .5, .1));
@@ -141,7 +126,7 @@ void main() {
   float advance = uProgress * uProgress * (3.0 - 2.0 * uProgress);
   vec3 gate = gateway();
   vec3 ro = vec3(mix(0.0, gate.x, advance), mix(${f(CAMERA.y)}, gate.y, advance), mix(${f(CAMERA.startZ)}, ${f(CAMERA.endZ)}, advance));
-  // Portrait framing lifts the gateway above the introduction.
+  // The tilt lowers the view direction, which raises the gate on screen. It eases out along the flight.
   vec3 rd = normalize(vec3(uv.x + uLook.x, uv.y + uLook.y - mix(${f(RIG.wide.tilt)}, ${f(RIG.narrow.tilt)}, uNarrow) * (1.0 - advance), ${f(CAMERA.focal)}));
   float distance = .08;
   float material = 0.0;
@@ -167,7 +152,7 @@ void main() {
       float grid = max(line((p.x - 2.0) * .2, .015 + distance * .0007), line(p.z * .2, .015 + distance * .0007));
       float contour = line(p.y * 2.0, .065);
       light = (.025 + diffuse * .23 + grid * .23 + contour * .13) * exp(-distance * .025);
-      // A thin path leads into the opening and survives into the next scene.
+      // A bright path on the ground runs under the gate.
       float path = exp(-abs(p.x - gate.x) * 12.0);
       light = max(light, path * .72 * depth);
     } else if (material < 3.5) {
@@ -177,13 +162,14 @@ void main() {
       float marks = line(p.y * .6, .055);
       light = (.045 + diffuse * .26 + edge * .3 + marks * .14) * depth;
     } else {
-      // Shade each cell by how much of it the lettering covers, so edge cells
-      // fall to lighter glyphs and the letterforms stay crisp at this resolution.
+      // Shade by how much of the character cell the lettering covers, so edge cells
+      // take lighter glyphs. cell is roughly a character cell's world size at this distance.
       vec2 t = (p.xy - uNamePos.xy) / uNameSize + .5;
       float letter = (textureLod(uName, vec2(t.x, 1.0 - t.y), 0.0).r - .5) * uNameSpread;
       float cell = distance * .7 / uGrid.y;
       float cover = clamp(.5 - letter / cell, 0.0, 1.0);
       light = (.8 + diffuse * .2 + face * .1) * mix(.12, 1.0, cover) * depth;
+      // A bright band follows the reveal's leading edge until the reveal completes.
       float sweep = (p.x - uNamePos.x) / uNameSize.x + .5;
       light += exp(-abs(sweep - uNameReveal) * 24.0) * .5 * step(uNameReveal, .999);
       upperLine = step(uNamePos.y, p.y);
@@ -197,6 +183,13 @@ void main() {
   fragColor = vec4(clamp(light, 0.0, 1.0), depth, material / 8.0, upperLine);
 }`
 
+/**
+ * Glyph pass. uCell and uOffset are the cell size and the grid's margin in device pixels, and uGlyphs is the
+ * number of cells in the atlas row. The pointer uniforms are in device pixels with the origin at the bottom left:
+ * uPointer is the centre of the pull, uPull its strength from 0 to 1, uPullRadius its scale, and uPullDepth how far
+ * it moves the field at its peak. uPress is (x, y, reach, strength) and uPressPush how far a press moves the cells
+ * nearest to it.
+ */
 export const GLYPHS = `#version 300 es
 precision highp float;
 out vec4 fragColor;
@@ -206,16 +199,40 @@ uniform vec2 uGrid;
 uniform vec2 uCell;
 uniform vec2 uOffset;
 uniform float uGlyphs;
-${POINTER_UNIFORMS}
-${POINTER_BOOST}
+uniform vec2 uPointer;
+uniform float uPull;
+uniform float uPullRadius;
+uniform float uPullDepth;
+uniform vec4 uPress;
+uniform float uPressPush;
+// Pull at a point, 0 to 1. It is zero at the pointer and peaks at about .58 of uPullRadius.
+float pullAt(vec2 at) {
+  float d = distance(at, uPointer) / max(uPullRadius, 1.0);
+  return d * exp(-d * d * 1.5) * 2.86 * uPull;
+}
+vec2 pullShiftPx(vec2 at) {
+  vec2 to = uPointer - at;
+  float d = length(to);
+  if (d < 1.0) return vec2(0.0);
+  return (to / d) * pullAt(at) * uPullDepth;
+}
+// The push is strongest at the press and fades to nothing at its reach.
+vec2 pressShiftPx(vec2 at) {
+  vec2 away = at - uPress.xy;
+  float d = length(away);
+  float reach = uPress.z;
+  if (reach < 1.0 || d < 1.0 || d >= reach) return vec2(0.0);
+  float push = (1.0 - d / reach) * uPress.w * uPressPush;
+  // Capped so the cells nearest the press never sample from across its centre.
+  return (away / d) * min(push, d * .8);
+}
 void main() {
-  // The pointer draws the field toward itself and a press pushes it away.
+  // Sample the scene from a displaced position, so the glyphs move toward the pointer and away from a press.
   vec2 shift = (pullShiftPx(gl_FragCoord.xy) + pressShiftPx(gl_FragCoord.xy)) / uCell;
   vec2 p = (gl_FragCoord.xy - uOffset) / uCell - shift;
   vec2 cell = floor(p);
   if (cell.x < 0.0 || cell.y < 0.0 || cell.x >= uGrid.x || cell.y >= uGrid.y) { fragColor = vec4(0); return; }
   vec4 scene = texelFetch(uScene, ivec2(cell), 0);
-  // The pull only moves glyphs; it never changes which glyph a cell shows.
   float index = floor(scene.r * (uGlyphs - 1.0) + .5);
   if (index < .5) { fragColor = vec4(0); return; }
   float material = scene.b * 8.0;
@@ -227,7 +244,7 @@ void main() {
   float lift = .7 + .3 * scene.r;
   if (material > 1.5 && material < 3.5) tint = mix(tint, vec3(1.0, .87, .62), scene.r * .52);
   if (material > 4.5) {
-    // The wordmark's own split: ivory first line, amber second.
+    // The name's first line is ivory and its second amber.
     vec3 ink = scene.a > .5 ? vec3(.95, .9, .81) : vec3(.96, .74, .42);
     tint = mix(ink * .7, ink, scene.r);
     lift = .85 + .15 * scene.r;

@@ -3,20 +3,21 @@ import { GLYPH_RAMP } from './world'
 
 interface PrintedProps {
   text: string
-  /** Milliseconds after mount before the beam reaches the first character. */
+  /** Milliseconds after mount before the first character is written. */
   delay: number
   /** Characters written per second. */
   speed?: number
 }
 
-/** Characters of phosphor decay trailing the beam. */
+/** How many characters behind the write position a character keeps cycling before it settles. */
 const TAIL = 9
 
 /**
- * Text the world's beam writes. Each character flares through the glyph ramp
- * behind the beam, then settles into its ink. Screen readers get the plain
- * text; the animated cells are decorative. The parent element receives
- * `is-done` once the line has settled.
+ * Text that writes itself in, one character at a time. A new character shows
+ * the densest glyph of the ramp and steps down to the lightest over the next
+ * TAIL characters, then becomes the real character. Screen readers get the
+ * plain text and the animated cells are hidden from them. The parent element
+ * receives `is-done` once the whole line has settled.
  */
 export default function Printed({ text, delay, speed = 60 }: PrintedProps) {
   const ref = useRef<HTMLSpanElement>(null)

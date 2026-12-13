@@ -5,6 +5,11 @@ interface SketchCounterProps {
   className?: string
 }
 
+/**
+ * The visit number under the photo buttons. Each mount records a visit through /api/sketch-visit. If that request
+ * fails or takes more than six seconds, a count kept in localStorage is shown instead, which only counts visits
+ * from this browser.
+ */
 export default function SketchCounter({ className = '' }: SketchCounterProps) {
   const [count, setCount] = useState<number | null>(null)
 

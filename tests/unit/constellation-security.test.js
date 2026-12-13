@@ -4,8 +4,9 @@ import test from 'node:test'
 import { URL } from 'node:url'
 import { calculateMegaStarsFromBatch } from '../../api/_constellationMerge.js'
 import { hashSessionSecret, isValidSessionSecret, ownsStar } from '../../api/_starIdentity.js'
+import { readJson } from '../../api/_request.js'
 import { isSameOriginRequest, checkRateLimit } from '../../api/_security.js'
-import { isAllowedStarMessage, readJson } from '../../api/_starModeration.js'
+import { isAllowedStarMessage } from '../../api/_starModeration.js'
 
 test('star ownership requires a hash and rejects world-readable legacy ids', () => {
   const secret = 'browser-session-secret'
@@ -73,7 +74,7 @@ test('Firebase rules open exactly the x/y leaves to the owning anonymous uid', a
     assert.match(leaf['.validate'], /<= 1/)
   }
 
-  // Only x and y are granted — message, color, and ownerUid itself must stay
+  // Only x and y are granted. The message, color, and ownerUid stay
   // server-only.
   assert.deepEqual(Object.keys(starRules).sort(), ['x', 'y'])
 })

@@ -3,10 +3,16 @@ import { createPortal } from 'react-dom'
 import EntryAnimation from './EntryAnimation'
 import ExitAnimation from './ExitAnimation'
 import '../../styles/sketchbook.css'
-import '../../styles/sketchbook-overrides.css'
 
+// The scene and three.js are separate chunks, requested when the entry animation ends. The paper shows until
+// they arrive.
 const SketchbookScene = lazy(() => import('./SketchbookScene'))
 
+/**
+ * - `entering`: the entry animation draws the page.
+ * - `active`: the scene is shown.
+ * - `exiting`: the exit animation plays over the scene.
+ */
 type Phase = 'entering' | 'active' | 'exiting'
 
 interface SketchbookOverlayProps {
@@ -16,6 +22,10 @@ interface SketchbookOverlayProps {
   showTutorialOnStart?: boolean
 }
 
+/**
+ * The full-screen sketchbook. It renders into <body> because it makes the app root inert while it is open.
+ * App.tsx sets `isExiting` when the visitor leaves and unmounts the overlay after `onExitAnimationDone`.
+ */
 export default function SketchbookOverlay({
   onClose,
   isExiting,
@@ -33,6 +43,8 @@ export default function SketchbookOverlay({
     onExitAnimationDone?.()
   }, [onExitAnimationDone])
 
+  // Before the first paint, hide the page's chrome (sketchbook-mode), take the page out of the focus and
+  // accessibility order, stop it scrolling, and hide the system cursor. Unmounting restores all of it.
   useLayoutEffect(() => {
     const appRoot = document.getElementById('root')
     const previousOverflow = document.body.style.overflow

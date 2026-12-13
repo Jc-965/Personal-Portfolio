@@ -45,7 +45,8 @@ void main() {
 }
 `
 
-function SkyDome({ isMobile }: { isMobile: boolean }) {
+/** A gradient sky with a soft sun glow, drawn on the inside of a sphere that stays centred on the camera. */
+export default function SkyDome({ isMobile }: { isMobile: boolean }) {
   const meshRef = useRef<THREE.Mesh>(null)
   const geometry = useMemo(
     () => new THREE.SphereGeometry(260, isMobile ? 24 : 32, isMobile ? 16 : 22),
@@ -72,12 +73,4 @@ function SkyDome({ isMobile }: { isMobile: boolean }) {
   })
 
   return <mesh ref={meshRef} geometry={geometry} material={material} frustumCulled={false} />
-}
-
-export default function SketchAtmosphere({ isMobile }: { isMobile: boolean }) {
-  return (
-    <>
-      <SkyDome isMobile={isMobile} />
-    </>
-  )
 }

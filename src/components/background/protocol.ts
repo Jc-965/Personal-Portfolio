@@ -2,8 +2,9 @@ import type { PerformanceProfile } from './profile.ts'
 
 /**
  * Everything the main thread tells the renderer. The same messages drive the
- * renderer whether it runs inline or inside the worker, so Background.tsx
- * never needs to know which one it is talking to.
+ * renderer whether it runs inline or inside the worker. Coordinates and sizes
+ * are CSS pixels in the viewport, `gyro` is the smoothed device tilt on each
+ * axis, and `scroll` is the page's progress from 0 to 1.
  */
 export type BackgroundMessage =
   | { type: 'resize'; width: number; height: number; profile: PerformanceProfile }

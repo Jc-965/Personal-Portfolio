@@ -21,6 +21,13 @@ export default tseslint.config(
       },
     },
   },
+  {
+    // Unit tests run under node --test.
+    files: ['tests/**/*.js'],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
   ...tseslint.configs.recommended,
   jsxA11y.flatConfigs.recommended,
   {
@@ -44,21 +51,13 @@ export default tseslint.config(
       // args, attach, …); this rule is not meaningful for r3f JSX.
       'react/no-unknown-property': 'off',
 
-      // --- Downgraded to warnings ---------------------------------------------
-      // This is a hand-tuned Three.js/animation codebase; the rules below flag
-      // intentional patterns (rAF-driven state, mutable refs, omitted effect deps)
-      // that are correct here. Keep them visible as warnings, not build-breaking.
+      // Warnings in the editor. npm run lint allows no warnings, so CI still fails on them.
       '@typescript-eslint/no-explicit-any': 'warn',
       'react-hooks/exhaustive-deps': 'warn',
       'react-hooks/set-state-in-effect': 'warn',
       'react-hooks/immutability': 'warn',
       'react-hooks/refs': 'warn',
       'react-hooks/static-components': 'warn',
-      // Full-screen interactive canvas surfaces (the sketchbook scene) legitimately
-      // handle pointer input without being native buttons; keyboard input is wired
-      // separately (WASD / arrow keys). Surface as warnings rather than errors.
-      'jsx-a11y/click-events-have-key-events': 'warn',
-      'jsx-a11y/no-static-element-interactions': 'warn',
     },
   },
   {
@@ -69,7 +68,6 @@ export default tseslint.config(
     rules: {
       'react-hooks/immutability': 'off',
       'react-hooks/set-state-in-effect': 'off',
-      'react-hooks/exhaustive-deps': 'off',
       'jsx-a11y/no-noninteractive-element-interactions': 'off',
       'jsx-a11y/no-noninteractive-tabindex': 'off',
     },

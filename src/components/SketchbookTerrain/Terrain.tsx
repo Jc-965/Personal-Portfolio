@@ -1,47 +1,42 @@
-import { useRef, useMemo, useEffect } from 'react'
+import { useRef, useMemo, useEffect, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { terrainVertexShader } from './shaders/terrainVertex'
 import { terrainFragmentShader } from './shaders/terrainFragment'
-import type { BrushMode } from './useTerrainDeformation'
+import { TERRAIN_WORLD_SIZE } from './terrainField.ts'
+import { DEFORM_WORLD_STRENGTH, type BrushMode } from './terrainDeformation.ts'
+import type { TerrainDeformation } from './useTerrainDeformation'
+import type { PointerState } from './useSketchbookInput'
+
+const TERRAIN_SEGMENTS = 148
+/** Shortest time between two brush stamps, in seconds. */
+const BRUSH_INTERVAL = 0.016
 
 interface TerrainProps {
-  mouseRef: React.RefObject<{ x: number; y: number; active: boolean }>
-  scrollProgress: React.RefObject<number>
-  meshRef?: React.RefObject<THREE.Mesh | null>
-  brushEnabled?: boolean
-  brushActiveRef?: React.RefObject<boolean>
-  brushMode?: BrushMode
-  brushStrength?: number
-  deformation: {
-    getTexture: () => THREE.DataTexture
-    applyBrush: (u: number, v: number, mode: BrushMode, strengthMul?: number) => void
-    update: () => void
-  }
+  pointerRef: RefObject<PointerState>
+  meshRef: RefObject<THREE.Mesh | null>
+  brushEnabled: boolean
+  brushActiveRef: RefObject<boolean>
+  brushMode: BrushMode
+  brushStrength: number
+  deformation: TerrainDeformation
 }
 
 export default function Terrain({
-  mouseRef,
-  meshRef: externalMeshRef,
-  brushEnabled = true,
+  pointerRef,
+  meshRef,
+  brushEnabled,
   brushActiveRef,
-  brushMode = 'raise',
-  brushStrength = 0.3,
+  brushMode,
+  brushStrength,
   deformation,
 }: TerrainProps) {
-  const internalMeshRef = useRef<THREE.Mesh>(null)
   const { raycaster, camera } = useThree()
-
-  useEffect(() => {
-    if (externalMeshRef && 'current' in externalMeshRef) {
-      (externalMeshRef as React.MutableRefObject<THREE.Mesh | null>).current = internalMeshRef.current
-    }
-  })
 
   const uniforms = useMemo(() => ({
     uTime: { value: 0 },
     uDeformationMap: { value: deformation.getTexture() },
-    uDeformStrength: { value: 5.0 },
+    uDeformStrength: { value: DEFORM_WORLD_STRENGTH },
   }), [deformation])
 
   const material = useMemo(() => new THREE.ShaderMaterial({
@@ -55,37 +50,39 @@ export default function Terrain({
     return () => { material.dispose() }
   }, [material])
 
-  const lastRaycast = useRef(0)
-  const _mouseVec = useRef(new THREE.Vector2())
+  const lastStamp = useRef(0)
+  const pointerNdc = useRef(new THREE.Vector2())
 
   useFrame(({ clock }) => {
-    uniforms.uTime.value = clock.getElapsedTime()
+    const now = clock.getElapsedTime()
+    uniforms.uTime.value = now
     deformation.update()
 
-    const now = clock.getElapsedTime()
+    // While the brush is held, stamp it where the pointer ray meets the terrain.
     if (
       brushEnabled &&
-      (brushActiveRef?.current ?? true) &&
-      mouseRef.current?.active &&
-      now - lastRaycast.current > 0.016 &&
-      internalMeshRef.current
+      brushActiveRef.current &&
+      pointerRef.current.active &&
+      now - lastStamp.current > BRUSH_INTERVAL &&
+      meshRef.current
     ) {
-      lastRaycast.current = now
-      _mouseVec.current.set(
-        mouseRef.current.x * 2 - 1,
-        -(mouseRef.current.y * 2 - 1)
+      lastStamp.current = now
+      pointerNdc.current.set(
+        pointerRef.current.x * 2 - 1,
+        -(pointerRef.current.y * 2 - 1)
       )
-      raycaster.setFromCamera(_mouseVec.current, camera)
-      const intersects = raycaster.intersectObject(internalMeshRef.current)
+      raycaster.setFromCamera(pointerNdc.current, camera)
+      const intersects = raycaster.intersectObject(meshRef.current)
       if (intersects.length > 0 && intersects[0].uv) {
         deformation.applyBrush(intersects[0].uv.x, intersects[0].uv.y, brushMode, brushStrength)
       }
     }
   })
 
+  // The plane is built in xy and rotated to lie flat. The vertex shader displaces it along local z.
   return (
-    <mesh ref={internalMeshRef} rotation={[-Math.PI / 2, 0, 0]} material={material}>
-      <planeGeometry args={[124, 124, 148, 148]} />
+    <mesh ref={meshRef} rotation={[-Math.PI / 2, 0, 0]} material={material}>
+      <planeGeometry args={[TERRAIN_WORLD_SIZE, TERRAIN_WORLD_SIZE, TERRAIN_SEGMENTS, TERRAIN_SEGMENTS]} />
     </mesh>
   )
 }

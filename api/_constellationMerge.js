@@ -1,23 +1,30 @@
+// The merge algorithm, kept free of database access so it can be unit tested.
+
 export const MERGE_THRESHOLD = 250
 export const MEGA_STAR_COUNT = 10
-export const MIN_MEGA_DISTANCE = 0.12
+// Closest two mega stars may be, as a fraction of the sky.
+const MIN_MEGA_DISTANCE = 0.12
+// The sky is divided into GRID_SIZE x GRID_SIZE cells to find its densest areas.
+const GRID_SIZE = 15
 
 const getWeight = (star) => star.isMega ? (star.mergedCount || 1) : 1
 
+// A coordinate of exactly 1 belongs to the last cell.
+const cellIndex = (coordinate) => Math.min(GRID_SIZE - 1, Math.floor(coordinate * GRID_SIZE))
+
 /**
- * Pure constellation compaction algorithm. Keeping this independent from the
- * request/database layer makes the highest-risk data transformation testable.
+ * Replace a full sky with at most MEGA_STAR_COUNT mega stars. Each one sits at
+ * the centre of one of the densest grid cells and takes the most common colour
+ * there. Every other cell's stars are counted into the nearest mega star, so
+ * the merged counts add up to the number of stars the batch stood for.
  */
 export function calculateMegaStarsFromBatch(stars, timestamp = Date.now()) {
   if (stars.length < MEGA_STAR_COUNT) return []
 
-  const gridSize = 15
   const density = new Map()
 
   for (const star of stars) {
-    const gx = Math.floor(star.x * gridSize)
-    const gy = Math.floor(star.y * gridSize)
-    const key = `${gx},${gy}`
+    const key = `${cellIndex(star.x)},${cellIndex(star.y)}`
     const cell = density.get(key)
     if (cell) cell.push(star)
     else density.set(key, [star])
@@ -28,8 +35,8 @@ export function calculateMegaStarsFromBatch(stars, timestamp = Date.now()) {
       const [gx, gy] = key.split(',').map(Number)
       return {
         key,
-        x: (gx + 0.5) / gridSize,
-        y: (gy + 0.5) / gridSize,
+        x: (gx + 0.5) / GRID_SIZE,
+        y: (gy + 0.5) / GRID_SIZE,
         stars: cellStars,
         count: cellStars.reduce((sum, star) => sum + getWeight(star), 0),
       }
@@ -39,6 +46,8 @@ export function calculateMegaStarsFromBatch(stars, timestamp = Date.now()) {
   const megaStars = []
   const selectedCellKeys = new Set()
 
+  // Take the densest cells first, skipping any that is too close to a mega
+  // star already chosen.
   for (const cell of cellData) {
     if (megaStars.length >= MEGA_STAR_COUNT) break
     if (megaStars.some(star => Math.hypot(star.x - cell.x, star.y - cell.y) < MIN_MEGA_DISTANCE)) {
@@ -46,18 +55,10 @@ export function calculateMegaStarsFromBatch(stars, timestamp = Date.now()) {
     }
 
     selectedCellKeys.add(cell.key)
-    const messageCounts = new Map()
     const colorCounts = new Map()
-
     for (const star of cell.stars) {
-      const weight = getWeight(star)
-      const message = typeof star.message === 'string' ? star.message.trim() : ''
-      if (message) messageCounts.set(message, (messageCounts.get(message) || 0) + weight)
-      colorCounts.set(star.color, (colorCounts.get(star.color) || 0) + weight)
+      colorCounts.set(star.color, (colorCounts.get(star.color) || 0) + getWeight(star))
     }
-
-    const topMessage = Array.from(messageCounts.entries())
-      .sort((a, b) => b[1] - a[1])[0]?.[0] || ''
     const topColor = Array.from(colorCounts.entries())
       .sort((a, b) => b[1] - a[1])[0]?.[0] || '#00ffff'
 
@@ -65,7 +66,8 @@ export function calculateMegaStarsFromBatch(stars, timestamp = Date.now()) {
       x: cell.x,
       y: cell.y,
       color: topColor,
-      message: topMessage,
+      // A mega star carries no message.
+      message: '',
       timestamp,
       isMega: true,
       mergedCount: cell.count,

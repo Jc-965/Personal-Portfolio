@@ -1,31 +1,19 @@
-import {
-  MAX_STAR_MESSAGE_LENGTH,
-  isAllowedStarMessage,
-  readJson,
-} from './_starModeration.js'
+import { readJsonBody, requirePost } from './_request.js'
 import { guardApiRequest } from './_security.js'
+import { MAX_STAR_MESSAGE_LENGTH, isAllowedStarMessage } from './_starModeration.js'
 
+const FAILURE = { allowed: false, checked: false }
+
+// Checks a message without saving it. The client calls this for a message it
+// can only keep locally. /api/star-message runs the same check before it
+// stores a message.
 export default async function handler(request, response) {
-  if (request.method !== 'POST') {
-    response.setHeader('Allow', 'POST')
-    return response.status(405).json({ allowed: false, checked: false, error: 'method_not_allowed' })
-  }
-
+  if (!requirePost(request, response, FAILURE)) return
   if (!guardApiRequest(request, response, { route: 'moderate-star', limit: 30, windowMs: 60000 })) {
     return
   }
-
-  let body
-  try {
-    body = await readJson(request)
-  } catch (error) {
-    const tooLarge = error?.statusCode === 413
-    return response.status(tooLarge ? 413 : 400).json({
-      allowed: false,
-      checked: false,
-      error: tooLarge ? 'payload_too_large' : 'invalid_json',
-    })
-  }
+  const body = await readJsonBody(request, response, FAILURE)
+  if (body === null) return
 
   const message = typeof body.message === 'string' ? body.message.trim() : ''
   if (!message) {

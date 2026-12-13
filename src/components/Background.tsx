@@ -6,35 +6,34 @@ import { acquireLink, releaseLink } from './background/link'
 import { getPerformanceProfile } from './background/profile'
 import type { BackgroundMessage } from './background/protocol'
 
-/**
- * The page background canvas. This component owns everything that needs the
- * DOM (sizing, input, visibility, what covers the canvas) and streams it as
- * messages to the renderer, which draws in a worker on an OffscreenCanvas
- * when the browser supports one and on the main thread otherwise.
- */
-
 const spawnWorker = () =>
   typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
     ? new Worker(new URL('./background/background.worker.ts', import.meta.url), { type: 'module' })
     : null
 
-// The renderer is its own chunk so first paint does not wait on it; the
-// canvas sits under the hero's opaque terminal until well after it lands.
+// The inline renderer is a separate chunk, so first paint does not wait on
+// it. On the home page the hero's opaque terminal covers the canvas while it
+// loads.
 const loadRenderer = () => import('./background/renderer')
 
 const coveredBySketchbook = () => {
-  // The Sketchbook overlay is an opaque sheet from its first frame, and the
-  // page marks the start of its exit before that sheet begins to lift.
+  // The sketchbook overlay is opaque from its first frame. The page sets
+  // sketchbook-returning before the overlay starts to lift.
   const classes = document.documentElement.classList
   return classes.contains('sketchbook-mode') && !classes.contains('sketchbook-returning')
 }
 
+/**
+ * The page background canvas. This component owns everything that needs the
+ * DOM (sizing, input, visibility, what covers the canvas) and sends it as
+ * messages to the renderer, which draws in a worker on an OffscreenCanvas
+ * when the browser supports one and on the main thread otherwise.
+ */
 export default function Background() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const postRef = useRef<((message: BackgroundMessage) => void) | null>(null)
   const gyro = useGyroscope()
 
-  // Subscribe to gyroscope updates
   useEffect(() => {
     if (!gyro.permitted) return
     return gyro.subscribe((x, y) => {
@@ -60,6 +59,9 @@ export default function Background() {
       const nextW = window.innerWidth
       const nextH = window.innerHeight
       const nextProfile = getPerformanceProfile()
+      // A phone's toolbar sliding in or out changes the viewport height and
+      // nothing else. The canvas keeps the tallest height seen, so it does
+      // not shrink and grow with the toolbar.
       const compactChromeShift =
         nextProfile.isCompact &&
         profile.isCompact &&
@@ -89,20 +91,20 @@ export default function Background() {
     resize()
     window.addEventListener('resize', debouncedResize)
 
-    if (prefersReduced) {
-      return () => {
-        if (resizeTimer) clearTimeout(resizeTimer)
-        window.removeEventListener('resize', debouncedResize)
-        postRef.current = null
-        releaseLink(canvas)
-      }
+    const release = () => {
+      if (resizeTimer) clearTimeout(resizeTimer)
+      window.removeEventListener('resize', debouncedResize)
+      postRef.current = null
+      releaseLink(canvas)
     }
 
+    // With reduced motion the renderer paints one static frame and takes no input.
+    if (prefersReduced) return release
+
     // While something opaque spans the viewport the canvas cannot be seen, so
-    // the renderer keeps simulating but stops painting. heroCovering is true
-    // while the hero's terminal sheet or the pinned teardown stage covers (the
-    // shared cover signal in heroCover.ts), and sketchbookCovering while the
-    // Sketchbook overlay does.
+    // the renderer keeps simulating but stops painting. heroCovering follows
+    // the cover signal in heroCover.ts (the hero's terminal sheet or a pinned
+    // chapter stage), and sketchbookCovering the sketchbook overlay.
     let heroCovering = isHeroCovering()
     let sketchbookCovering = coveredBySketchbook()
     let covered = false
@@ -116,8 +118,8 @@ export default function Background() {
       heroCovering = covering
       syncCovered()
     })
-    // While the teardown chapter is pinned (Teardown.tsx sets teardown-pinned on the root) the pointer leaves
-    // the graph alone, so no halo is lit when the background fades back in after the chapter unpins.
+    // While a chapter stage is pinned (teardown-pinned on the root element) the pointer does not reach the
+    // graph, so no halo is lit when the background fades back in after the stage unpins.
     const pinnedByTeardown = () => document.documentElement.classList.contains('teardown-pinned')
     let calm = pinnedByTeardown()
     const classObserver = new MutationObserver(() => {
@@ -159,8 +161,6 @@ export default function Background() {
     document.addEventListener('visibilitychange', handleVisibility)
 
     return () => {
-      if (resizeTimer) clearTimeout(resizeTimer)
-      window.removeEventListener('resize', debouncedResize)
       document.removeEventListener('pointermove', onMove)
       document.removeEventListener('pointerleave', onLeave)
       document.removeEventListener('pointerdown', onPointerDown)
@@ -172,8 +172,7 @@ export default function Background() {
       stopHeroCover()
       stopScroll()
       classObserver.disconnect()
-      postRef.current = null
-      releaseLink(canvas)
+      release()
     }
   }, [])
 

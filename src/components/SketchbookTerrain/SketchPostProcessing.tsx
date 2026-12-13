@@ -7,16 +7,13 @@ import * as THREE from 'three'
 import { sketchFragmentShader } from './shaders/sketchEffect'
 
 class SketchEffectImpl extends Effect {
-  public uniforms: Map<string, THREE.Uniform<unknown>>
-
   constructor() {
-    const uniforms: Map<string, THREE.Uniform<unknown>> = new Map([
-      ['uTime', new THREE.Uniform<unknown>(0)],
-      ['uResolution', new THREE.Uniform<unknown>(new THREE.Vector2(1, 1))],
-      ['uScrollProgress', new THREE.Uniform<unknown>(1.0)],
-    ])
-    super('SketchEffect', sketchFragmentShader, { uniforms })
-    this.uniforms = uniforms
+    super('SketchEffect', sketchFragmentShader, {
+      uniforms: new Map<string, THREE.Uniform>([
+        ['uTime', new THREE.Uniform(0)],
+        ['uResolution', new THREE.Uniform(new THREE.Vector2(1, 1))],
+      ]),
+    })
   }
 }
 
@@ -41,8 +38,6 @@ function SketchEffect() {
     const w = size.width * dpr
     const h = size.height * dpr
     if (res.x !== w || res.y !== h) res.set(w, h)
-
-    u.get('uScrollProgress')!.value = 1.0
   })
 
   useEffect(() => {
@@ -53,6 +48,7 @@ function SketchEffect() {
   return <WrappedSketchEffect ref={attachEffect} />
 }
 
+/** Draws the scene through the pencil-on-paper pass. */
 export default function SketchPostProcessing() {
   const composerRef = useRef<EffectComposerImpl>(null)
 

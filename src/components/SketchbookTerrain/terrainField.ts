@@ -1,4 +1,9 @@
-// JS-side terrain sampling shared with the GLSL terrain shader.
+// CPU copy of the terrain field that shaders/terrainVertex.ts draws. Placement, walking, and the photo framing
+// sample it here. Coordinates are world x and z, heights are world units.
+
+/** Side length of the square terrain mesh, centred on the origin. */
+export const TERRAIN_WORLD_SIZE = 124
+export const TERRAIN_HALF_SIZE = TERRAIN_WORLD_SIZE * 0.5
 
 function mod289(x: number): number {
   return x - Math.floor(x * (1.0 / 289.0)) * 289.0
@@ -20,8 +25,12 @@ function dot2(ax: number, ay: number, bx: number, by: number): number {
   return ax * bx + ay * by
 }
 
+export function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max)
+}
+
 function saturate(value: number): number {
-  return Math.min(Math.max(value, 0), 1)
+  return clamp(value, 0, 1)
 }
 
 function smoothstep(edge0: number, edge1: number, value: number): number {
@@ -29,7 +38,8 @@ function smoothstep(edge0: number, edge1: number, value: number): number {
   return t * t * (3 - 2 * t)
 }
 
-function remapNoise(value: number): number {
+/** Maps noise from roughly [-1, 1] to [0, 1]. */
+export function remapNoise(value: number): number {
   return value * 0.5 + 0.5
 }
 
@@ -37,6 +47,7 @@ function ridgeNoise(value: number): number {
   return 1 - Math.abs(value)
 }
 
+/** Every field except height is a 0..1 mask. */
 export interface TerrainSample {
   height: number
   moisture: number
@@ -82,6 +93,10 @@ function sampleWaterFeatures(x: number, z: number) {
   }
 }
 
+/**
+ * Classic 2D Perlin noise, roughly in [-1, 1]. A scalar port of the GLSL `cnoise` in the vertex shader, so both
+ * sides agree to float precision.
+ */
 export function cnoise(px: number, py: number): number {
   const pix = Math.floor(px)
   const piy = Math.floor(py)
@@ -133,7 +148,7 @@ export function cnoise(px: number, py: number): number {
   return 2.3 * lerp(nx0, nx1, fy)
 }
 
-export function fbm(x: number, z: number): number {
+function fbm(x: number, z: number): number {
   let value = 0
   let amplitude = 1
   let frequency = 1
@@ -147,6 +162,7 @@ export function fbm(x: number, z: number): number {
   return value
 }
 
+// Mirrors terrainSample() in the vertex shader term for term. Change both together.
 function sampleTerrainCore(x: number, z: number): TerrainCoreSample {
   const primaryWarp = cnoise(x * 0.015 + 13.4, z * 0.015 - 7.2)
   const secondaryWarp = cnoise(x * 0.029 - 4.6, z * 0.029 + 6.8)
@@ -224,6 +240,7 @@ function sampleTerrainCore(x: number, z: number): TerrainCoreSample {
   }
 }
 
+// Rise over run from central differences.
 function sampleTerrainSlope(x: number, z: number): number {
   const epsilon = 1.3
   const dx = getTerrainHeight(x + epsilon, z) - getTerrainHeight(x - epsilon, z)
@@ -235,10 +252,7 @@ export function getTerrainHeight(x: number, z: number): number {
   return sampleTerrainCore(x, z).height
 }
 
-export function getTerrainSlope(x: number, z: number): number {
-  return sampleTerrainSlope(x, z)
-}
-
+/** Height plus the surface attributes that decide where plants, rocks, and animals are placed. */
 export function getTerrainSample(x: number, z: number): TerrainSample {
   const core = sampleTerrainCore(x, z)
   const water = saturate(
