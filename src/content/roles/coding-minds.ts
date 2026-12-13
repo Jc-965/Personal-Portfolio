@@ -9,17 +9,16 @@ export const CODING_MINDS: RoleStory = {
       lines: [
         'Coding Minds Academy',
         'Instructor',
-        'Students learn algorithms and competitive problem solving by building projects in Python, C++, and JavaScript.',
+        'Taught algorithms and competitive problem solving through project-based programming labs in Python, C++, and JavaScript.',
       ],
       callouts: [],
     },
     {
       key: 'work',
       span: 2.6,
-      eyebrow: 'learning by building',
+      eyebrow: 'curriculum development',
       lines: [
-        'Designed the curriculum around structured coding labs that turn algorithm concepts into programs students write and run themselves.',
-        'Each lesson connects the idea behind an algorithm to the code that makes it work.',
+        'Designed a project-based curriculum of structured coding labs in which students implement, run, and test each algorithm themselves.',
       ],
       // The first value is the algorithm the scene draws by default.
       choices: [
@@ -28,21 +27,20 @@ export const CODING_MINDS: RoleStory = {
         { label: 'Binary search', command: 'algorithm', value: 'search' },
       ],
       callouts: [
-        { text: 'Scroll to step the algorithm', anchor: 'diagram' },
-        { text: 'The marker follows the line that runs', anchor: 'code' },
+        { text: 'Select an algorithm, then scroll', anchor: 'diagram' },
+        { text: 'Current execution step', anchor: 'code' },
       ],
     },
     {
       key: 'impact',
       span: 1.8,
-      eyebrow: 'putting ideas into practice',
+      eyebrow: 'algorithms and problem solving',
       lines: [
-        'Taught at Coding Minds Academy from June 2025 to February 2026.',
-        'Each lab turns an algorithm concept into a program the student writes and runs, in Python, C++, or JavaScript.',
+        'Guided students through selecting an approach, implementing it, and reasoning about why the solution is correct.',
       ],
       callouts: [
-        { text: 'The result of the run, checked', anchor: 'tick' },
-        { text: 'The languages students build in', anchor: 'languages' },
+        { text: 'Verified program output', anchor: 'tick' },
+        { text: 'Python, C++, and JavaScript', anchor: 'languages' },
       ],
     },
   ],

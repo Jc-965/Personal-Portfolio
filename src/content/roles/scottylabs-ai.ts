@@ -1,6 +1,3 @@
-/**
- * Bark's purpose, agent architecture, and safeguards, grounded in the supplied resumes.
- */
 import type { RoleStory } from '../../components/roles/types.ts'
 
 export const SCOTTYLABS_AI: RoleStory = {
@@ -12,50 +9,49 @@ export const SCOTTYLABS_AI: RoleStory = {
       lines: [
         'ScottyLabs AI',
         'Head of Agent Engineering',
-        'Bark answers CMU students’ questions about campus maps, courses, dining, and transit. It fetches live campus data inside the conversation and remembers earlier chats.',
+        'Lead 25 engineers as architect and principal author of Bark, Carnegie Mellon’s campus AI assistant. Bark answers questions about courses, dining, campus maps, and transit by retrieving live university data through MCP tools.',
       ],
       callouts: [],
     },
     {
       key: 'work',
       span: 2.6,
-      eyebrow: 'patching in the right tool',
+      eyebrow: 'AI agent architecture',
       lines: [
-        'Leading 25 engineers as Bark’s architect and principal author.',
-        'The LangGraph agent fetches live campus data through MCP tools. Connecting only the tools a question needs cut input tokens by 44%.',
+        'Designed a LangGraph agent with dynamic MCP tool selection. A planning step binds only the tool groups each request requires, reducing input tokens by 44%.',
+        'The agent graph coordinates model calls, tool execution, and memory recall, and marks tool output as untrusted before the model reads it.',
       ],
-      // The first value is the tool the scene patches by default.
+      // The first value is the cartridge the scene seats by default.
       choices: [
         { label: 'Maps', command: 'tool', value: 'maps' },
         { label: 'Courses', command: 'tool', value: 'courses' },
         { label: 'Dining', command: 'tool', value: 'dining' },
         { label: 'Transit', command: 'tool', value: 'transit' },
       ],
-      readout: ['Frame batching cut frontend re-renders 88% while streaming'],
-      callouts: [{ text: 'Choose the tool a question needs', anchor: 'tool' }],
+      readout: ['Dynamic tool selection', 'Frame batching: 88% fewer re-renders'],
+      callouts: [{ text: 'Select a cartridge to bind its tool', anchor: 'tool' }],
     },
     {
       key: 'impact',
-      span: 1.8,
-      eyebrow: 'guard and memory',
+      span: 2.2,
+      eyebrow: 'agent security and memory',
       lines: [
-        'A deterministic guard checks every streamed chunk for prompt and secret leakage. It recorded zero failures in more than 550,000 tests.',
-        'Memory extracts facts from conversations automatically, retrieves them with pgvector, and lets the user delete any of them.',
+        'Engineered a deterministic streaming guard against prompt and secret leakage, with zero failures across more than 550,000 tests.',
+        'Implemented persistent agent memory with background fact extraction, pgvector retrieval, and user-controlled deletion.',
       ],
       callouts: [
-        { text: 'Every streamed chunk passes the guard', anchor: 'guard' },
-        { text: 'One card per remembered fact', anchor: 'memory' },
+        { text: 'Deterministic streaming guard', anchor: 'guard' },
       ],
     },
   ],
-  restLocal: [0.62, 0.86, 0.96],
+  restLocal: [0.62, 0.9, 0.96],
   panels: [],
-  // Warm brass glyphs as the board forms.
-  look: { tint: [0.9, 0.55, 0.16] },
+  // Lilac glyphs as the device forms.
+  look: { tint: [0.66, 0.5, 1] },
   links: [],
   poster: {
     src: '/roles/scottylabs-ai/poster.webp',
-    alt: 'A walnut telephone switchboard named Bark: a field of brass jacks with one braided cord patched into the maps jack, a gauge of input tokens, a paper tape under a brass guard, and a brass Scottie on top',
+    alt: 'A warm white desk device named Bark on a lilac pad: a pixel Scottish terrier on its amber dot display, a violet dial, a green maps cartridge plugged into its slot with three more in a rack, a guard bar with a clear tube and two counters, a caddy of memory cards, and a tartan strap with a terrier tag',
   },
   scene: () => import('../../components/roles/worlds/scottylabs-ai.ts'),
 }

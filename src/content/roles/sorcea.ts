@@ -1,6 +1,3 @@
-/**
- * Sorcea's app, its shade matching, and its loading speed-ups, grounded in the supplied resumes.
- */
 import type { RoleStory } from '../../components/roles/types.ts'
 
 export const SORCEA: RoleStory = {
@@ -10,19 +7,18 @@ export const SORCEA: RoleStory = {
       key: 'arrival',
       span: 1.4,
       lines: [
-        'Sorcea',
-        'Software Engineer Intern, Mobile',
-        'Sorcea is a skincare app built in Flutter, with more than 10,000 users. The internship shipped 12 core screens across six production releases.',
+        'Sorcea Labs',
+        'Software Engineer Intern',
+        'Developed and modernized 12 core screens across six production releases of Sorcea, a Flutter skincare application with more than 10,000 users. Reduced homepage load time by approximately 75% through concurrent data fetching, feed prefetching, and TTL caching.',
       ],
       callouts: [],
     },
     {
       key: 'work',
       span: 2.6,
-      eyebrow: 'shade matching',
+      eyebrow: 'perceptual color matching',
       lines: [
-        'The shade-matching pipeline samples a skin tone from an image.',
-        'It then ranks shades by Delta-E, the CIELAB color distance, which measures how different two colors look.',
+        'Built an image-based shade-matching pipeline that samples skin tone and ranks cosmetic shades by CIELAB color distance to recommend the closest matches.',
       ],
       // The first value is the scene's DEFAULT_TONE in components/roles/worlds/sorcea.ts.
       choices: [
@@ -32,21 +28,26 @@ export const SORCEA: RoleStory = {
         { label: 'Deep brown', command: 'tone', value: '#6B4430' },
       ],
       callouts: [
-        { text: 'Choose the skin tone the loupe samples', anchor: 'loupe' },
-        { text: 'The ring lands on the closest shade', anchor: 'match' },
+        { text: 'Select a skin tone to sample', anchor: 'loupe' },
+        { text: 'Closest CIELAB match', anchor: 'match' },
       ],
     },
     {
       key: 'impact',
       span: 2,
-      eyebrow: 'a faster app',
+      eyebrow: 'search performance',
       lines: [
-        'Concurrent fetching, feed prefetching, and TTL caching made the homepage load about 75% faster.',
-        'Debounced search covers more than 80,000 products. It waits for a pause in typing before it sends a request, which cut API calls by more than 70% while preventing stale results.',
+        'Engineered debounced search across more than 80,000 products, reducing API requests by over 70% while preventing stale results.',
+      ],
+      // The first value is the scene's DEFAULT_QUERY in components/roles/worlds/sorcea.ts.
+      choices: [
+        { label: 'Serum', command: 'query', value: 'serum' },
+        { label: 'Sunscreen', command: 'query', value: 'sunscreen' },
+        { label: 'Cleanser', command: 'query', value: 'cleanser' },
+        { label: 'Moisturizer', command: 'query', value: 'moisturizer' },
       ],
       callouts: [
-        { text: 'Homepage requests run side by side', anchor: 'load' },
-        { text: 'A request leaves only when typing pauses', anchor: 'search' },
+        { text: 'Requests sent after typing pauses', anchor: 'request' },
       ],
     },
   ],
@@ -57,7 +58,7 @@ export const SORCEA: RoleStory = {
   links: [],
   poster: {
     src: '/roles/sorcea/poster.webp',
-    alt: 'A cosmetics still life on a terrazzo slab: a palette of eighteen foundation shades with a brass ring on the closest match, a ceramic tile with a fresh swatch, a brass loupe on a portrait card, a phone showing the Sorcea app, glass tubes of serum, a rail of glass beads, a dropper bottle, and an open jar of cream',
+    alt: 'A cosmetics still life on a terrazzo slab: a palette of eighteen foundation shades with a brass ring on the closest match, a ceramic tile with a fresh swatch, a brass loupe on a portrait card, a phone open on a search screen, glass tubes of serum, a rail of glass beads lettered with keystroke and request counters, a dropper bottle, and an open jar of cream',
   },
   scene: () => import('../../components/roles/worlds/sorcea.ts'),
 }

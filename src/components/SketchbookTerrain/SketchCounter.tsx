@@ -43,8 +43,8 @@ export default function SketchCounter() {
 
   return (
     <div className="sketch-counter">
-      <div className="sketch-counter__button" aria-label="Field folio number" role="status">
-        <span className="sketch-counter__label">field folio #{count.toLocaleString()}</span>
+      <div className="sketch-counter__button" aria-label="Sketchbook visit number" role="status">
+        <span className="sketch-counter__label">visit #{count.toLocaleString()}</span>
       </div>
     </div>
   )

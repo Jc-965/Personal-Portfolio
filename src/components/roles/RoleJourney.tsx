@@ -197,7 +197,7 @@ function RoleJourney({ story, facts, roles, isStatic, trackRef, stageRef, handle
                       <span className="teardown__return-bar" />
                     </p>
                   )}
-                  <p className="teardown__eyebrow role-journey__meta">{facts.period} · {facts.location}{facts.status ? ` · ${facts.status}` : ''}</p>
+                  <p className="teardown__eyebrow role-journey__meta">{facts.period} · {facts.location}</p>
                   {/* Each word prints in its own unbreakable box, left to right, so the scramble's wider glyphs
                       cannot wrap a word across two lines while it prints. */}
                   <h3 id={titleId} className="teardown__title">

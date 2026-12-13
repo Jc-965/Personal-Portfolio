@@ -17,8 +17,8 @@ export const PARKIWELL: TeardownStory = {
       backdrop: 0,
       lines: [
         'ParkiWell',
-        'An app for managing everyday life with Parkinson’s.',
-        'ParkiWell brings symptom logs, medication reminders, and guided speech and movement practice into one place. It helps people keep up with daily routines and look back at what’s changed, even offline.',
+        'A mobile health platform for people with Parkinson’s disease.',
+        'ParkiWell integrates symptom tracking, medication reminders, and guided speech and movement exercises in an offline-capable Flutter application whose interface accommodates tremor and slowed movement.',
       ],
       callouts: [],
     },
@@ -26,7 +26,7 @@ export const PARKIWELL: TeardownStory = {
       key: 'hand',
       span: 1.3,
       backdrop: 1,
-      lines: ['Designed to be easier to use with a tremor.'],
+      lines: ['Accessible input design for people with tremor.'],
       // Each callout states a fact about the control its leader lands beside, in screen order from the top so
       // the leader lines never cross. The anchors were measured on log.webp at 943 by 2048 and are fractions, so
       // they hold at the native 1320 by 2868: every control's left edge is at x 43 of 943, so u -0.94 puts the
@@ -35,10 +35,10 @@ export const PARKIWELL: TeardownStory = {
       // from firstDate 2000 to lastDate now, and the Save button disables itself while a save is in flight, so a
       // second tap records nothing.
       callouts: [
-        { text: 'Large controls with room to tap', anchor: { plane: 'screen', u: -0.94, v: -0.04 } },
-        { text: 'Clear language and simple choices', anchor: { plane: 'screen', u: -0.94, v: -0.15 } },
-        { text: 'Flexible logging that fits your day', anchor: { plane: 'screen', u: -0.94, v: -0.57 } },
-        { text: 'Protection against accidental repeat taps', anchor: { plane: 'screen', u: -0.94, v: -0.85 } },
+        { text: '48-point minimum touch targets', anchor: { plane: 'screen', u: -0.94, v: -0.04 } },
+        { text: 'Five plain-language severity levels', anchor: { plane: 'screen', u: -0.94, v: -0.15 } },
+        { text: 'Retroactive logging by date and time', anchor: { plane: 'screen', u: -0.94, v: -0.57 } },
+        { text: 'Duplicate-submission protection on save', anchor: { plane: 'screen', u: -0.94, v: -0.85 } },
       ],
     },
     // At 4.2 viewport-heights each wide card holds in the spotlight for about 0.35 viewport-heights, each narrow
@@ -54,7 +54,7 @@ export const PARKIWELL: TeardownStory = {
       // The peak keeps the chapter's largest span, so it stays longer than the day act.
       span: 4.3,
       backdrop: null,
-      lines: ['Your records stay with you, even offline.'],
+      lines: ['Offline data storage and synchronization.'],
       // Each callout names the part its leader lands on, front to back: the Home capture's top left corner, the
       // display the wake lock keeps on, its Symptoms chart (its plot runs from v -0.08 to -0.44), the code layer's
       // sync replay loop, and the phone's chassis frame. The first anchor is on the screen rather than the cover
@@ -70,10 +70,10 @@ export const PARKIWELL: TeardownStory = {
       // (lib/motion_coach/motion_routine_screen.dart line 95 and motion_coach_screen.dart line 103) acquire, the
       // chart's Semantics label in lib/linechart.dart line 494, and ARCHITECTURE.md lines 47 and 48.
       callouts: [
-        { text: 'Practice without the screen going to sleep', anchor: { plane: 'screen', u: -0.92, v: 0.86 } },
-        { text: 'Symptom trends that screen readers can describe', anchor: { plane: 'screen', u: -0.92, v: -0.25 } },
-        { text: 'Saved changes sync when you reconnect', anchor: { plane: 'code', u: -0.92, v: -0.72 } },
-        { text: 'Encrypted on your phone, with optional backup', anchor: { plane: 'chassis', u: -0.95, v: -0.8 } },
+        { text: 'Wake lock during practice sessions', anchor: { plane: 'screen', u: -0.92, v: 0.86 } },
+        { text: 'Screen-reader descriptions for symptom charts', anchor: { plane: 'screen', u: -0.92, v: -0.25 } },
+        { text: 'Automatic sync when connectivity returns', anchor: { plane: 'code', u: -0.92, v: -0.72 } },
+        { text: 'AES-256 local encryption, optional cloud backup', anchor: { plane: 'chassis', u: -0.95, v: -0.8 } },
       ],
     },
     {
@@ -85,10 +85,10 @@ export const PARKIWELL: TeardownStory = {
       // README and ARCHITECTURE.md sections 11 to 16: local tracking, AES-256-GCM storage,
       // optional account backup, and per-account access enforced by PostgreSQL row-level security.
       lines: [
-        'Offline symptom and dose tracking',
-        'AES-256 encrypted local records',
-        'Cloud backup when you choose',
-        'Private records tied to your account',
+        'Offline symptom and medication tracking',
+        'AES-256 encrypted local storage',
+        'Versioned sync with idempotent replay',
+        'PostgreSQL row-level security',
       ],
       callouts: [],
     },
@@ -96,14 +96,14 @@ export const PARKIWELL: TeardownStory = {
       key: 'coach',
       span: 1.3,
       backdrop: 2,
-      // MediaPipe's 33 landmarks, ten exercise templates, and per-rep range, tempo, and smoothness scores.
+      // MediaPipe's 33 landmarks, 17 exercise templates, and per-rep range, tempo, and smoothness scores.
       // LiveExerciseCoachConfig accepts reps up to 8x the reference tempo. Camera frames and landmarks stay
       // on the device. Optional account backup contains derived results only (ARCHITECTURE.md section 26).
       lines: [
         'Motion coach, in development',
-        'The motion coach uses the phone’s camera to count reps and give live feedback for ten seated and standing exercises.',
-        'It measures range of motion, pace, and smoothness. Audio and vibration cues help people follow along, with extra time for slower movements.',
-        'MediaPipe tracks 33 body landmarks on the device, keeping camera footage on the phone.',
+        'The motion coach analyzes camera input on-device to count repetitions and provide real-time feedback across 17 seated and standing exercises.',
+        'It scores range of motion, tempo, smoothness, and symmetry, with spoken and haptic cues and extended timing for slower movements.',
+        'MediaPipe tracks 33 body landmarks, with about 40 ms frame processing at the 95th percentile. Camera frames remain on the device.',
       ],
       callouts: [],
     },
@@ -114,8 +114,8 @@ export const PARKIWELL: TeardownStory = {
     {
       key: 'close', span: 2.8, backdrop: 3,
       lines: [
-        'Built with Flutter, a custom motion engine, and a Supabase backend.',
-        'Coming to iPhone and Android.',
+        'Independently designed and built with Flutter, a custom Dart motion engine, and Supabase.',
+        'Release planned for iOS and Android.',
       ],
       callouts: [],
     },
@@ -133,10 +133,10 @@ export const PARKIWELL: TeardownStory = {
   // At 1280 px and wider the labels do not wrap, so at 1280 by 800 two neighbouring labels fit side by side only
   // within about 42 characters together, or the layout pushes one off centre (stage-labels.test.js).
   cards: [
-    { screen: 'home', label: 'See symptom patterns' },
-    { screen: 'manage', label: 'Keep track of doses' },
-    { screen: 'recovery', label: 'Make time to practice' },
-    { screen: 'community', label: 'Find peer support' },
+    { screen: 'home', label: 'Symptom trends' },
+    { screen: 'manage', label: 'Medication schedule' },
+    { screen: 'recovery', label: 'Practice plans' },
+    { screen: 'community', label: 'Peer support' },
   ],
   // The composite centres its window on the focus point, so a larger x moves the photograph's content left on
   // the screen. The window's overscan pins the y centre at every aspect up to 16:9, so only x places the subject.

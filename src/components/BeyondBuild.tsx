@@ -30,8 +30,8 @@ const items: LifeItem[] = [
       { label: 'EVENTS', value: '50+' },
     ],
     bullets: [
-      'Designed features alongside administrators around real student and faculty needs.',
-      "Managed finances and outreach, expanding the club's reach and project capacity.",
+      'Designed app features with school administrators to address student and faculty needs.',
+      'Managed the club’s finances and outreach as treasurer.',
     ],
   },
   {
@@ -45,8 +45,8 @@ const items: LifeItem[] = [
       { label: 'VOLUNTEERS', value: '15' },
     ],
     bullets: [
-      'Led the planning and construction of wooden signage and a large outdoor banner for a local elementary school.',
-      'Organized volunteers and coordinated logistics for safety, accuracy, and meaningful results.',
+      'Led the planning and construction of wooden signs and a large outdoor banner for a local elementary school.',
+      'Organized 15 volunteers and coordinated project logistics.',
       'Mentored younger Scouts on leadership, communication, and responsibility.',
     ],
   },
@@ -61,7 +61,7 @@ const items: LifeItem[] = [
       { label: 'ANNUAL HRS', value: '200+' },
     ],
     bullets: [
-      'Perform with Carnegie Mellon’s All-University Orchestra (AUO).',
+      'Perform with Carnegie Mellon’s All-University Orchestra.',
       'Selected for the California All-State Honor Band and performed as a soloist in high school.',
       'Performed nationally with the Pasadena Symphony and Pops.',
     ],

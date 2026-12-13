@@ -15,8 +15,8 @@ const BOOT_MARGIN = '150% 0px'
 const RELEASE_MARGIN = '350% 0px'
 
 const ROLES: RoleEntry[] = portfolio.experiences.map((experience) => {
-  const { id, company, role, track, period, location, status, summary, stack, accent } = experience as RoleFacts
-  return { story: ROLE_STORIES[id], facts: { id, company, role, track, period, location, status, summary, stack, accent } }
+  const { id, company, role, track, period, location, summary, stack, accent } = experience as RoleFacts
+  return { story: ROLE_STORIES[id], facts: { id, company, role, track, period, location, summary, stack, accent } }
 }).filter((entry) => !!entry.story)
 const IDS = ROLES.map((r) => r.story.id)
 const BY_ID = new Map(ROLES.map((r) => [r.story.id, r]))
@@ -278,7 +278,7 @@ function RolesSection() {
               <p className="roles__track">{facts.track}</p>
               <h3 className="roles__company">{facts.company}</h3>
               <p className="roles__role">{facts.role}</p>
-              <p className="roles__where">{facts.location}{facts.status ? ` · ${facts.status}` : ''}</p>
+              <p className="roles__where">{facts.location}</p>
               <p className="roles__summary">{facts.summary}</p>
               <ul className="roles__stack" aria-label={`${facts.company} stack`}>
                 {facts.stack.map((item) => <li key={item}>{item}</li>)}
