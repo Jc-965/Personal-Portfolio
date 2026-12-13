@@ -1,18 +1,20 @@
 /**
- * Agoriai's scene. The centrepiece is the app's Nexus graph (its /api/graph response for the seed data, saved as
- * public/Agoriai/chapter/nexus-graph.json) as a 3D constellation: companies are faceted glass solids in their
- * sector's shape (a hexagonal prism for tech, a diamond for finance, a tile for business), students are glowing
- * orbs, and links are light whose brightness follows their weight. The identity act lifts SwiftCedar, the seed's one
- * student with a real name, out of the graph inside three glass shells that the four visibility levels open, above
- * the messages screen under a frosted pane that breaks into the app's 28 shards when the reader accepts the reveal.
- * The nexus act pulls the graph's two connected components apart, lights a hovered node's neighbours as the app
- * does, and plucks a clicked node through its links. The stack act sinks the graph into its tables and sends a real
- * request from a screen through the ring of 36 routes to the tables it touches and back. The close gathers the
- * constellation again.
+ * Agoriai's scene. The centrepiece is the app's Nexus graph as a 3D constellation, built from the app's /api/graph
+ * response for its seed data (public/Agoriai/chapter/nexus-graph.json). Companies are faceted glass solids shaped
+ * by sector, students are glowing orbs, and links are ribbons of light whose brightness follows their weight.
+ *
+ * The identity act lifts SwiftCedar, the one seeded student with a real name, out of the graph inside three glass
+ * shells that the visibility choices open. Below it, a frosted pane over the messages screen breaks into the app's
+ * 28 shards on a click, or late in the act without one. The nexus act pulls the graph's two connected components
+ * apart, lights a hovered node's neighbours, and plucks a clicked node through its links. The stack act sinks the
+ * graph into its database tables and sends a request from a screen through the ring of 36 routes to the tables it
+ * touches and back. The close gathers the constellation again.
  */
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { LABEL_DROP } from '../../stage/labels'
 import type { ChapterScene, SceneFactory, SceneFrame, SceneOutput, ScenePanel } from '../types'
+import { aimCamera, clamp01, ease, lerp, mulberry32, ramp, smoother } from './math'
 
 interface NexusNode { id: string; type: 'company' | 'user'; label: string; size: number; group: string }
 interface NexusEdge { source: string; target: string; weight: number }
@@ -28,28 +30,29 @@ const SCREEN_SRC = {
 type ScreenKey = keyof typeof SCREEN_SRC
 const SCREEN_ASPECT = 16 / 9
 
-/** Sector colours from graphUtils.ts's dark palette. Companies take the first shade and students the second. */
+/** Sector colours from the dark palette in the app's graphUtils.ts. Companies take the first shade, students the second. */
 const PALETTE: Record<string, readonly [string, string]> = {
   tech: ['#4f7cff', '#60a5fa'],
   finance: ['#22c55e', '#34d399'],
   business: ['#f59e0b', '#fbbf24'],
   community: ['#8b5cf6', '#a78bfa'],
 }
-/** World radius of a node from its API size. graphUtils.ts draws companies at 22 to 42 px and students at 9 to 18. */
+/** World radius of a node from its API size. The app draws companies at 22 to 42 px and students at 9 to 18. */
 const nodeRadius = (node: NexusNode) => (node.type === 'company' ? 0.07 + 0.016 * node.size : 0.038 + 0.006 * node.size)
 
 /**
- * The layout's forces in world units, scaled from Nexus.tsx. A link rests at LAYOUT.link / weight (weights under
- * 0.45 count as 0.45), a pair repels with LAYOUT.charge times its radii over the squared distance, a pair keeps
- * LAYOUT.collide apart beyond its radii, and every node is pulled weakly to its component's centre. Each component is then scaled so its
+ * The layout's forces in world units, scaled from the app's Nexus page. A link rests at LAYOUT.link / weight, with
+ * weights under 0.45 counted as 0.45. A pair repels with LAYOUT.charge * (2 + 12 * their summed radii) over the
+ * squared distance, and is pushed apart when closer than its radii plus LAYOUT.collide. Every node is also pulled
+ * weakly toward the origin, and all forces cool linearly over LAYOUT.steps. Each component is then scaled so its
  * farthest node sits COMPONENT_R from its centre.
  */
 const LAYOUT = { link: 0.95, charge: 0.006, collide: 0.14, steps: 300 }
 const COMPONENT_R = 0.82
 /**
- * Where each component sits, by component order (the one holding the graph's first node first). In the ball both
- * overlap into one constellation, each turned so their links cross. The split pulls them apart, wide on wide screens
- * and closer and smaller on phones.
+ * Where each component sits, in component order (the one holding the graph's first node comes first). In the ball
+ * both overlap into one constellation, each turned so their links cross. The split pulls them apart, wide on wide
+ * screens and closer and smaller on phones.
  */
 const BALL = [{ at: [-0.2, 0.1, -0.1], turn: [0, 0, 0] }, { at: [0.22, -0.12, 0.12], turn: [0.5, 1.9, 0.2] }] as const
 const SPLIT_WIDE = [[-0.62, 0.4, 0], [1.08, -0.4, 0]] as const
@@ -60,9 +63,13 @@ const SPLIT_NODE_NARROW = 0.78
 /** Radius of the whole ball, for the preview's hit target and the close. */
 const BALL_R = 1.05
 
-/** SwiftCedar (u5), the one seeded student with a real name, and the fields each visibility level adds (seed.ts). */
+/**
+ * SwiftCedar (u5 in the app's seed.ts), the one seeded student with a real name, and the field each visibility
+ * level adds. FIELDS and the other label lists below must match the story's panels, which the scene looks up by text.
+ */
 const IDENTITY = 'SwiftCedar'
 const FIELDS = ['alias · SwiftCedar', 'field · finance', 'school · Harvard, 2025', 'name · Jamie Rivera'] as const
+/** The visibility levels in order, as the identity act's choice values. */
 const TIERS = ['anonymous', 'role', 'school', 'realName'] as const
 /** The shells around the lifted orb, outermost first, in orb radii. The outermost opens at role, the innermost at realName. */
 const SHELLS = [2.3, 1.9, 1.5] as const
@@ -72,9 +79,9 @@ const ORB_GROW = 0.55
 const PANE_W = 2.3
 
 /**
- * The app's shatter timeline (GlassShatterOverlay.tsx, the chat variant), seconds: the whole overlay, the crack and
- * flash, and each shard's flight as a share of the whole. CHAT_PX is about the chat panel's width in CSS px, which
- * the shards' px drifts are measured against.
+ * The shatter timeline of the app's GlassShatterOverlay (its chat variant): the whole overlay and the crack and
+ * flash in seconds, each shard's flight as a share of the whole, and the crack's ray count. CHAT_PX is about the
+ * chat panel's width in CSS px, which the shards' px drifts are measured against.
  */
 const SHATTER = { app: 2.85, crack: 0.62, flight: 0.9, rays: 16 }
 const CHAT_PX = 1100
@@ -85,9 +92,12 @@ const SHATTER_S = 1.9
 const STACK = { client: 1.12, api: 0, db: -1.12, pitch: 0.42 }
 const PLATE = { w: 2.5, d: 1.5 }
 const RING_R = 0.82
-/** The 36 /api routes by group in index.ts's order: stats, auth, users and search, companies, posts and comments, graph, conversations. */
+/**
+ * Sizes of the 36 /api route groups in the order of the app's backend index.ts: stats, auth, users and search,
+ * companies, posts and comments, graph, and conversations.
+ */
 const ROUTE_GROUPS = [1, 5, 7, 3, 13, 1, 6] as const
-/** The 13 Drizzle tables in schema.ts's order, laid on the database plate five, four, and four to a row. */
+/** The 13 Drizzle tables in the order of the app's schema.ts, laid on the database plate five, four, and four to a row. */
 const TABLES = [
   'users', 'auth_accounts', 'auth_sessions', 'companies', 'internships', 'posts', 'comments', 'post_votes',
   'comment_votes', 'connections', 'conversations', 'conversation_participants', 'messages',
@@ -100,10 +110,9 @@ const CLIENT_SCREENS: readonly ScreenKey[] = ['feed', 'nexus', 'messages']
 const CLIENT_W = 0.74
 type RequestKey = 'posts' | 'graph' | 'reveal'
 /**
- * The requests the stack act sends: the screen that sends each, its route's index among the 36 /api routes in
- * index.ts's order, and the tables its handler reads or writes (fetchPosts, the /api/graph handler, and the identity
- * request handler, each after getAuthSession where it authenticates). No request touches more than FAN tables,
- * since FAN is the number of packet slots.
+ * The requests the stack act sends: the screen that sends each, its route's index among the 36 routes, and the
+ * tables its handler reads or writes, including the session lookup where it authenticates. No request may list
+ * more than FAN tables, the number of packet slots.
  */
 const REQUESTS: Record<RequestKey, { screen: ScreenKey; route: number; tables: readonly Table[] }> = {
   posts: { screen: 'feed', route: 18, tables: ['auth_sessions', 'users', 'posts', 'companies', 'post_votes'] },
@@ -113,7 +122,7 @@ const REQUESTS: Record<RequestKey, { screen: ScreenKey; route: number; tables: r
 const FAN = 5
 /** Seconds a clicked request's round trip takes. */
 const TRIP_S = 2.6
-/** Layer labels, top to bottom. */
+/** Layer labels, top to bottom, and the two islands' labels in component order. */
 const LAYERS = ['client · React 19', 'server · Elysia on Bun', 'database · PostgreSQL'] as const
 const ISLANDS = ['tech · 4 companies, 5 students', 'finance and consulting · 4 companies, 3 students'] as const
 
@@ -121,11 +130,11 @@ const ISLANDS = ['tech · 4 companies, 5 students', 'finance and consulting · 4
 const TILT = { yaw: 0.3, pitch: 0.17 }
 /** Time constants of the motions a hover, a click, or a choice starts, seconds. */
 const HOVER_EASE = 0.14
-/** Seconds a hovered node stays active after the pointer leaves it, so crossing a gap between nodes never blinks. */
-const HOVER_HOLD = 0.35
 const LIT_EASE = 0.2
 const SHELL_EASE = 0.3
 const DIAL_EASE = 0.35
+/** Seconds a hovered node stays active after the pointer leaves it, so crossing a gap between nodes never blinks. */
+const HOVER_HOLD = 0.35
 /**
  * A pluck displaces nodes from their pose. Each offset springs home with PLUCK.home, linked offsets pull each other
  * with PLUCK.link times the link's weight (both per second squared), and PLUCK.damp bleeds the speed per second. A
@@ -134,27 +143,7 @@ const DIAL_EASE = 0.35
  */
 const PLUCK = { home: 16, link: 2.6, damp: 3.4, kick: 4, step: 1 / 120, rest: 2e-4 }
 
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
-const ramp = (t: number, a: number, b: number) => clamp01((t - a) / Math.max(1e-9, b - a))
-const smoother = (t: number) => {
-  const x = clamp01(t)
-  return x * x * x * (x * (x * 6 - 15) + 10)
-}
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t
-/** Eases `from` toward `to` with time constant `tc` seconds, landing on it once within 1e-4. */
-const ease = (from: number, to: number, dt: number, tc: number) => (Math.abs(to - from) < 1e-4 ? to : from + (to - from) * (1 - Math.exp(-dt / tc)))
-/** A small seeded generator returning floats in [0, 1). The same seed gives the same sequence on every visit. */
-function mulberry32(seed: number) {
-  let state = seed >>> 0
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0
-    let t = state
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-/** GlassShatterOverlay.tsx's noise, so every shard keeps the app's shape, drift, turn, and delay. */
+/** The noise function of the app's GlassShatterOverlay, so every shard keeps the app's shape, drift, turn, and delay. */
 const shardNoise = (seed: number) => {
   const x = Math.sin(seed * 97.137) * 43758.5453
   return x - Math.floor(x)
@@ -245,11 +234,11 @@ void main() {
 `
 
 /**
- * The frosted pane over the messages screen, as GlassShatterOverlay.tsx's 28 clip-path shards on a 7 by 4 grid plus
- * the frosted backing (aFlight.w below 0). Each shard samples the screen under it at a coarse mip, so the glass hides
- * the names. uTime is the app's own timeline in seconds: the backing clears over the crack, and each shard flies
- * its px drift (aFlight.xy, already in world units), turns by aFlight.z, tumbles about aTumble, shrinks to 0.66,
- * and fades after its delay (aFlight.w).
+ * The frosted pane over the messages screen: the 28 clip-path shards of the app's GlassShatterOverlay on a 7 by 4
+ * grid, plus the frosted backing (aFlight.w below 0). Each shard samples the screen under it at a coarse mip, so the
+ * glass hides the names. uTime runs on the app's timeline in seconds. The backing clears over the crack, and after
+ * its delay (aFlight.w) each shard moves by its drift (aFlight.xy, in world units), turns by aFlight.z, tumbles
+ * about aTumble, shrinks to 0.66, and fades.
  */
 const SHARD_VERTEX = /* glsl */ `
 attribute vec2 aCentre;
@@ -320,10 +309,10 @@ void main() {
   // A seam about 1.5 px wide along each shard's outline, as the app's white/35 border.
   float rim = 1.0 - smoothstep(0.0, 1.5, (1.0 - vRim) / max(fwidth(vRim), 1e-5));
   // Dark navy glass carrying a quarter of the coarse sample, so the pane reads as a lid over the messages screen.
-  // At full strength the coarse mip lifts the whole pane to a pale lavender.
+  // A stronger sample lifts the whole pane to a pale lavender.
   vec3 tinted = vec3(0.02, 0.035, 0.085) + frost * 0.25;
-  // The whole pane shows only faint crazing. Once the crack starts, each shard takes the app's white/14 fill and
-  // white/35 border.
+  // Before the crack the pane shows only faint crazing. Once it starts, each shard takes the app's white/14 fill
+  // and white/35 border.
   float live = smoothstep(0.0, 0.08, uTime);
   vec3 colour;
   float alpha;
@@ -508,7 +497,7 @@ function ribbons(count: number, width: number) {
 }
 type Ribbons = ReturnType<typeof ribbons>
 
-/** The 28 shards of GlassShatterOverlay.tsx and the frosted backing as one geometry, in pane-local world units. */
+/** The overlay's 28 shards and the frosted backing as one geometry, in pane-local world units. */
 function shardGeometry(paneW: number, paneH: number) {
   const position: number[] = []
   const centre: number[] = []
@@ -534,7 +523,8 @@ function shardGeometry(paneW: number, paneH: number) {
   const corners: [number, number][] = [toWorld(0, 0), toWorld(100, 0), toWorld(100, 100), toWorld(0, 100)]
   fan(corners, [0, 0], [0, 0, 0, -1], [0, 0, 1])
   // The shards, with the app's formulas: a 7 by 4 grid of boxes, each cut to a six-point polygon given in percent of
-  // its box, drifting from the centre by 96 to 184 px plus noise, turning by up to about 84 degrees.
+  // its box. A shard drifts out from the centre by 96 to 184 px plus noise, and turns by up to 42 degrees at random
+  // plus a turn toward its side.
   for (let index = 0; index < 28; index++) {
     const col = index % 7
     const row = Math.floor(index / 7)
@@ -575,6 +565,7 @@ function shardGeometry(paneW: number, paneH: number) {
   return geometry
 }
 
+/** The geometry without an index and with per-face normals, so each facet shades flat. */
 const flat = (geometry: THREE.BufferGeometry) => {
   const out = geometry.index ? geometry.toNonIndexed() : geometry
   out.computeVertexNormals()
@@ -595,10 +586,13 @@ interface GraphNodeState {
   spin: THREE.Vector3
   lit: number
   grow: number
+  /** The pluck's displacement from the pose, and its velocity. */
   offset: THREE.Vector3
   velocity: THREE.Vector3
   world: THREE.Vector3
+  /** World radius as drawn this frame. */
   size: number
+  /** Index of the node's label in the story's panels, or -1. */
   panel: number
 }
 
@@ -735,14 +729,15 @@ const createScene: SceneFactory = (ctx) => {
     identity = nodes.findIndex((n) => n.data.label === IDENTITY)
     hub = nodes.findIndex((n) => n.data.label === 'Google')
     pluckAnchor = nodes.findIndex((n) => n.data.label === 'Goldman Sachs')
-    edgeSet = ribbons(links.length, 0.013)
+    const edges = ribbons(links.length, 0.013)
     links.forEach((link, k) => {
-      edgeSet?.colorA.setXYZ(k, nodes[link.a].colour.r, nodes[link.a].colour.g, nodes[link.a].colour.b)
-      edgeSet?.colorB.setXYZ(k, nodes[link.b].colour.r, nodes[link.b].colour.g, nodes[link.b].colour.b)
-      edgeSet?.seed.setX(k, random())
+      edges.colorA.setXYZ(k, nodes[link.a].colour.r, nodes[link.a].colour.g, nodes[link.a].colour.b)
+      edges.colorB.setXYZ(k, nodes[link.b].colour.r, nodes[link.b].colour.g, nodes[link.b].colour.b)
+      edges.seed.setX(k, random())
     })
-    edgeSet.mesh.renderOrder = -1
-    root.add(edgeSet.mesh)
+    edges.mesh.renderOrder = -1
+    root.add(edges.mesh)
+    edgeSet = edges
     for (const node of nodes) node.mesh.renderOrder = 1
     ctx.invalidate()
   }
@@ -919,14 +914,6 @@ const createScene: SceneFactory = (ctx) => {
   const quaternion = new THREE.Quaternion()
   const UP = new THREE.Vector3(0, 1, 0)
 
-  /** Points the camera straight down -z from `dist` so world (0, targetY) sits at `focusX` of the frame's width. */
-  const aim = (dist: number, targetY: number, aspect: number, focusX: number) => {
-    const visibleH = 2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
-    const offset = (0.5 - focusX) * visibleH * aspect
-    camera.position.set(offset, targetY, dist)
-    camera.lookAt(offset, targetY, 0)
-  }
-
   /** The nearest node within reach of a pointer in NDC, by projected distance, or -1. A hidden node never picks. */
   const pickAt = (x: number, y: number, aspect: number) => {
     let best = -1
@@ -985,9 +972,9 @@ const createScene: SceneFactory = (ctx) => {
   const LABEL_DEPTH = 4
   /**
    * Sets panel k as a label hung `drop` world units under `at`. Its bound is the one point on the camera's ray
-   * through `at` at LABEL_DEPTH, so it projects where `at` does, and since every shown bound shares that depth no
-   * panel counts as nearer than another and none hides another's label. A panel that is not developed parks behind
-   * the camera.
+   * through `at` at LABEL_DEPTH, so it projects where `at` does. Every shown bound shares that depth, so no panel
+   * counts as nearer than another and none hides another's label. A panel that is not developed parks behind the
+   * camera.
    */
   const label = (k: number, at: THREE.Vector3, drop: number, develop: number, opacity: number) => {
     if (k < 0) return
@@ -995,7 +982,8 @@ const createScene: SceneFactory = (ctx) => {
     const shown = develop >= 1 && opacity > 0
     panel.center.copy(shown ? at : behind)
     panel.up.copy(UP)
-    panel.halfH = drop / 1.08
+    // ChapterCanvas hangs the label LABEL_DROP half heights under the centre.
+    panel.halfH = drop / LABEL_DROP
     toward.subVectors(panel.center, camera.position)
     const depth = toward.dot(forward)
     if (shown && depth > 1e-3) toward.multiplyScalar(LABEL_DEPTH / depth).add(camera.position)
@@ -1025,8 +1013,8 @@ const createScene: SceneFactory = (ctx) => {
     const dt = f.dt
     const flare = 1 + 0.25 * f.push
 
-    // Each phase is 0 before its act and complete after it, so they chain. The graph forms with the glyphs by 0.62
-    // of the arrival, and the home page's preview holds its last frame from 0.65.
+    // Each phase reads one act's local progress, which is 0 before the act and 1 after it, so the phases chain. The
+    // graph forms with the glyphs by 0.62 of the arrival, and the home page preview holds its last frame from 0.65.
     const rise = smoother(ramp(a, 0, 0.62))
     const focusId = smoother(ramp(id, 0.02, 0.24)) * (1 - smoother(ramp(id, 0.84, 0.99)))
     const paneIn = smoother(ramp(id, 0.16, 0.4)) * (1 - smoother(ramp(id, 0.86, 0.98)))
@@ -1049,7 +1037,7 @@ const createScene: SceneFactory = (ctx) => {
     lift = lerp(lift, narrow ? -1.5 : 0, split)
     lift = lerp(lift, narrow ? -1.35 : 0.05, dive)
     lift = lerp(lift, narrow ? -1.3 : 0, gather)
-    aim(dist, lift, f.aspect, narrow ? 0.5 : 0.655)
+    aimCamera(camera, dist, lift, f.aspect, narrow ? 0.5 : 0.655)
     camera.updateMatrixWorld()
 
     // The pointer and a drag turn the graph, and the scroll swings it into place as it forms and again as it gathers
@@ -1144,7 +1132,7 @@ const createScene: SceneFactory = (ctx) => {
       node.size = node.radius * recede * (1 + 0.3 * node.grow) * lerp(1, 0.2, dive * (1 - gather)) * (narrow ? lerp(1, SPLIT_NODE_NARROW, split * (1 - gather)) : 1)
       node.mesh.position.copy(p)
       node.mesh.scale.setScalar(node.size)
-      // Each solid turns with the scroll, so its facets catch the key as the reader moves.
+      // Each solid turns with the scroll, so its facets catch the key light as the page moves.
       node.mesh.rotation.set(node.spin.x * 0.15 + f.progress * 2.2 * node.spin.z, node.spin.y + f.progress * 3.1, 0)
       const opacity = present * (isIdentity ? 1 : 1 - 0.4 * focusId)
       node.mesh.visible = opacity > 0.01
@@ -1154,9 +1142,10 @@ const createScene: SceneFactory = (ctx) => {
       if (node.outlineMaterial) node.outlineMaterial.opacity = 0.55 * opacity * node.lit
     })
 
-    // Links light by weight as the app's opacity does (0.16 per weight, from 0.12 to 0.5). While a node is active
-    // only its own links stay lit.
-    if (edgeSet && present > 0.01) {
+    // Links light by weight as the app's link opacity does (0.16 per weight, clamped to 0.12 to 0.5), doubled here.
+    // While a node is active only its own links stay lit.
+    const edges = edgeSet
+    if (edges && present > 0.01) {
       links.forEach((link, k) => {
         const touches = active >= 0 && (link.a === active || link.b === active)
         const goal = active < 0 ? 1 : touches ? 1.7 : 0.12
@@ -1168,15 +1157,15 @@ const createScene: SceneFactory = (ctx) => {
         const light = weightLight * link.lit * form * present * (1 - 0.8 * focusId) * (1 - 0.6 * dive * (1 - gather))
         const pa = nodes[link.a].world
         const pb = nodes[link.b].world
-        edgeSet?.start.setXYZ(k, pa.x, pa.y, pa.z)
-        edgeSet?.end.setXYZ(k, pb.x, pb.y, pb.z)
-        edgeSet?.light.setX(k, light)
+        edges.start.setXYZ(k, pa.x, pa.y, pa.z)
+        edges.end.setXYZ(k, pb.x, pb.y, pb.z)
+        edges.light.setX(k, light)
       })
-      edgeSet.commit()
-      edgeSet.uniforms.uPhase.value = f.progress * 7
-      edgeSet.uniforms.uPulse.value = 0.55 * present * (1 - focusId) * (active < 0 ? 1 : 0.4)
+      edges.commit()
+      edges.uniforms.uPhase.value = f.progress * 7
+      edges.uniforms.uPulse.value = 0.55 * present * (1 - focusId) * (active < 0 ? 1 : 0.4)
     }
-    if (edgeSet) edgeSet.mesh.visible = present > 0.01
+    if (edges) edges.mesh.visible = present > 0.01
 
     // A level opens the shells above it outward, outermost first.
     const orb = identity >= 0 ? nodes[identity] : null
@@ -1267,7 +1256,7 @@ const createScene: SceneFactory = (ctx) => {
     const screenRise = smoother(ramp(st, 0.12, 0.32))
     clients.forEach((client, k) => {
       const sending = client.key === tripGoal.screen
-      const arrive = sending ? ramp(trip, 0.93, 1) * (1 - ramp(trip, 1, 1)) : 0
+      const arrive = sending ? ramp(trip, 0.93, 1) : 0
       client.group.position.y = STACK.client + 0.04 + CLIENT_W / SCREEN_ASPECT / 2 - 0.3 * (1 - screenRise)
       client.group.rotation.set(-STACK.pitch, (k - 1) * -0.18, 0)
       client.group.visible = stackIn > 0.002 && screens[client.key].ready
@@ -1341,8 +1330,8 @@ const createScene: SceneFactory = (ctx) => {
 
     scene.updateMatrixWorld()
 
-    // A label names the active node alone, as the app's tooltip names the hovered node. Its neighbours light up
-    // without labels, since five labels at once covered the graph they name.
+    // Only the active node is labelled, as the app's tooltip names the hovered node. Its neighbours light up
+    // without labels, which would cover the graph.
     camera.getWorldDirection(forward)
     behind.copy(camera.position).sub(forward)
     for (let k = 0; k < panels.length; k++) label(k, behind, 0, 0, 0)
@@ -1351,7 +1340,7 @@ const createScene: SceneFactory = (ctx) => {
       label(node.panel, node.world, node.size * 1.25 + 0.03, named ? 1 : 0, node.mesh.visible ? 1 : 0)
     })
     // The islands are named under their lowest node once the split rests and no node is active. Phones set the
-    // islands side by side, too close for two wide labels, and their copy names both.
+    // islands too close together for two wide labels, so these labels show on wide stages only.
     components.slice(0, ISLANDS.length).forEach((members, k) => {
       let lowest = -1
       for (const g of members) if (lowest < 0 || nodes[g].world.y - nodes[g].size < nodes[lowest].world.y - nodes[lowest].size) lowest = g
@@ -1376,15 +1365,15 @@ const createScene: SceneFactory = (ctx) => {
       stack.localToWorld(scratch)
       label(panelAt.get(text) ?? -1, scratch, 0.03, stackIn > 0.98 ? 1 : 0, stackIn > 0.5 ? 1 : 0)
     })
-    // Phones set the slab rows closer than a label's height, so their labels would share one row and overlap. The
-    // lit slabs carry the trip there.
+    // Phones set the slab rows closer than a label's height, so their labels would share one row and overlap.
+    // There the lit slabs show the trip without labels.
     slabs.forEach((slab) => {
       scratch.set(0, -SLAB.h / 2, SLAB.d / 2)
       slab.mesh.localToWorld(scratch)
       label(slab.panel, scratch, 0.02, !narrow && stackIn > 0.98 && slab.lit > 0.98 ? 1 : 0, stackIn > 0.5 ? 1 : 0)
     })
 
-    // Anchors for the callouts.
+    // Callout anchors, keyed as in the story's callouts.
     anchors.clear()
     if (orb && focusId > 0.5) {
       anchorPoints.orb.copy(orb.world)
@@ -1443,7 +1432,6 @@ const createScene: SceneFactory = (ctx) => {
       hit,
       panels,
       bounds,
-      bodyLight: flare,
       busy,
       ready,
     }

@@ -91,7 +91,7 @@ void main() {
   vec2 dir = sb - sa;
   float len = length(dir);
   dir = len > 1e-3 ? dir / len : vec2(1.0, 0.0);
-  // The stroke's width in pixels at the segment's depth. Below the least width it keeps that width and thins out.
+  // The stroke's width in pixels at the segment's depth. Below uMinPx it keeps that width and fades instead (vAlpha).
   float wide = uWidth * aSpan.z * projectionMatrix[1][1] * view.y / ((a.w + b.w) * .5);
   float r = max(wide, uMinPx) * .5;
   float pad = r * (1.0 + uHalo * 2.0) + 1.0;
@@ -186,7 +186,7 @@ export function createInk(o: InkOptions): Ink {
       uLight: { value: light ? 1 : 0 },
     },
   })
-  // Position takes attribute 0, since Firefox on macOS emulates a draw whose attribute 0 is not a per-vertex array.
+  // Bind position to attribute 0. Firefox on macOS emulates a draw whose attribute 0 is not a per-vertex array.
   material.index0AttributeName = 'position'
   const mesh = new THREE.Mesh(geometry, material)
   mesh.frustumCulled = false

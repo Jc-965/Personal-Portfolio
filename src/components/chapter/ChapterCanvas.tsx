@@ -1,9 +1,9 @@
 /**
- * The generic chapter renderer. It owns the WebGL renderer, the product render target, the glyph room composite,
- * the scroll glide and its preview mapping, the pointer (tilt, drag, hover, press), the texture upload queue, the
- * program warm-up, the load-in formation, the launch pulse, and visibility. A scene module (ChapterStory.scene)
- * supplies the three.js scene and its pose for each frame. ParkiWell's TeardownCanvas works the same way with its
- * own phone rig, and both read the same composite.
+ * The WebGL renderer for a project chapter. It owns the renderer, the product render target, the glyph composite,
+ * the scroll glide and its preview mapping, pointer input (tilt, drag, hover, press), the texture upload queue,
+ * shader warm-up, the load-in formation, the launch pulse, and visibility. The scene module (ChapterStory.scene)
+ * supplies the three.js scene and poses it each frame. TeardownCanvas has the same structure around ParkiWell's
+ * phone rig, and both draw through stage/composite.ts.
  */
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
@@ -11,16 +11,16 @@ import { lenisRef } from '../../scroll/lenisRef'
 import { pageScrollY } from '../../scroll/scrollSignal'
 import { buildGlyphAtlas } from '../hero/glyphAtlas'
 import { sceneProgress } from '../hero/world'
-import { createComposite } from '../teardown/composite'
-import { entryReveal, isChapter, stageEdges, stageTopAt } from '../teardown/edges'
-import { GLIDE_TIME, glideStep, type Glide } from '../teardown/glide'
-import type { CardShot } from '../teardown/labels'
-import { CHAPTER_RAMP } from '../teardown/materials'
-import { LAUNCH_MS, MAX_DRAG, backdropAt, type Interaction } from '../teardown/rig'
-import { EDGE_HOLD, actAt, actCopyRide, actWindows, localOf, previewProgress, ramp, totalSpan } from '../teardown/timeline'
+import { createComposite } from '../stage/composite'
+import { entryReveal, isChapter, stageEdges, stageTopAt } from '../stage/edges'
+import { GLIDE_TIME, glideStep, type Glide } from '../stage/glide'
+import { LABEL_DROP, type CardShot } from '../stage/labels'
+import { CHAPTER_RAMP } from '../stage/glsl'
+import { MAX_DRAG, type Interaction } from '../stage/interaction'
+import { EDGE_HOLD, actAt, actCopyRide, actWindows, backdropAt, localOf, previewProgress, ramp, totalSpan } from '../stage/timeline'
 import { whenIdle, whenScrollRests } from '../../utils/whenIdle'
-import { BITMAP_OPTIONS, TARGET_BAND, bitmapsFlip, createEnvironment, createProductTarget, linkGate, primePipelines, settleLinks, timed, warmEnvironment, type Environment } from './gpu'
-import type { ChapterView, StageControl } from './stageHooks'
+import { BITMAP_OPTIONS, TARGET_BAND, bitmapsFlip, createEnvironment, createProductTarget, linkGate, primePipelines, settleLinks, timed, warmEnvironment, type Environment } from '../stage/gpu'
+import { LAUNCH_MS, type ChapterView, type StageControl } from '../stage/stageHooks'
 import type { ChapterScene, ChapterStory, LoadedTexture, SceneFactory, SceneOutput } from './types'
 
 export interface ChapterFrame {
@@ -65,7 +65,10 @@ const END_REACH = 0.12
 const END_GLIDE_TIME = 0.06
 /** Frames the mount waits for parallel program links before it draws regardless. */
 const LINK_POLLS = 120
-/** Milliseconds a canvas that appears mid-formation takes to form the centrepiece and the room from glyphs. */
+/**
+ * Milliseconds of the load-in formation, which plays when the canvas becomes ready after the scroll has already
+ * passed the start of the centrepiece's glyph decode.
+ */
 const FORM_MS = 1400
 /** Viewport-heights a room change eases over, from the start of the act that makes it. */
 const ROOM_SWAP_VH = 0.62
@@ -73,8 +76,6 @@ const ROOM_SWAP_VH = 0.62
 const RESERVE_TIMEOUT = 200
 /** The longest the stage's build waits for the scroll to rest on the home page, ms. */
 const BUILD_WAIT = 500
-/** A label hangs this many half heights below its panel's centre, as LABEL_DROP in labels.ts. */
-const LABEL_DROP = 1.08
 
 const smoother = (t: number) => {
   const x = Math.min(1, Math.max(0, t))
@@ -93,8 +94,8 @@ export default function ChapterCanvas({ story, track, onFrame, onReady, onFallba
     const canvas = canvasRef.current
     const stage = canvas?.parentElement
     if (!canvas || !stage) return
-    // The scene module and the shared environment map load first, and the renderer boots on the next frame after
-    // them, which also keeps React's development double mount from building a renderer only to delete it.
+    // The scene module and the shared environment map load first, and the renderer boots on the next frame. The
+    // wait also keeps React's development double mount from building a renderer only to delete it.
     let cancelled = false
     let unmount: (() => void) | null = null
     let boot = 0
@@ -102,8 +103,8 @@ export default function ChapterCanvas({ story, track, onFrame, onReady, onFallba
     Promise.all([story.scene(), warmEnvironment()]).then(([{ default: factory }]) => {
       if (cancelled) return
       const build = () => { boot = requestAnimationFrame(() => { unmount = mount(canvas, stage, track, story, factory, callbacks, view, control) }) }
-      // The build takes tens of milliseconds, which a smooth scroll in progress would freeze for, so on the home
-      // page it waits for the scroll to rest. The journey page shows the stage at once.
+      // The build blocks the main thread for tens of milliseconds and would stall a smooth scroll in progress, so
+      // on the home page it waits for the scroll to rest. The journey page builds at once.
       if (view.current === 'journey') build()
       else cancelWait = whenScrollRests(build, BUILD_WAIT)
     }, (error) => {
@@ -173,8 +174,8 @@ function mount(
   stop = () => { cancelAnimationFrame(raf); raf = 0; lastPaint = 0 }
 
   /**
-   * Texture uploads waiting to run, oldest first. They start once every program has linked and then run one per
-   * frame, so no frame carries two uploads and none waits behind the links in the GPU process.
+   * Texture uploads waiting to run, urgent ones first. They start once every program has linked and then run one
+   * per frame, so no frame carries two uploads and none queues behind the shader links in the GPU process.
    */
   const uploads: (() => void)[] = []
   const pendingBitmaps = new Set<ImageBitmap>()
@@ -185,9 +186,9 @@ function mount(
   }
   let uploadFrame = 0
   /**
-   * True while the launch pulse plays on a stage that has already appeared. Lenis holds the scroll for the pulse
-   * (useJourneyView.open), so no texture still queued can come on screen before it ends, and an upload during it
-   * costs the pulse a frame.
+   * True while the launch pulse plays on a stage that has already appeared. Uploads wait for the pulse to end,
+   * since an upload during it drops one of its frames. Lenis holds the scroll for the pulse (useJourneyView.open),
+   * so no queued texture can come on screen before then.
    */
   const launchHolds = () => ready && !!lenisRef.current && pulseStart >= 0 && performance.now() - pulseStart < LAUNCH_MS
   const pumpUploads = () => {
@@ -204,10 +205,11 @@ function mount(
   }
 
   /**
-   * Loads an sRGB, mipmapped texture and queues its upload, decoding off the main thread into an ImageBitmap where
-   * bitmaps flip at decode. A pixelated texture samples its nearest texel and keeps no mipmaps, for pixel art. The
-   * bitmap is closed once uploaded, since three uploads a texture again only when its version changes. A second
-   * load of the same source and filtering returns the first entry, so a scene's plate and a room share one texture.
+   * Loads an sRGB, mipmapped texture and queues its upload. Where the browser can flip a bitmap at decode, the
+   * image decodes off the main thread into an ImageBitmap. A pixelated texture samples its nearest texel and keeps
+   * no mipmaps, for pixel art. The bitmap is closed once uploaded, since three uploads a texture again only when
+   * its version changes. A second load of the same source and filtering returns the first entry, so a scene's
+   * plate and a room share one texture.
    */
   const loaded = new Map<string, Loaded>()
   const load = (src: string, options: { urgent?: boolean; pixelated?: boolean; journeyOnly?: boolean } = {}): Loaded => {
@@ -223,14 +225,12 @@ function mount(
       texture.generateMipmaps = false
     }
     owned.push(texture)
-    const entry: Loaded = { texture, ready: false, width: 1, height: 1, aspect: 16 / 9 }
+    const entry: Loaded = { texture, ready: false, aspect: 16 / 9 }
     loaded.set(cacheKey, entry)
     const upload = (image: ImageBitmap | HTMLImageElement, width: number, height: number) => {
       if (disposed || failed) { if ('close' in image) image.close(); return }
       if ('close' in image) pendingBitmaps.add(image)
       queueUpload(() => {
-        entry.width = width
-        entry.height = height
         entry.aspect = width / Math.max(1, height)
         texture.image = image
         texture.needsUpdate = true
@@ -283,8 +283,8 @@ function mount(
       environment: environment.texture,
       narrow,
       anisotropy,
-      load: (src, options) => load(src, options),
-      invalidate: () => start(),
+      load,
+      invalidate: start,
       now: () => (born ? (performance.now() - born) / 1000 : 0),
       story,
     })
@@ -374,7 +374,7 @@ function mount(
     return moving
   }
 
-  /** A world point in stage CSS px, or null behind the camera or outside the clip volume's depth. */
+  /** A world point in stage CSS px with its camera depth, or null when it is not in front of the near plane. */
   const toStage = (point: THREE.Vector3 | null): { x: number; y: number; depth: number } | null => {
     if (!point) return null
     project.copy(point).applyMatrix4(camera.matrixWorldInverse)
@@ -421,7 +421,10 @@ function mount(
     inkWidths.set(block, right)
     return right
   }
-  /** The composite's copy shade for the active act's block, as TeardownCanvas.applyCopyMask. */
+  /**
+   * Sets the composite's copy shade to the active act's copy block, as TeardownCanvas does. Phones shade the whole
+   * region under the copy rail's top.
+   */
   const applyCopyMask = (at: number) => {
     const px = renderer.getPixelRatio()
     cu.uCopyNarrow.value = narrow ? 1 : 0
@@ -558,7 +561,6 @@ function mount(
       pointer,
       push,
       aspect,
-      narrow,
       time: (now - born) / 1000,
       // The first frame after idle has no real interval. A scene easing toward a goal a click just set needs a
       // nonzero step on that frame to move and report busy, or the loop stops before the motion starts.
@@ -571,8 +573,8 @@ function mount(
 
     if (sceneDrawn && cu.uGather.value === 0 && cu.uDecode.value === 0) {
       // The composite scales the product's glyphs by uGather and takes none of its resolved texels at uDecode 0,
-      // so no pixel reads the target and the scene pass is skipped. The world matrices still update, as the
-      // pass would have left them for the next frame's projections.
+      // so no pixel reads the target and the scene pass is skipped. The world matrices still update, since the
+      // next frame's projections read them.
       chapter.scene.updateMatrixWorld()
     } else {
       if (!bindTarget()) return
@@ -761,8 +763,6 @@ function mount(
   // The loop starts once every program link reports complete, and each program's first use (its info logs and
   // uniform table) runs one per frame before the chapter is on screen, as in TeardownCanvas. Each material then
   // draws once offscreen (primePipelines), so the first scene pass builds no pipeline state.
-  // Compile the same output configuration the scene actually renders into.
-  // Compiling against the canvas creates a second set of programs on first draw.
   let polls = 0
   let warming = 0
   let linksReady = () => true
@@ -796,7 +796,9 @@ function mount(
     if (targetNear) reserveTarget()
     start()
   }
-  // The programs are submitted on the frame after the scene is built, so the two never share one task.
+  // The programs are submitted on the frame after the scene is built, so the two never share one task. The scene
+  // compiles against the product target it renders into, since compiling against the canvas's output
+  // configuration builds a second set of programs on the first draw.
   warming = requestAnimationFrame(() => {
     warming = 0
     if (disposed || failed) return
@@ -809,8 +811,8 @@ function mount(
   })
 
   const resizeObserver = new ResizeObserver(measure)
-  // Copy moves vertically every frame, but its ink width only changes with content or layout.
-  // Ignore the act's scroll styles; watch the descendants for printing and readout updates.
+  // The copy moves every frame, but its ink width changes only with its content or layout. The observers ignore
+  // the style writes that ride each act block and watch the descendants for printing and readout updates.
   const invalidateInk = () => {
     inkWidths.clear()
     if (!narrow) start()

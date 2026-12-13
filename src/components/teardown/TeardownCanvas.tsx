@@ -4,24 +4,25 @@ import type { ScreenKey, TeardownStory } from '../../content/teardown/types'
 import { lenisRef } from '../../scroll/lenisRef'
 import { pageScrollY } from '../../scroll/scrollSignal'
 import { whenIdle, whenScrollRests } from '../../utils/whenIdle'
-import { TARGET_BAND, createEnvironment, createProductTarget, linkGate, primePipelines, timed, warmEnvironment } from '../chapter/gpu'
-import type { ChapterView, StageControl } from '../chapter/stageHooks'
+import { BITMAP_OPTIONS, TARGET_BAND, bitmapsFlip, createEnvironment, createProductTarget, linkGate, primePipelines, settleLinks, timed, warmEnvironment } from '../stage/gpu'
+import { LAUNCH_MS, type ChapterView, type StageControl } from '../stage/stageHooks'
 import { buildGlyphAtlas } from '../hero/glyphAtlas'
 import { sceneProgress } from '../hero/world'
 import { buildCodeTexture } from './codeTexture'
 import { COACH_BONES, jointsAt } from './coach'
-import { createComposite } from './composite'
-import { entryReveal, isChapter, stageEdges, stageTopAt } from './edges'
-import { GLIDE_TIME, glideStep, type Glide } from './glide'
-import { CHAPTER_RAMP } from './materials'
-import { cardShots, type CardShot } from './labels'
+import { createComposite } from '../stage/composite'
+import { entryReveal, isChapter, stageEdges, stageTopAt } from '../stage/edges'
+import { GLIDE_TIME, glideStep, type Glide } from '../stage/glide'
+import { CHAPTER_RAMP } from '../stage/glsl'
+import { MAX_DRAG, type Interaction } from '../stage/interaction'
+import type { CardShot } from '../stage/labels'
 import { createProduct, type PlaneMesh } from './product'
-import { ACT_SCREEN, FOCAL, LAUNCH_MS, MAX_DRAG, anchorWorld, coachWorld, poseAt, projectPoint, projectRect, type Interaction, type PlanePose, type Pose, type Vec3 } from './rig'
+import { ACT_SCREEN, FOCAL, anchorWorld, cardShots, coachWorld, poseAt, projectPoint, projectRect, type PlanePose, type Pose, type Vec3 } from './rig'
 import { applyLensShift, toThreePosition, verticalFov } from './threeMap'
-import { actAt, actCopyRide, actWindows, localOf, previewProgress } from './timeline'
+import { actAt, actCopyRide, actWindows, localOf, previewProgress, smoother } from '../stage/timeline'
 
 export interface TeardownFrame {
-  /** Glided chapter progress, the value every visual and the act state follow. */
+  /** Glided story progress, the value every visual and the act state follow. */
   progress: number
   /** Stage-relative CSS px per callout anchor, keyed `c:<act>:<callout>`, null when behind the camera. */
   anchors: Map<string, { x: number; y: number } | null>
@@ -33,16 +34,14 @@ export interface TeardownFrame {
   phone: { left: number; top: number; width: number; height: number } | null
 }
 
-export type { ChapterView as TeardownView, StageControl as TeardownControl } from '../chapter/stageHooks'
-
 export interface TeardownCanvasProps {
   story: TeardownStory
-  /** The chapter track. Progress is measured against it. */
+  /** The teardown's track. Progress is measured against it. */
   track: HTMLElement
   onFrame: (frame: TeardownFrame) => void
   /**
-   * First frame drawn with the textures its pose shows uploaded. `formMs` is how long the phone and the room take to form
-   * from glyphs as the canvas appears, 0 when the scroll has not reached the formation yet.
+   * First frame drawn with the textures its pose shows uploaded. `formMs` is how long the phone and the room take
+   * to form from glyphs as the canvas appears, 0 when the scroll has not reached the formation yet.
    */
   onReady: (formMs: number) => void
   /** WebGL2 missing, a shader or framebuffer failed, or the context was lost. */
@@ -73,8 +72,8 @@ const RESERVE_TIMEOUT = 200
 /** The longest the stage's build waits for the scroll to rest on the home page, ms. */
 const BUILD_WAIT = 500
 /**
- * Time constants of the pointer easing, seconds. The tilt follows the pointer with a soft ease so it answers
- * the hand without snapping, and a drag keeps close to it.
+ * Time constants of the pointer easing, seconds. The tilt follows the pointer with a soft ease instead of
+ * snapping to it, and a drag follows more closely.
  */
 const EASE = { dragYaw: 0.2, tiltX: 0.32, tiltY: 0.32 } as const
 /** The key light's resting position in three.js space, and how far it swings with the pointer at the stage's edges. */
@@ -83,7 +82,7 @@ const KEY_SWING: [number, number] = [4, 2.8]
 /** An interaction this close to its goal, in its own units, lands on it and stops the loop. */
 const EASE_REST = 1e-3
 /**
- * Progress within this much of either end of the chapter follows the scroll on the shorter END_GLIDE_TIME, so the
+ * Progress within this much of either end of the story follows the scroll on the shorter END_GLIDE_TIME, so the
  * pose settles before the stage unpins. At 0.06 s a wheel flick of 2500 px/s leaves the glide about half a frame
  * behind the scroll, so the close dissolve finishes while the stage is still pinned.
  */
@@ -97,57 +96,10 @@ const LINK_POLLS = 120
 type Loaded = { texture: THREE.Texture; ready: boolean; width: number; height: number; aspect: number }
 
 /**
- * Decode options that make an ImageBitmap upload the same bytes as an image element under three's defaults for an
- * sRGB texture: flipY, no premultiplication, and the browser's colour conversion.
- */
-const BITMAP_OPTIONS: ImageBitmapOptions = { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'default' }
-let flipProbe: Promise<boolean> | null = null
-
-/**
- * Resolves true where createImageBitmap honours BITMAP_OPTIONS' flip. A browser that ignored imageOrientation
- * would draw every screen and room upside down, so where the probe fails the chapter keeps image elements.
- */
-function bitmapsFlip(): Promise<boolean> {
-  flipProbe ??= (async () => {
-    try {
-      const source = new OffscreenCanvas(1, 2)
-      const paint = source.getContext('2d')
-      const read = new OffscreenCanvas(1, 2).getContext('2d')
-      if (!paint || !read) return false
-      paint.fillStyle = '#f00'
-      paint.fillRect(0, 0, 1, 1)
-      paint.fillStyle = '#00f'
-      paint.fillRect(0, 1, 1, 1)
-      const bitmap = await createImageBitmap(source, BITMAP_OPTIONS)
-      read.drawImage(bitmap, 0, 0)
-      bitmap.close()
-      return read.getImageData(0, 0, 1, 1).data[2] > 128
-    } catch {
-      return false
-    }
-  })()
-  return flipProbe
-}
-
-/**
- * Waits for every pending program link. Chrome tracks each parallel link
- * with a completion query, and a program deleted while that query is still
- * pending logs "GL_INVALID_VALUE: glGetProgramiv: Program object expected"
- * once per poll. Reading LINK_STATUS makes the client wait for the query
- * first, so this must run before any material of the renderer is disposed.
- */
-function settleLinks(renderer: THREE.WebGLRenderer) {
-  const gl = renderer.getContext()
-  for (const entry of renderer.info.programs ?? []) {
-    if (entry.program) gl.getProgramParameter(entry.program as WebGLProgram, gl.LINK_STATUS)
-  }
-}
-
-/**
  * The product scene, its render target, and the composite. Throws after
  * disposing whatever it already made, so the caller only has to fall back.
  */
-function createStage(renderer: THREE.WebGLRenderer, story: TeardownStory, narrow: boolean) {
+function createStage(renderer: THREE.WebGLRenderer, story: TeardownStory) {
   const disposers: (() => void)[] = []
   const dispose = () => disposers.splice(0).reverse().forEach((d) => d())
   try {
@@ -168,26 +120,11 @@ function createStage(renderer: THREE.WebGLRenderer, story: TeardownStory, narrow
     rim.position.set(-3, 1.4, -3)
     scene.add(sky, top, key, rim)
 
-    const product = createProduct(story, { narrow, environment: environment.texture })
+    const product = createProduct(story, environment.texture)
     disposers.push(() => product.dispose())
     scene.add(product.group)
 
-    // Half float keeps lit highlights above 1.0 for the composite's shoulder and glow. Without a renderable
-    // half-float format, 8-bit linear still works, with some banding in dark gradients.
-    const halfFloat = renderer.extensions.has('EXT_color_buffer_half_float') || renderer.extensions.has('EXT_color_buffer_float')
-    const target = new THREE.WebGLRenderTarget(1, 1, {
-      samples: 4,
-      type: halfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
-      colorSpace: THREE.LinearSRGBColorSpace,
-      generateMipmaps: true,
-      minFilter: THREE.LinearMipmapLinearFilter,
-      magFilter: THREE.LinearFilter,
-      depthBuffer: true,
-      stencilBuffer: false,
-    })
-    // Only the colour is sampled. Without this, three blits the multisampled depth into the resolved target too
-    // and leaves the multisampled attachments valid, so every frame stores and copies a depth buffer nothing reads.
-    target.resolveDepthBuffer = false
+    const target = createProductTarget(renderer)
     disposers.push(() => target.dispose())
 
     const composite = createComposite()
@@ -203,7 +140,7 @@ function createStage(renderer: THREE.WebGLRenderer, story: TeardownStory, narrow
   }
 }
 
-/** The chapter's 3D stage. All hot state stays outside React, as in the hero's AsciiWorld. */
+/** The teardown's 3D stage. Per-frame state stays outside React, as in the hero's AsciiWorld. */
 export default function TeardownCanvas({ story, track, onFrame, onReady, onFallback, view, control }: TeardownCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const callbacks = useRef<Callbacks>({ onFrame, onReady, onFallback })
@@ -240,7 +177,7 @@ export default function TeardownCanvas({ story, track, onFrame, onReady, onFallb
   return <canvas ref={canvasRef} className="teardown__canvas" aria-hidden="true" />
 }
 
-/** Builds the renderer and runs the chapter until the returned function is called. */
+/** Builds the renderer and runs the stage until the returned function is called. */
 function mount(
   canvas: HTMLCanvasElement,
   stage: HTMLElement,
@@ -264,9 +201,8 @@ function mount(
   let renderer: THREE.WebGLRenderer
   let gpu: ReturnType<typeof createStage>
   try {
-    // The canvas is transparent over the page background, and the composite writes premultiplied colour, which
-    // is what premultipliedAlpha tells the browser to expect. The chapter never claims the page background's
-    // cover signal (heroCover.ts), since the page must keep painting under the glyphs.
+    // The canvas is transparent where the composite's base fades out at the stage's edges, and the composite
+    // writes premultiplied colour, which is what premultipliedAlpha tells the browser to expect.
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, premultipliedAlpha: true, depth: false, stencil: false, powerPreference: 'high-performance' })
   } catch (error) {
     fail(error)
@@ -280,7 +216,7 @@ function mount(
     renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
       fail([gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment)].filter(Boolean).join('\n'))
     }
-    gpu = createStage(renderer, story, stage.clientWidth < 768)
+    gpu = createStage(renderer, story)
     timed(`chapter:${story.id}:scene`, mountStart)
   } catch (error) {
     renderer.dispose()
@@ -310,7 +246,7 @@ function mount(
   let trackTop = 0
   let trackHeight = 1
   let scrollY = 0
-  /** Whether the stage meets another chapter's stage above and below, measured with the track. */
+  /** Whether the stage meets another pinned stage above and below, measured with the track. */
   let joinTop = false
   let joinBottom = false
   let progress = 0
@@ -359,7 +295,7 @@ function mount(
   /**
    * Texture uploads waiting to run, oldest first. They start once every program has linked and then run one per
    * frame, so no frame carries two uploads and none waits behind the links in the GPU process. A screen's upload
-   * blocks the main thread for about 20 to 25 ms in the live page.
+   * blocks the main thread for about 20 to 25 ms.
    */
   const uploads: (() => void)[] = []
   const pendingBitmaps = new Set<ImageBitmap>()
@@ -466,8 +402,8 @@ function mount(
   const requestJourney = () => {
     if (view.current !== 'journey' || journeyRequested) return
     journeyRequested = true
-    // The home preview never displays these full-resolution textures. Prefetch
-    // them together on entry, ahead of their acts, preserving the same images.
+    // The preview shows only the arrival, so the other screens and rooms load once the journey opens, ahead of
+    // their acts.
     story.screens.forEach((screen) => requestScreen(screen.key))
     actBackdrops.forEach(requestRoom)
     fontsReady.then(() => whenIdle(uploadCode, 2000), () => whenIdle(uploadCode, 2000))
@@ -521,11 +457,11 @@ function mount(
 
   /**
    * The copy mask for one frame, in device px. Phones shade from the rail's top down. Wide stages shade the
-   * active act's block where Teardown rides it this frame (actCopyRide), out to the block's own ink (inkRight)
-   * and not the rail's right edge, so the room right of a short act's copy keeps its glyphs, and fade the
-   * shade with the block's opacity, so an act with no copy shades nothing. The block's offsetTop and offsetHeight
-   * exclude the ride's transform, and the proof readout grows as it types, so the block is read every frame. The
-   * draw runs before Teardown's writes for the frame, so the reads find layout clean.
+   * active act's block where Teardown rides it this frame (actCopyRide), out to the right edge of the block's ink
+   * (inkRight) rather than the rail's, so the room right of a short act's copy keeps its glyphs. The shade fades
+   * with the block's opacity, so an act with no copy shades nothing. offsetTop and offsetHeight exclude the ride's
+   * transform, so the ride's y is added here, and the proof readout grows as it types, so the block is read every
+   * frame. The draw runs before Teardown's writes for the frame, so the reads find layout clean.
    */
   const applyCopyMask = (progress: number) => {
     const px = renderer.getPixelRatio()
@@ -601,7 +537,6 @@ function mount(
     COACH_BONES.forEach(([i, k], n) => bones.set([...joints[i], ...joints[k]], n * 4))
     const centre = projectPoint(pose, pose.coach.pos, aspect)
     const pixelsPerUnit = centre ? (drawingBuffer.y / 2) * FOCAL / centre.depth : 0
-    cu.uLimb.value = 0.024 * pose.coach.scale * pixelsPerUnit
     cu.uHead.value.set(joints[0][0], joints[0][1], 0.07 * pose.coach.scale * pixelsPerUnit)
   }
 
@@ -666,8 +601,8 @@ function mount(
     if (launch >= 1) pulseStart = -1
     const push = launch < 1 ? Math.sin(Math.PI * launch) : 0
     const posed = poseAt({ progress: glide.value, windows, backdrops: actBackdrops, narrow, aspect, interaction, poseFrames: story.pose.frames, push })
-    // The base meets the page or the next chapter by the stage's place (edges.ts), and an entering stage prints its
-    // room before the pin.
+    // The base fades where the stage meets the page and stays hard where it meets another stage (edges.ts), and an
+    // entering stage prints its room before the pin.
     const edges = stageEdges(stageTopAt(scrollY, trackTop, trackHeight, height), height, joinTop, joinBottom)
     cu.uEdge.value.set(edges.top, edges.bottom, edges.base)
     const entry = entryReveal(edges.approach, localOf(windows, 'arrival', glide.value))
@@ -682,7 +617,7 @@ function mount(
     product.update(pose)
     for (const { light, base } of lights) light.intensity = base * pose.bodyLight
     scene.environmentIntensity = pose.bodyLight
-    // The warm key light swings with the pointer, so the frame's edges and the glass catch it as the hand moves.
+    // The warm key light swings with the pointer, so the frame's edges and the glass catch it as the pointer moves.
     key.position.set(KEY_REST[0] + interaction.tiltX * KEY_SWING[0], KEY_REST[1] - interaction.tiltY * KEY_SWING[1], KEY_REST[2])
     applyPlane(product.screen, pose.screen)
     applyPlane(product.code, pose.code)
@@ -696,7 +631,7 @@ function mount(
     // room from glyphs over FORM_MS anyway, so they load in as characters instead of cutting in finished.
     const form = formStart < 0 ? 1 : Math.min(1, (now - formStart) / FORM_MS)
     if (form >= 1) formStart = -1
-    const formed = form * form * form * (form * (form * 6 - 15) + 10)
+    const formed = smoother(form)
     applyComposite(form < 1 ? { ...pose, decode: Math.min(pose.decode, formed), gather: Math.min(pose.gather, formed), backdrop: { ...pose.backdrop, reveal: Math.min(pose.backdrop.reveal, formed) } } : pose, aspect)
     applyCopyMask(glide.value)
 
@@ -784,9 +719,7 @@ function mount(
     hidden = false
     width = rect.width
     height = rect.height
-    const nextNarrow = width < 768
-    if (nextNarrow !== narrow) product.setNarrow(nextNarrow)
-    narrow = nextNarrow
+    narrow = width < 768
     frameInterval = 1000 / (narrow ? 45 : 60)
     const pixelRatio = Math.min(width > 1800 ? 1.75 : 2, window.devicePixelRatio || 1)
     // Setting the canvas size reallocates its drawing buffer even when the size is unchanged, and measure runs
@@ -874,16 +807,19 @@ function mount(
     },
   }
 
-  // compile() prepares a program for every mesh in the scene whether or not it is visible, so the internals
-  // and glass programs exist before the glass act first shows them. It only submits the programs, and the
-  // driver builds them in the background where KHR_parallel_shader_compile exists. compileAsync is avoided
-  // because its polling cannot be cancelled and reads deleted programs after an unmount. The loop starts once
-  // every link reports complete, polled once a frame, so the first draw never blocks on a link. After
-  // LINK_POLLS frames it starts anyway, and a link that is still pending blocks that one draw. A program's
-  // first use reads its info logs and its uniform table, about 100 ms across the chapter's programs, so each
-  // program is then put through that first use (getUniforms) one per frame, before the chapter is on screen,
-  // and not all in the frame of the first draw. Each material then draws once into the product target's unsized
-  // twin (primePipelines), so the first scene pass builds no pipeline state.
+  // Program warm-up, spread over frames before the stage shows, so its first frames build no programs or
+  // pipeline state:
+  //
+  // 1. compile() submits a program for every mesh in the scene, visible or not, so the internals and glass
+  //    programs exist before the glass act shows them. Where KHR_parallel_shader_compile exists the driver links
+  //    them in the background. compileAsync is avoided because its polling cannot be cancelled and reads deleted
+  //    programs after an unmount.
+  // 2. awaitLinks polls once a frame until every link reports complete, so the first draw never blocks on a link.
+  //    After LINK_POLLS frames it moves on anyway, and a link that is still pending blocks that one draw.
+  // 3. A program's first use reads its info logs and its uniform table, about 100 ms across the teardown's
+  //    programs, so each program goes through that first use (getUniforms) one per frame.
+  // 4. primePipelines draws each material once into a 1 by 1 target with the product target's format, so the
+  //    first scene pass builds no pipeline state.
   let polls = 0
   let warming = 0
   let linksReady = () => true
@@ -932,12 +868,13 @@ function mount(
 
   const resizeObserver = new ResizeObserver(measure)
   const fontsReady = document.fonts ? document.fonts.load('500 12px "JetBrains Mono"') : Promise.resolve([])
-  // The first measure sizes the canvas and allocates the render target. It runs on the next frame, through the
-  // observer's first callback, so that allocation and the environment render above never share one long frame.
+  // The first measure sizes the canvas, which allocates its drawing buffer. It runs on the next frame, through
+  // the observer's first callback, so that allocation and the scene build above never share one long frame.
   const sizing = requestAnimationFrame(() => {
     resizeObserver.observe(stage)
     resizeObserver.observe(track)
-    // A fallback font can have identical cell metrics but different glyph ink.
+    // Rebuild the atlas once the font loads, since a fallback font can have the same cell metrics but different
+    // glyph shapes.
     fontsReady.then(() => { atlasKey = ''; measure(); requestJourney() }, requestJourney)
   })
   window.addEventListener('scroll', onScroll, { passive: true })

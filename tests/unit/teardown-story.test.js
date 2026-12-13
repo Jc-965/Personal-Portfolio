@@ -4,7 +4,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { ACT_ORDER } from '../../src/content/teardown/types.ts'
 import { PARKIWELL } from '../../src/content/teardown/parkiwell.ts'
-import { totalSpan } from '../../src/components/teardown/timeline.ts'
+import { totalSpan } from '../../src/components/stage/timeline.ts'
 
 const words = (text) => text.trim().split(/\s+/).length
 const allCopy = () => [

@@ -9,37 +9,30 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import type { TeardownStory } from '../../content/teardown/types'
-import { createCodeMaterial, createScreenMaterial, glslFloat } from './materials'
+import { glslFloat } from '../stage/glsl'
+import { createCodeMaterial, createScreenMaterial } from './materials'
 import { CODE, PHONE, type PlanePose, type Pose, type Vec3 } from './rig'
 import { toThreeMatrix } from './threeMap'
 
 export type PlaneMesh = THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
 
 export interface Product {
+  /** The phone body (frame, back plate, camera module, and internals), the glass, and the planes. */
   group: THREE.Group
-  /** Frame, back plate, bands, buttons, island, ports, and the camera module. Carries the phone transform. */
-  body: THREE.Group
-  /** Board, chips, cables, modules, battery, and coil, a child of `body`. Hidden while the stack is assembled. */
-  internals: THREE.Group
-  glass: THREE.Mesh<THREE.ExtrudeGeometry, THREE.MeshPhysicalMaterial>
   screen: PlaneMesh
   code: PlaneMesh
   cards: PlaneMesh[]
   /** Moves every part to the pose and sets the glass's light. Plane uniforms are left to the caller. */
   update(pose: Pose): void
-  /** Switches the glass between its wide and narrow opacity without a shader recompile. */
-  setNarrow(narrow: boolean): void
   dispose(): void
 }
 
 /**
- * Environment reflection strength per surface. RoomEnvironment's brightest
- * panel sits behind the camera, so surfaces that face the camera inside the
- * open tray (the back plate and the internals) reflect it as a flat grey wash
- * unless they reflect much less than the frame, which sees it only at grazing angles.
- * `steel` feeds only the shield cans and the steel module. Its emissive panels
- * are 17 to 100, so at 0.7 those metal faces clipped to flat white squares in
- * the proof close-up, and at 0.2 they read as grey metal.
+ * Environment reflection strength per surface. RoomEnvironment's brightest panel sits behind the camera, so
+ * surfaces that face the camera inside the open tray (the back plate and the internals) reflect it as a flat grey
+ * wash unless they reflect much less than the frame, which sees it only at grazing angles. `steel` feeds only the
+ * shield cans and the steel module. The environment's emissive panels are 17 to 100, so at 0.7 those metal faces
+ * clip to flat white squares in the proof close-up, and at 0.2 they read as grey metal.
  */
 const ENV = { frame: 1, interior: 0.3, battery: 0.5, coil: 0.9, steel: 0.2 } as const
 /** Frame and front lip bevel, world units. */
@@ -48,23 +41,18 @@ const BEVEL = 0.012
 const LIP = 0.022
 const GLASS_HALF = { x: PHONE.sx + 0.012, y: PHONE.sy + 0.012, radius: PHONE.sRadius + 0.01, depth: 0.006, bevel: 0.0015 }
 /**
- * Glass tuning. The sheet is a clear physical material drawn with
- * premultiplied alpha, so its reflection scales by `env` times `opacity`,
- * and that product must stay near 0.025 on every stage. At 0.05 the narrow
- * sheet laid a white wedge across the Home capture's chart. RoomEnvironment's
- * ceiling panel reflects across the tilted sheet's upper half, and a larger
- * product fills the exploded sheet with a flat grey that reads as frost
- * instead of a sheen. The rim ring and the sweeping band in the shader carry
- * the sheet's outline, so the body itself stays nearly clear. While the stack
- * is assembled the sheet runs at `assembled` of its opacity and `clearcoat`
- * of its clearcoat, both rising to 1 with the explode, so the screen beneath
- * keeps its colours. At an env of 0.35, 0.4 of the opacity, and a full
- * clearcoat, the assembled sheet mirrored a panel across the top third of the
- * Log screen as the quiet act turned the phone, RGB 61, 62, 65 against the
- * capture's 7, 12, 22 at 1440 by 900, and hid the Dynamic Island. The
- * clearcoat stays above 0, since crossing 0 recompiles the material.
+ * Glass tuning. The sheet is a clear physical material drawn with premultiplied alpha, so its reflection scales by
+ * `env` times `opacity`, and that product must stay near 0.025. RoomEnvironment's ceiling panel reflects across the
+ * tilted sheet's upper half. At 0.05 it lays a white wedge across the Home capture's chart on phones, and a larger
+ * value fills the exploded sheet with a flat grey that looks like frost. The rim ring and the sweeping band in the
+ * shader carry the sheet's outline, so the body itself stays nearly clear.
+ *
+ * While the stack is assembled the sheet runs at `assembled` of its opacity and `clearcoat` of its clearcoat, both
+ * rising to 1 with the explode, so the screen beneath keeps its colours. With more of either, the assembled sheet
+ * mirrors a panel across the top third of the screen as the quiet act turns the phone and hides the Dynamic
+ * Island. The clearcoat stays above 0, since crossing 0 recompiles the material.
  */
-const GLASS = { opacity: { wide: 0.1, narrow: 0.1 }, env: 0.25, roughness: 0.02, assembled: 0.2, clearcoat: 0.3 } as const
+const GLASS = { opacity: 0.1, env: 0.25, roughness: 0.02, assembled: 0.2, clearcoat: 0.3 } as const
 /** Glass light while assembled, from rig.ts. Below it the glass fades out with the arrival. */
 const ASSEMBLED_LIGHT = 0.35
 /** Lens centres on the camera bump, bump-local. The camera barrels inside the tray sit behind them. */
@@ -116,13 +104,13 @@ function cylinderZ(radius: number, height: number, segments = 32): THREE.Cylinde
   return new THREE.CylinderGeometry(radius, radius, height, segments).rotateX(Math.PI / 2)
 }
 
-export function createProduct(story: TeardownStory, opts: { narrow: boolean; environment: THREE.Texture | null }): Product {
+/** Builds the phone with every part lit by `envMap`, one plane per story card. The caller adds `group` to its scene. */
+export function createProduct(story: TeardownStory, envMap: THREE.Texture | null): Product {
   const geometries = new Set<THREE.BufferGeometry>()
   const materials: THREE.Material[] = []
   const instanced: THREE.InstancedMesh[] = []
   const keep = <G extends THREE.BufferGeometry>(g: G) => { geometries.add(g); return g }
   const own = <M extends THREE.Material>(m: M) => { materials.push(m); return m }
-  const envMap = opts.environment
   // A blank texture keeps the plane samplers complete until TeardownCanvas assigns the real maps.
   const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1)
   blank.needsUpdate = true
@@ -137,7 +125,7 @@ export function createProduct(story: TeardownStory, opts: { narrow: boolean; env
   const flashMat = own(new THREE.MeshStandardMaterial({ color: '#f1e3c4', emissive: '#6b5230', emissiveIntensity: 0.4, roughness: 0.35, ...lit(ENV.interior) }))
   const darkMat = own(new THREE.MeshStandardMaterial({ color: '#09090b', roughness: 0.55, ...lit(ENV.interior) }))
   // The display-off face and the Dynamic Island are unlit. Lit at ENV.interior, darkMat mirrors RoomEnvironment's
-  // emissive panels across a head-on face, which measured RGB 50 to 105 against the captures' 8, 12, 22 base.
+  // emissive panels across a head-on face at RGB 50 to 105, against the captures' 8, 12, 22 base.
   const faceMat = own(new THREE.MeshBasicMaterial({ color: '#030405' }))
   const boardMat = own(new THREE.MeshStandardMaterial({ color: '#0d1a15', roughness: 0.6, ...lit(ENV.interior) }))
   // The internal camera lenses face the camera in the exploded stack, and RoomEnvironment's area lights behind it
@@ -216,7 +204,7 @@ export function createProduct(story: TeardownStory, opts: { narrow: boolean; env
 
   // Dynamic Island: a pill just in front of the screen plane (local z 0.038), with its camera dot, over the
   // captures' empty top strip. Top speaker slot on the front lip above it, between the screen and the glass.
-  // The dot takes the internal lens glass, since the clearcoated lensMat clipped to a white point head-on.
+  // The dot takes the internal lens glass, since the clearcoated lensMat clips to a white point head-on.
   mesh(slab(0.105, 0.0315, 0.0315, 0.004, 0.0005, 16), faceMat, body, 0, PHONE.sy - 0.0505, 0.0405)
   mesh(cylinderZ(0.009, 0.002, 20), innerLensMat, body, 0.068, PHONE.sy - 0.0505, 0.0431)
   mesh(slab(0.05, 0.002, 0.002, 0.002, 0, 6), darkMat, body, 0, PHONE.hy - LIP + 0.005, 0.0455)
@@ -351,7 +339,6 @@ ${shader.fragmentShader.replace('#include <premultiplied_alpha_fragment>', `#inc
   const code = plane(CODE.hx, CODE.hy, createCodeMaterial(blank))
   const cards = story.cards.map((_, i) => screenPlane(17 * (i + 1)))
 
-  let opacity = opts.narrow ? GLASS.opacity.narrow : GLASS.opacity.wide
   const setMatrix = (object: THREE.Object3D, position: Vec3, right: Vec3, up: Vec3, normal: Vec3) => {
     object.matrix.fromArray(toThreeMatrix(position, right, up, normal))
     object.matrixWorldNeedsUpdate = true
@@ -360,9 +347,6 @@ ${shader.fragmentShader.replace('#include <premultiplied_alpha_fragment>', `#inc
 
   return {
     group,
-    body,
-    internals,
-    glass,
     screen,
     code,
     cards,
@@ -374,16 +358,13 @@ ${shader.fragmentShader.replace('#include <premultiplied_alpha_fragment>', `#inc
       setMatrix(glass, pose.glass.center, phone.right, phone.up, phone.normal)
       const shown = Math.min(1, pose.glass.light / ASSEMBLED_LIGHT)
       glass.visible = shown > 0.005
-      glassMat.opacity = opacity * shown * (GLASS.assembled + (1 - GLASS.assembled) * pose.explode)
+      glassMat.opacity = GLASS.opacity * shown * (GLASS.assembled + (1 - GLASS.assembled) * pose.explode)
       glassMat.clearcoat = GLASS.clearcoat + (1 - GLASS.clearcoat) * pose.explode
       glassUniforms.uGlassLight.value = pose.glass.light
       glassUniforms.uSweep.value = pose.glass.sweep
       glassUniforms.uBand.value = pose.glass.band
       const planes: [PlaneMesh, PlanePose | undefined][] = [[screen, pose.screen], [code, pose.code], ...cards.map((c, i): [PlaneMesh, PlanePose | undefined] => [c, pose.cards[i]])]
       for (const [m, p] of planes) if (p) setMatrix(m, p.center, p.right, p.up, cross(p.right, p.up))
-    },
-    setNarrow(narrow) {
-      opacity = narrow ? GLASS.opacity.narrow : GLASS.opacity.wide
     },
     dispose() {
       instanced.forEach((m) => m.dispose())

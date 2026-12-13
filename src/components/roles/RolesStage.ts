@@ -1,45 +1,45 @@
 /**
  * The Journey section's one renderer. It creates its own canvas in `host`, fixed to the viewport behind the
  * section's content, and removes it on dispose. A canvas whose context was forced lost cannot give a new renderer
- * a context, so a stage that boots again after a release, or after a hot reload, needs a fresh element.
+ * a context, so every boot, including one after a release or a hot reload, needs a fresh element.
  *
- * On the home page it draws each visible row's island into that row's slot with the viewport and scissor, clear
- * around it, so the page background shows between islands. Slot offsets are measured on resize and the drawn
- * rectangles derive from the scroll, so no frame reads layout. Every world draws through the chapters' composite
- * (teardown/composite.ts), so it can form from glyphs and dissolve into them like a project's centrepiece. On a
- * journey page the world stands on the site's near-black base with no room around it.
+ * On the home page it draws each visible row's island into that row's slot through the viewport and scissor, and
+ * leaves the rest of the canvas clear so the page shows between islands. Slot offsets are measured on resize and
+ * each frame derives the drawn rectangles from the scroll, so no frame reads layout. Every world draws through the
+ * shared stage composite (stage/composite.ts), so it can form from glyphs and dissolve into them like a project's
+ * centrepiece. On a journey page the world stands on the site's near-black base, with no room around it.
  *
- * Moves between views pass through glyphs, so a world never cuts or pops between poses. Opening grows the world out
- * of its row's slot. A switch to another role dissolves the open world (leaveJourney) and forms the next one in place.
- * A close half-dissolves the world, then flies it back into its slot while it gathers and resolves into its row
- * pose, as the other rows' worlds form around it.
+ * Moves between views pass through glyphs, so a world never cuts between poses. Opening grows the world out of its
+ * row's slot. A switch dissolves the open world (leaveJourney) and forms the next one in place. A close
+ * half-dissolves the world, then flies it back into its slot, where it resolves into its row pose as the other rows'
+ * worlds form around it.
  *
- * It draws only while something moves: the scroll, the pointer, a press, an easing, or a scene that reports busy.
- * Scenes build one at a time (pump), nearest the viewport first. A slot within LOAD_MARGIN builds at once, and one
- * further out builds while the page rests, so a world is usually ready before its row arrives and no compile runs
- * during a scroll. Scenes stay built until the section unmounts the stage. A world lights itself and draws its own
- * shadow map (worldkit/studio.ts), so the renderer has no lights, shadow maps, or environment map of its own.
+ * The loop draws only while something moves: the scroll, the pointer, a press, an easing, or a scene that reports
+ * busy. Scenes build one at a time (pump), nearest the viewport first, so a world is usually ready before its row
+ * arrives and no compile runs during a scroll. Built scenes stay built until the stage is disposed. Each world
+ * lights itself and draws its own shadow map (worldkit/studio.ts), so the renderer has no lights, shadow maps, or
+ * environment map.
  *
- * The product target's storage exists only while a journey is up or a slot is within TARGET_BAND of the viewport
- * (releaseStorage), and a world's shadow map only while its row is within a viewport of the screen. The canvas is
- * hidden while it holds no picture.
+ * The product target holds storage only while a journey is open or a slot is within TARGET_BAND of the viewport
+ * (releaseStorage), and a world holds its shadow map only while its row is within a viewport of the screen. The
+ * canvas is hidden while it holds no picture.
  */
 import * as THREE from 'three'
 import { sceneProgress } from '../hero/world'
-import { GLIDE_TIME, glideStep, type Glide } from '../teardown/glide'
-import type { CardShot } from '../teardown/labels'
-import { MAX_DRAG } from '../teardown/rig'
-import { actWindows, localOf } from '../teardown/timeline'
+import { GLIDE_TIME, glideStep, type Glide } from '../stage/glide'
+import { LABEL_DROP, type CardShot } from '../stage/labels'
+import { MAX_DRAG } from '../stage/interaction'
+import { actWindows, localOf } from '../stage/timeline'
 import { createFollowGate } from '../../utils/pacing'
 import { savesData, whenIdle } from '../../utils/whenIdle'
-import { BITMAP_OPTIONS, PRIME_BUDGET, TARGET_BAND, bitmapsFlip, createProductTarget, linkGate, primePipelines, settleLinks, timed, untilLinked, warmEnvironment } from '../chapter/gpu'
-import { createComposite } from '../teardown/composite'
+import { BITMAP_OPTIONS, PRIME_BUDGET, TARGET_BAND, bitmapsFlip, createProductTarget, linkGate, primePipelines, settleLinks, timed, untilLinked, warmEnvironment } from '../stage/gpu'
+import { createComposite } from '../stage/composite'
 import { buildGlyphAtlas } from '../hero/glyphAtlas'
-import { CHAPTER_RAMP } from '../teardown/materials'
+import { CHAPTER_RAMP } from '../stage/glsl'
 import { EXPAND_MS, FORM_MS, LEAVE_MS } from './timing'
 import type { IslandFrame, IslandOutput, IslandScene, RoleFacts, RoleStory } from './types'
 
-/** How gathered a closing world stays at its most scattered, 0 to 1, so it still reads as itself in flight. */
+/** How gathered a closing world stays at its most scattered, 0 to 1, so its shape stays recognisable in flight. */
 const LEAVE_GATHER = 0.7
 /** Time constants of the pointer easing, seconds. */
 const EASE = { tilt: 0.3, hover: 0.2, drag: 0.2 }
@@ -51,8 +51,16 @@ const PREPARE_MARGIN = 3
 const REST_MS = 140
 /** The priming budget of a scene built ahead of need, ms. Its row is still away, so it can take longer. */
 const PRIME_AHEAD = 3000
-/** A label hangs this many half heights below its panel's centre, as LABEL_DROP in labels.ts. */
-const LABEL_DROP = 1.08
+/**
+ * Journey progress within END_REACH of either end follows the scroll on the shorter END_GLIDE_TIME (seconds), so
+ * the pose settles before the stage unpins, as in the chapters' canvases.
+ */
+const END_REACH = 0.12
+const END_GLIDE_TIME = 0.06
+/** Milliseconds of the launch bump that plays as a journey opens from its row. */
+const PUSH_MS = 900
+/** Animation frames the boot waits for the composite's programs to link before it starts drawing regardless. */
+const LINK_POLLS = 120
 /** Glyph cells, as the chapters': about 5.7 by 7.5 CSS px on wide screens and 4.2 by 5.5 on phones. */
 const CELL = { wide: { fontPx: 9.6, height: 7.5 }, narrow: { fontPx: 7, height: 5.5 } }
 const FONT_FAMILY = '"JetBrains Mono", "IBM Plex Mono", monospace'
@@ -70,12 +78,22 @@ const RESERVE_TIMEOUT = 200
 /** The longest a neighbouring role's module request waits for an idle period, ms. */
 const WARM_TIMEOUT = 2000
 
+// A linear ramp, the quintic smoothstep, and an exponential approach, as in worldkit/math.ts. The ramp in
+// stage/timeline.ts is a smoothstep and not interchangeable with this one.
 const ramp = (t: number, a: number, b: number) => Math.min(1, Math.max(0, (t - a) / Math.max(1e-9, b - a)))
 const smoother = (t: number) => {
   const x = Math.min(1, Math.max(0, t))
   return x * x * x * (x * (x * 6 - 15) + 10)
 }
 const approach = (from: number, to: number, dt: number, tc: number) => (Math.abs(to - from) < 1e-4 ? to : from + (to - from) * (1 - Math.exp(-dt / tc)))
+
+/** A rectangle in CSS px. */
+export interface Rect {
+  left: number
+  top: number
+  width: number
+  height: number
+}
 
 export interface RoleEntry {
   story: RoleStory
@@ -96,7 +114,7 @@ export interface JourneyOptions {
   track: HTMLElement
   stage: HTMLElement
   /** The row slot's rectangle in viewport px when the journey opened from it, or null to appear in place. */
-  from: { left: number; top: number; width: number; height: number } | null
+  from: Rect | null
   onFrame(frame: StageFrame): void
   /** The first frame drawn with the island ready. */
   onReady(): void
@@ -113,8 +131,10 @@ export interface RolesStage {
    */
   leaveJourney(kind: 'switch' | 'close'): void
   /** Shrinks the journey into `to` (the slot's viewport rectangle), or ends it at once with null. */
-  closeJourney(to: { left: number; top: number; width: number; height: number } | null): void
+  closeJourney(to: Rect | null): void
+  /** Forwards a journey choice to the open world. */
   command(name: string, value: string): void
+  /** Plays the launch bump (IslandFrame.push) over PUSH_MS. */
   pulse(): void
   dispose(): void
 }
@@ -125,7 +145,7 @@ interface Island {
   scene: IslandScene | null
   slot: HTMLElement | null
   /** The slot's page offset and size in CSS px. */
-  page: { left: number; top: number; width: number; height: number }
+  page: Rect
   pointer: { x: number; y: number; inside: boolean }
   tiltX: number
   tiltY: number
@@ -136,7 +156,7 @@ interface Island {
   stirred: boolean
   /** True once the island's shadow map has been drawn for its current scene. */
   shadowed: boolean
-  /** True once a frame has drawn the island's scene, so its lights may hold shadow maps. */
+  /** True once a frame has drawn the island's scene, so its studio may hold a shadow map. */
   mapped: boolean
   /** The frame time its world started forming from glyphs, or -1, and whether it has formed. */
   formStart: number
@@ -145,7 +165,7 @@ interface Island {
   detach: (() => void) | null
 }
 
-export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFallback: () => void, onIslandFailed: (id: string) => void = () => undefined): RolesStage | null {
+export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFallback: () => void, onIslandFailed: (id: string) => void): RolesStage | null {
   const bootStart = performance.now()
   const canvas = document.createElement('canvas')
   canvas.className = 'roles__canvas'
@@ -155,8 +175,8 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   host.appendChild(canvas)
   let renderer: THREE.WebGLRenderer
   try {
-    // Only the pixel-aligned composite draws to the canvas. The product target
-    // retains its 4x MSAA and depth; duplicating those buffers here adds no detail.
+    // Only the pixel-aligned composite draws to the canvas. The product target has its own 4x MSAA and depth
+    // buffer, so the canvas needs neither.
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false, stencil: false, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' })
   } catch (error) {
     console.warn('[roles] the Journey falls back to posters: no WebGL context', error)
@@ -165,10 +185,9 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   }
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  // The worlds light themselves and draw their own shadow maps (worldkit/studio.ts), so three's are off. A world
-  // redraws its map only for a frame that asks through shadowMap.needsUpdate: every journey frame, whose scroll
-  // moves the scene, and a home frame whose island moved. A home frame that only scrolled moved the camera, which
-  // leaves the map as it was.
+  // The worlds draw their own shadow maps (worldkit/studio.ts), so three's are off. A world redraws its map only in
+  // a frame that sets shadowMap.needsUpdate: every journey frame, since the scroll moves the scene, and a home frame
+  // in which the island moved. Scrolling the home page moves only the slot, which leaves the map valid.
   renderer.shadowMap.enabled = false
   renderer.shadowMap.autoUpdate = false
   renderer.setClearColor(0x000000, 0)
@@ -185,7 +204,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     onFallback()
   }
   /** The island whose programs are compiling or drawing, so a shader error fails that island alone. */
-  let current: { status: string; entry: RoleEntry } | null = null
+  let current: Island | null = null
   renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
     console.warn('[roles]', [gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment)].filter(Boolean).join('\n'))
     if (current) {
@@ -198,9 +217,9 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
 
   const target = createProductTarget(renderer)
   /**
-   * The target bound while programs compile. three keys a program on whether an offscreen target is bound and not
-   * on which one, so this unsized twin yields the programs the product target's draws use, and a compile leaves the
-   * product target's storage unallocated.
+   * The target bound while programs compile. three keys a program on whether an offscreen target is bound, not on
+   * which one, so compiling against this unsized twin gives the programs the product target's draws use without
+   * allocating the product target's storage.
    */
   const compileTarget = createProductTarget(renderer)
   const composite = createComposite()
@@ -208,7 +227,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   cu.uProduct.value = target.texture
   cu.uCoach.value = 0
   cu.uCopyMask.value.set(0, 0, 0, 0)
-  // A role world has no room: the composite's room layer keeps a gain of zero and no textures.
+  // A role world has no room, so the composite's room layer has zero gain and no textures.
   cu.uBackMix.value = 0
   cu.uBackGain.value = 0
   cu.uDecode.value = 1
@@ -241,7 +260,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       entry.ready = true
       start()
     }
-    // A scene that waits on this texture must learn that it will not come.
+    // Mark the texture failed, so a scene waiting on it stops waiting.
     const fail = () => {
       if (disposed) return
       entry.failed = true
@@ -265,7 +284,6 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     return entry
   }
 
-  let born = 0
   const islands = new Map<string, Island>()
   for (const entry of entries) {
     islands.set(entry.story.id, {
@@ -280,10 +298,10 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   const warmed = new WeakSet<object>()
   /**
    * Compiles `object`'s programs for `island`'s scene without blocking, and resolves once each new program has linked
-   * and had its first use, one per frame. Programs key on the kind of target they draw into, so the compile runs with
-   * compileTarget bound (no tone mapping, linear output). Programs compiled with the canvas bound do not match the
-   * draw's and compile again, synchronously, at the world's first draw. A program that fails marks `island` failed and
-   * the promise never resolves.
+   * and had its first use, one program per frame. Programs are keyed on the kind of target they draw into, so the
+   * compile runs with compileTarget bound (no tone mapping, linear output). A program compiled with the canvas bound
+   * would not match the draw's and would compile again, synchronously, at the world's first draw. If a program fails,
+   * `island` is marked failed and the promise never resolves.
    */
   const compileFor = (island: Island, object: THREE.Object3D): Promise<void> => {
     const scene = island.scene
@@ -312,9 +330,16 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     }))
   }
 
+  /** Marks `island` failed, which shows its poster in the row and the journey, and moves the builds on. */
+  const failIsland = (island: Island) => {
+    island.status = 'failed'
+    onIslandFailed(island.entry.story.id)
+    pump()
+  }
+
   /**
    * Imports, builds, compiles, and primes `island`'s scene. `ahead` marks a build that started before its row was
-   * near: it primes for longer, until the row reaches the screen.
+   * near. Such a build primes for longer, and stops priming once the row reaches the screen.
    */
   const loadScene = (island: Island, ahead = false) => {
     if (island.status !== 'idle') return
@@ -336,9 +361,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
           // A scene that changed outside update (an async load, a click) has a stale shadow map.
           invalidate: () => { island.shadowed = false; start() },
           compile: (object) => compileFor(island, object),
-          now: () => (born ? (performance.now() - born) / 1000 : 0),
           story: island.entry.story,
-          facts: island.entry.facts,
         })
         timed(`roles:${id}:build`, buildStart)
         // The world draws once its programs are ready and each material has drawn once offscreen, so its first
@@ -350,7 +373,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
         Promise.all([primed, built.prepared])
           .then(() => {
             timed(`roles:${id}:compile`, compileStart)
-            // The primed draws left shadow maps that hold one object each. The world's first frame draws its own.
+            // The priming draws leave a shadow map that holds one object. The world's first frame draws a full one.
             island.mapped = true
             dropShadowMaps(island)
             if (island.status !== 'loading') return
@@ -362,21 +385,15 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
           .catch((error) => {
             if (disposed || island.status !== 'loading') return
             console.warn(`[roles] ${id} failed to prepare`, error)
-            island.status = 'failed'
-            onIslandFailed(id)
-            pump()
+            failIsland(island)
           })
       } catch (error) {
-        console.warn(`[roles] ${island.entry.story.id} failed to build`, error)
-        island.status = 'failed'
-        onIslandFailed(island.entry.story.id)
-        pump()
+        console.warn(`[roles] ${id} failed to build`, error)
+        failIsland(island)
       }
     }, (error) => {
-      console.warn(`[roles] ${island.entry.story.id} failed to load`, error)
-      island.status = 'failed'
-      onIslandFailed(island.entry.story.id)
-      pump()
+      console.warn(`[roles] ${id} failed to load`, error)
+      failIsland(island)
     })
   }
 
@@ -394,12 +411,13 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     const rect = island.slot.getBoundingClientRect()
     island.page = { left: rect.left, top: rect.top + window.scrollY, width: rect.width, height: rect.height }
   }
-  let journey: (JourneyOptions & { id: string; trackTop: number; trackHeight: number; glide: Glide; progress: number; ready: boolean }) | null = null
+  let journey: (JourneyOptions & { id: string; trackTop: number; trackHeight: number; glide: Glide; ready: boolean }) | null = null
   const measure = () => {
     if (disposed || failed) return
     width = Math.max(1, window.innerWidth)
     height = Math.max(1, window.innerHeight)
     narrow = width < 768
+    // The capped rate for frames that do not follow the scroll: 45 a second on phones and 60 elsewhere.
     frameInterval = 1000 / (narrow ? 45 : 60)
     const pixelRatio = Math.min(width > 1800 ? 1.75 : 2, window.devicePixelRatio || 1)
     const size = `${width}x${height}@${pixelRatio}`
@@ -456,10 +474,12 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   /** A project's journey is open and the canvas has no box. The stage draws nothing and holds no storage. */
   let hidden = false
   let compiled = false
+  /** The time the launch bump started (pulse), or -1. */
   let pushStart = -1
   /** The journey's glyph transition: dissolving out before a switch or a close, or forming in after a switch. */
   let glyph: { kind: 'leave-switch' | 'leave-close' | 'form'; start: number } | null = null
-  let expand: { start: number; from: { left: number; top: number; width: number; height: number }; closing: boolean; to: { left: number; top: number; width: number; height: number } | null } | null = null
+  /** The journey's rectangle growing out of its row's slot on an open, or shrinking back into it on a close. */
+  let expand: { start: number; from: Rect; closing: boolean; to: Rect | null } | null = null
   const start = () => { if (!raf && compiled && !disposed && !failed && !lost && !hidden && !document.hidden) raf = requestAnimationFrame(draw) }
   const project = new THREE.Vector3()
   const labelAt = new THREE.Vector3()
@@ -505,8 +525,9 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   }
   /**
    * Frees the product target's storage (about 63 bytes per device pixel) and the loaded scenes' shadow maps. It runs
-   * once the loop is idle with no journey up and no slot within TARGET_BAND. No pass samples the target before the
-   * next scene pass draws into it, and three allocates it again when drawWorld binds it.
+   * once the loop is idle with no journey open and no slot within TARGET_BAND, and when the canvas loses its box. No
+   * pass samples the target before the next scene pass draws into it, and three allocates it again when drawWorld
+   * binds it.
    */
   const releaseStorage = () => {
     cancelReserve?.()
@@ -527,10 +548,11 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     return Math.max(0, top - height, -(top + island.page.height))
   }
   /**
-   * Starts the next scene's build, unless one is building. Builds that overlap share the shader compiler, and each
-   * of them then finishes later than it would alone. On the home page the next scene is the idle one nearest the
-   * viewport: it starts at once within LOAD_MARGIN, and within PREPARE_MARGIN while the page rests. Under an open
-   * journey it is the next role's, then the previous role's, while the page rests, so a switch finds its world built.
+   * Starts the next scene's build, unless one is building. Builds that overlap share the shader compiler, so each
+   * of them would finish later than it would alone. On the home page the next scene is the idle one nearest the
+   * viewport. It starts at once within LOAD_MARGIN, and within PREPARE_MARGIN only while the page rests. Under an
+   * open journey it is the next role's, then the previous role's, while the page rests, so a switch finds its world
+   * built.
    */
   const pump = () => {
     if (disposed || failed || lost || hidden || !compiled) return
@@ -569,7 +591,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   let cancelWarm: (() => void) | null = null
   /**
    * Requests the next and previous roles' scene modules in an idle period, so a switch finds them in the module
-   * map. It builds no scene. loadScene still does that when the role opens.
+   * map. It builds no scene, which loadScene does when the role opens.
    */
   const warmNeighbours = (id: string) => {
     if (warmedFor === id || savesData()) return
@@ -587,7 +609,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     }, WARM_TIMEOUT)
   }
 
-  const frameFor = (island: Island, mode: 'home' | 'journey', aspect: number, local: (key: string) => number, dt: number, now: number, push: number, dragYaw: number): IslandFrame => ({
+  const frameFor = (island: Island, mode: 'home' | 'journey', aspect: number, local: (key: string) => number, dt: number, push: number, dragYaw: number): IslandFrame => ({
     mode,
     local,
     pointer: island.pointer,
@@ -598,23 +620,11 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     push,
     aspect,
     narrow,
-    time: (now - born) / 1000,
     dt,
   })
 
-  /** Draws into the drawing-buffer rectangle for a CSS rect from the viewport's top left. */
-  const setRect = (rect: { left: number; top: number; width: number; height: number }) => {
-    const px = renderer.getPixelRatio()
-    const x = Math.round(rect.left * px)
-    const y = Math.round((height - rect.top - rect.height) * px)
-    const w = Math.max(1, Math.round(rect.width * px))
-    const h = Math.max(1, Math.round(rect.height * px))
-    // three takes the viewport in CSS px and multiplies by the pixel ratio itself.
-    renderer.setViewport(x / px, y / px, w / px, h / px)
-    renderer.setScissor(x / px, y / px, w / px, h / px)
-  }
-
-  const toView = (camera: THREE.PerspectiveCamera, point: THREE.Vector3 | null, rect: { left: number; top: number; width: number; height: number }) => {
+  /** Projects a world point to viewport CSS px through `rect`, with its camera depth. Null behind the near plane. */
+  const toView = (camera: THREE.PerspectiveCamera, point: THREE.Vector3 | null, rect: Rect) => {
     if (!point) return null
     project.copy(point).applyMatrix4(camera.matrixWorldInverse)
     const depth = -project.z
@@ -623,7 +633,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     return { x: rect.left + (project.x * 0.5 + 0.5) * rect.width, y: rect.top + (0.5 - project.y * 0.5) * rect.height, depth }
   }
 
-  const reportFrame = (island: Island, out: IslandOutput, rect: { left: number; top: number; width: number; height: number }, progress: number) => {
+  const reportFrame = (island: Island, out: IslandOutput, rect: Rect, progress: number) => {
     if (!journey) return
     const camera = island.scene!.camera
     const anchors = new Map<string, { x: number; y: number } | null>()
@@ -671,12 +681,12 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   let drag: { id: number; x: number; start: number } | null = null
 
   /**
-   * Draws `island`'s world into `rect` through the glyph composite: the scene into the rectangle's place in the
-   * full-size product target (the composite reads it pixel for pixel), then the composite into the same rectangle
-   * on the canvas. `decode` and `gather` form the world from glyphs (1 and 1 resolved), and `base` is the opacity
-   * of the black base under it.
+   * Draws `island`'s world into `rect` (viewport CSS px) through the glyph composite: the scene into the
+   * rectangle's place in the full-size product target, then the composite into the same rectangle on the canvas.
+   * The rectangle is rounded to device pixels once, so the composite reads the product pixel for pixel. `decode` and
+   * `gather` form the world from glyphs (1 and 1 resolved), and `base` is the opacity of the black base under it.
    */
-  const drawWorld = (island: Island, rect: { left: number; top: number; width: number; height: number }, o: { decode: number; gather: number; base: number }) => {
+  const drawWorld = (island: Island, rect: Rect, o: { decode: number; gather: number; base: number }) => {
     const scene = island.scene
     if (!scene) return
     const story = island.entry.story
@@ -684,6 +694,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     cu.uDecode.value = o.decode
     cu.uGather.value = o.gather
     cu.uEdge.value.set(0, 0, o.base)
+    // Device pixels, with y from the bottom as GL counts it.
     const px = renderer.getPixelRatio()
     const x = Math.round(rect.left * px)
     const y = Math.round((height - rect.top - rect.height) * px)
@@ -708,7 +719,9 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     target.viewport.set(0, 0, buffer.x, buffer.y)
     target.scissorTest = false
     renderer.setRenderTarget(null)
-    setRect(rect)
+    // three takes the canvas viewport in CSS px and multiplies by the pixel ratio itself.
+    renderer.setViewport(x / px, y / px, w / px, h / px)
+    renderer.setScissor(x / px, y / px, w / px, h / px)
     renderer.setScissorTest(true)
     renderer.render(composite.scene, composite.camera)
     renderer.setScissorTest(false)
@@ -724,7 +737,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     if (disposed || failed || lost || hidden || document.hidden || !compiled) return
     // The rows scroll with the page at the display's rate and the canvas does not, so a home frame that follows the
     // scroll draws at once. A world drawn one display frame late sits a frame of scroll away from its row.
-    // A GPU that cannot hold a draw on every display frame goes back to the capped rate (createFollowGate).
+    // A GPU that cannot draw on every display frame falls back to the capped rate (createFollowGate).
     const holds = keepsUp(now, now - lastFrame, followedLast)
     lastFrame = now
     const follows = scrolled && !journey && holds
@@ -734,7 +747,6 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     scrolled = false
     const dt = lastPaint ? Math.min(0.1, (now - lastPaint) / 1000) : 1 / 60
     lastPaint = now
-    if (!born) born = now
     let moving = false
     renderer.setScissorTest(false)
     renderer.setRenderTarget(null)
@@ -742,7 +754,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     // A home frame with nothing on screen leaves an already clear canvas alone.
     if (journey || drewLast) renderer.clear(true, true, true)
     let drew = !!journey
-    const launch = pushStart < 0 ? 1 : Math.min(1, (now - pushStart) / 900)
+    const launch = pushStart < 0 ? 1 : Math.min(1, (now - pushStart) / PUSH_MS)
     if (launch >= 1) pushStart = -1
     const push = launch < 1 ? Math.sin(Math.PI * launch) : 0
     if (push > 0) moving = true
@@ -782,7 +794,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
         if (island.status === 'idle') unbuilt = true
         if (island.status !== 'ready' || !island.scene || !onScreen(rect)) continue
         if (!island.formed && island.formStart < 0) island.formStart = now
-        const out = island.scene.update(frameFor(island, 'home', rect.width / Math.max(1, rect.height), () => 0, dt, now, 0, 0))
+        const out = island.scene.update(frameFor(island, 'home', rect.width / Math.max(1, rect.height), () => 0, dt, 0, 0))
         if (out.busy) moving = true
         let decode = 1
         let gather = 1
@@ -808,9 +820,8 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     if (journey && open) {
       // The journey: progress from the track's scroll, glided.
       const fraction = sceneProgress(window.scrollY - journey.trackTop, journey.trackHeight, height)
-      journey.progress = fraction
-      const atEnd = fraction > 0.88 || fraction < 0.12
-      journey.glide = glideStep(journey.glide, fraction, dt, atEnd ? 0.06 : GLIDE_TIME)
+      const atEnd = fraction > 1 - END_REACH || fraction < END_REACH
+      journey.glide = glideStep(journey.glide, fraction, dt, atEnd ? END_GLIDE_TIME : GLIDE_TIME)
       if (Math.abs(journey.glide.value - fraction) < 1e-4 && Math.abs(journey.glide.velocity) < 1e-3) journey.glide = { value: fraction, velocity: 0 }
       else moving = true
       const p = journey.glide.value
@@ -880,8 +891,8 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       if (scene && open.status === 'ready') {
         const aspect = rect.width / rect.height
         const out = homePose
-          ? scene.update(frameFor(open, 'home', aspect, () => 0, dt, now, 0, 0))
-          : scene.update(frameFor(open, 'journey', aspect, local, dt, now, push, dragYaw))
+          ? scene.update(frameFor(open, 'home', aspect, () => 0, dt, 0, 0))
+          : scene.update(frameFor(open, 'journey', aspect, local, dt, push, dragYaw))
         if (out.busy) moving = true
         drew = true
         renderer.shadowMap.needsUpdate = true
@@ -908,7 +919,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     drewLast = drew
     if (storageWanted()) reserveTarget()
     else if (!moving) releaseStorage()
-    // A resting page also frees the shadow maps of worlds more than a viewport away, each about 12 MB.
+    // A resting page also frees the shadow maps of worlds more than a viewport away, about 12 MB each on wide screens.
     if (!moving && !journey) {
       for (const island of islands.values()) if (island.mapped && awayFrom(island, window.scrollY) > height) dropShadowMaps(island)
     }
@@ -917,7 +928,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     else lastPaint = 0
   }
 
-  // Programs link in parallel before the first frame, as the chapters do.
+  // The composite's programs link in parallel before the first frame, as in the chapters' canvases.
   renderer.compile(composite.scene, composite.camera)
   const linksReady = linkGate(renderer)
   let polls = 0
@@ -925,7 +936,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   const awaitLinks = () => {
     warming = 0
     if (disposed || failed) return
-    if (++polls < 120 && !linksReady()) {
+    if (++polls < LINK_POLLS && !linksReady()) {
       warming = requestAnimationFrame(awaitLinks)
       return
     }
@@ -1068,7 +1079,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     openJourney(id, options) {
       const island = islands.get(id)
       if (!island) return
-      journey = { ...options, id, trackTop: 0, trackHeight: 1, glide: { value: 0, velocity: 0 }, progress: 0, ready: false }
+      journey = { ...options, id, trackTop: 0, trackHeight: 1, glide: { value: 0, velocity: 0 }, ready: false }
       // From a row the world grows out of its slot. Otherwise (a switch, or a direct load) it forms in place.
       expand = options.from ? { start: performance.now(), from: options.from, closing: false, to: null } : null
       glyph = options.from ? null : { kind: 'form', start: performance.now() }
@@ -1080,7 +1091,6 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       // The glide starts where the page is, so a journey entered at its end does not sweep through every act.
       const fraction = sceneProgress(window.scrollY - journey.trackTop, journey.trackHeight, height)
       journey.glide = { value: fraction, velocity: 0 }
-      journey.progress = fraction
     },
     leaveJourney(kind) {
       if (!journey) return

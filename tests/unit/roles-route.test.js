@@ -4,7 +4,7 @@ import { URL } from 'node:url'
 import test from 'node:test'
 
 test('every role has a journey page, a story, and a portfolio entry, and no id is also a chapter', async () => {
-  const { JOURNEYS, ROLE_JOURNEYS } = await import('../../src/components/teardown/route.ts')
+  const { JOURNEYS, ROLE_JOURNEYS } = await import('../../src/components/stage/route.ts')
   const { ROLE_STORIES } = await import('../../src/content/roles/index.ts')
   const portfolio = JSON.parse(readFileSync(new URL('../../src/content/portfolio.json', import.meta.url), 'utf8'))
   const experiences = portfolio.experiences.map((experience) => experience.id)

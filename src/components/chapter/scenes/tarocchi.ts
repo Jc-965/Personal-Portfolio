@@ -1,15 +1,18 @@
 /**
  * Tarocchi's scene. The centrepiece is the app's pixel Magician card (Sarah Seekins's PixelTarot art, from the
  * edited atlas public/Tarocchi/chapter/cards.webp) as a thick card with gilded edges that turns toward the pointer.
- * In the magician act its pixels lift off as voxels into a relief of the figure (depth from the alpha channel of
- * magician-voxels.png), stream around a large infinity sign as the reader scrolls, and settle back onto the card. A
- * press on the lifted figure bursts the voxels outward, and they fall back into place. The spread act deals the
- * app's three spreads (Three-Card, Compass, V) as real layouts the reader switches between, lifts by hover, and
- * turns by click. The branches act fans out the five illustrated scenes a reading travels through, and hovering a
- * scene turns the ASCII room into it.
+ * In the magician act its pixels lift off as voxels into a relief of the figure, with depth from the alpha channel
+ * of magician-voxels.png. They stream around a large infinity sign with the scroll and settle back onto the card,
+ * and a press on the lifted figure bursts them outward.
+ *
+ * The spread act deals the app's three spreads (Three-Card, Compass, V) as layouts the choices switch between. A
+ * hover lifts a dealt card and a click turns it. The branches act fans out the five illustrated scenes a reading
+ * travels through, and hovering a scene turns the ASCII room into it. Maestro Tarocchi (wizard.ts) joins for the
+ * later acts and presents the reading at the close.
  */
 import * as THREE from 'three'
 import type { ChapterScene, SceneFactory, SceneFrame, SceneOutput, ScenePanel } from '../types'
+import { aimCamera, clamp01, ease, mulberry32, ramp, smoother } from './math'
 import { HEIGHT_VOXELS, VOXEL, createWizard } from './wizard'
 
 /** Atlas layout of cards.webp: 316 by 556 px cells on a 2 px gutter, each the 79 by 139 art at 4x. */
@@ -34,10 +37,11 @@ const SCENE_W = 1.25
 const SCENE_H = SCENE_W / 1.5
 /** Pointer reach, as ParkiWell's rig: the card turns up to 0.3 rad of yaw and 0.17 of pitch toward the cursor. */
 const TILT = { yaw: 0.3, pitch: 0.17 }
-/** Time constants of the motions a click or hover starts, seconds. */
+/** Time constants of the motions a click, a hover, or a choice starts, seconds. */
 const FLIP_EASE = 0.28
 const HOVER_EASE = 0.16
 const LAYOUT_EASE = 0.32
+/** Seconds the room takes to fade to a hovered scene, or back. */
 const ROOM_FADE = 0.45
 /** Seconds a burst takes to throw the voxels out and let them fall back. */
 const BURST_S = 1.6
@@ -47,38 +51,20 @@ const TUBE_SIDES = 6
 
 type Layout = 'three' | 'compass' | 'v'
 /**
- * Slots per layout in card widths from the spread's centre, each with the panel label it carries. The orders follow
- * SelectPage.tsx. Three-Card reads past, present, and future, the compass reads south, west, east, and north, and
- * the V reads its root and then each choice with its outcome. Panel order is the story's panels list.
+ * Slots per layout, in spread-card widths from the spread's centre, each with the index of the panel label it
+ * carries. The orders follow the app's SelectPage.tsx. Three-Card reads past, present, and future, the compass
+ * reads south, west, east, and north, and the V reads its root and then each choice with its outcome.
  */
 const LAYOUTS: Record<Layout, { at: readonly [number, number]; label: number }[]> = {
   three: [{ at: [-1.15, 0], label: 0 }, { at: [0, 0], label: 1 }, { at: [1.15, 0], label: 2 }],
   compass: [{ at: [0, -1.05], label: 3 }, { at: [-1.15, 0], label: 4 }, { at: [1.15, 0], label: 5 }, { at: [0, 1.05], label: 6 }],
   v: [{ at: [0, -1.02], label: 7 }, { at: [-0.62, 0.02], label: 8 }, { at: [-1.22, 1.02], label: 9 }, { at: [0.62, 0.02], label: 10 }, { at: [1.22, 1.02], label: 11 }],
 }
+/** Slot labels across the three layouts, which come first in the story's panels. */
 const SPREAD_LABELS = 12
 const LAYOUT_KEYS = Object.keys(LAYOUTS) as Layout[]
 
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
-const ramp = (t: number, a: number, b: number) => clamp01((t - a) / Math.max(1e-9, b - a))
-const smoother = (t: number) => {
-  const x = clamp01(t)
-  return x * x * x * (x * (x * 6 - 15) + 10)
-}
-/** Eases `from` toward `to` with time constant `tc` seconds, landing on it once within 1e-4. */
-const ease = (from: number, to: number, dt: number, tc: number) => (Math.abs(to - from) < 1e-4 ? to : from + (to - from) * (1 - Math.exp(-dt / tc)))
 const srgbToLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
-/** A small seeded generator returning floats in [0, 1). The same seed gives the same sequence on every visit. */
-function mulberry32(seed: number) {
-  let state = seed >>> 0
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0
-    let t = state
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 const VOXEL_VERTEX = /* glsl */ `
 attribute vec2 aHome;
@@ -224,6 +210,7 @@ const tubeTangent = new THREE.Vector3()
 const tubeNormal = new THREE.Vector3()
 const tubeBinormal = new THREE.Vector3()
 const FORWARD = new THREE.Vector3(0, 0, 1)
+/** Moves the tube's rings onto `curve` at `radius`. Each ring is oriented from the curve's tangent and +z. */
 function shapeTube(geometry: THREE.BufferGeometry, curve: THREE.Curve<THREE.Vector3>, radius: number) {
   const position = geometry.getAttribute('position') as THREE.BufferAttribute
   for (let i = 0; i <= TUBE_SEGMENTS; i++) {
@@ -408,13 +395,6 @@ const createScene: SceneFactory = (ctx) => {
   const spreadMeshes = spread.map((card) => card.mesh)
   const plates = branches.map((branch) => branch.plate)
 
-  /** Points the camera straight down -z from `dist` so world (0, targetY) sits at `focusX` of the frame's width. */
-  const aim = (dist: number, targetY: number, aspect: number, focusX: number) => {
-    const visibleH = 2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
-    const offset = (0.5 - focusX) * visibleH * aspect
-    camera.position.set(offset, targetY, dist)
-    camera.lookAt(offset, targetY, 0)
-  }
   const cornersOf = (object: THREE.Object3D, w: number, h: number) => CORNERS.map(([x, y]) => object.localToWorld(new THREE.Vector3((x * w) / 2, (y * h) / 2, 0)))
   const hiddenPanel = (): ScenePanel => {
     const at = magician.getWorldPosition(new THREE.Vector3())
@@ -430,8 +410,8 @@ const createScene: SceneFactory = (ctx) => {
     clock = f.time
     let busy = false
 
-    // A spread choice plays the spread act forward to its finished state, whatever the scroll: `sp` is the spread
-    // act's local as the scene shows it. Scrolling back above the spread resets the choice.
+    // A spread choice plays the spread act forward to its finished state regardless of the scroll. `sp` is the
+    // spread act's local progress as the scene shows it. Scrolling back above the spread resets the choice.
     if (s <= 0.001) dealtGoal = 0
     const nextDealt = ease(dealt, dealtGoal, f.dt, 0.7)
     if (nextDealt !== dealt) busy = true
@@ -443,9 +423,9 @@ const createScene: SceneFactory = (ctx) => {
     const pitch = -f.interaction.tiltY * TILT.pitch
 
     // The deck. It rises face down and turns over to the Magician as the glyphs resolve, by 0.6 of the arrival, so
-    // the home page's preview (which ends at 0.65) holds the face. The magician act turns it 0.45 rad aside while
-    // the relief stands, so the depth reads, and back for the loop. From the spread to the close it steps aside and
-    // shrinks so the cards and scenes have the stage, raised on wide stages so the wizard can hold it up from below.
+    // the home page preview (which ends at 0.65) holds the face. The magician act turns it 0.45 rad aside while the
+    // relief stands, so the depth reads, and back for the loop. From the spread to the close it steps aside and
+    // shrinks to make room for the cards and scenes, raised on wide stages so the wizard can hold it up from below.
     // The close brings it home with the wizard beside it.
     const turnOver = smoother(ramp(a, 0.3, 0.6))
     const sideways = 0.45 * smoother(ramp(m, 0.12, 0.3)) * (1 - smoother(ramp(m, 0.42, 0.56)))
@@ -537,7 +517,7 @@ const createScene: SceneFactory = (ctx) => {
     dist += 0.55 * flow
     dist += (narrow ? 1.0 : 2.4) * aside + (narrow ? 0.6 : 1.0) * wider + (narrow ? 0 : 0.8) * summon
     dist *= 1 - 0.05 * f.push
-    aim(dist, (narrow ? -0.85 : 0) + 0.2 * flow, f.aspect, narrow ? 0.5 : 0.64 - 0.04 * aside)
+    aimCamera(camera, dist, (narrow ? -0.85 : 0) + 0.2 * flow, f.aspect, narrow ? 0.5 : 0.64 - 0.04 * aside)
     camera.updateMatrixWorld()
 
     // The pointer: it parts the relief, lifts a dealt card, and picks a scene.
@@ -648,7 +628,8 @@ const createScene: SceneFactory = (ctx) => {
       branch.wireUniforms.uHot.value = hot
     })
 
-    // The room: the act's own, or the hovered scene, faded over ROOM_FADE so a pass of the pointer glides.
+    // The room: the act's own, or the hovered scene's, faded over ROOM_FADE so the pointer crossing the scenes
+    // glides between rooms.
     const pick = hoverPlate >= 0 && fan > 0.9 ? SCENE_BACKDROP[SCENES[hoverPlate]] : -1
     if (pick !== roomPick) {
       roomFrom = roomPick
@@ -720,7 +701,6 @@ const createScene: SceneFactory = (ctx) => {
       hit: corners,
       panels,
       bounds,
-      bodyLight: flare,
       busy,
       ready: atlas.ready,
     }
@@ -749,7 +729,7 @@ const createScene: SceneFactory = (ctx) => {
   const command = (name: string, value: string) => {
     if (name !== 'spread' || !(value in LAYOUTS)) return
     layout = value as Layout
-    // A choice deals the spread now and turns every card face up, whatever the scroll.
+    // A choice deals the spread at once and turns every card face up, whatever the scroll.
     dealtGoal = 1
     for (const card of spread) card.flipGoal = -1
   }

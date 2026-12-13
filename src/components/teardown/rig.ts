@@ -1,30 +1,26 @@
 /**
- * Pure choreography for the teardown chapter. Maps chapter progress and the
- * visitor's pointer and drag to every transform the renderer and the DOM
- * callouts use. The renderer and the callouts read the same constants and
- * pose, so the GPU scene and the projected callouts always agree.
+ * Pure choreography for the teardown. Maps story progress and the visitor's pointer and drag to every transform
+ * the renderer and the DOM callouts use. The renderer and the callouts read the same constants and pose, so the
+ * GPU scene and the projected callouts always agree.
  *
- * Motion is deliberate and every act rests, perfectly still, on its finished
- * state. An act's incoming transition ramps across its first half (RAMP_END)
- * and its reveal is complete by about 65% of the act (REVEAL_END). The glass
- * act's stack is apart by 40% (EXPLODE_END), so it holds while its callouts
- * read, and the day act's row lands at 76%, since its four cards each take a
- * spotlight in turn. Nothing moves the pose between a reveal and
- * the next act's transition: no drift, no wave, and no scroll-speed surge,
- * since oscillating, unprompted motion of the product and the camera made
- * visitors motion sick. Outside a transition the phone moves only in ways the
- * visitor drives: it turns slowly one way as they scroll through a hold
- * (HOLD_TURN), turns and shifts toward the pointer (TILT, POINTER_SHIFT), and
- * turns further under a drag. The camera never moves outside a transition. Nothing reads the clock: one progress always
- * yields one pose, which the glide in glide.ts relies on.
+ * Every act rests, perfectly still, on its finished state. An act's incoming transition ramps across its first
+ * half (RAMP_END) and its reveal is complete by about 65% of the act (REVEAL_END). The glass act's stack is apart
+ * by 40% (EXPLODE_END), so it holds while its callouts are read, and the day act's row lands at 76%, since its
+ * four cards each take a spotlight in turn. Between a reveal and the next act's transition the pose has no drift,
+ * wave, or scroll-speed surge, because unprompted motion of the product and the camera can cause motion sickness.
+ * Outside a transition the phone moves only in ways the visitor drives: it turns slowly one way as they scroll
+ * through a hold (HOLD_TURN), turns and shifts toward the pointer (TILT, POINTER_SHIFT), and turns further under
+ * a drag. The camera never moves outside a transition. Nothing reads the clock, so one progress always yields one
+ * pose, which the glide in stage/glide.ts relies on.
  *
- * World units: the phone is 1.51 tall. The camera never rotates: it looks
- * along +z from `camera.pos`, and `camera.shift` moves the principal point so
- * the object can sit off centre without oblique perspective. Phone-local +z
- * is the back of the phone, so the screen faces -normal, toward the camera.
+ * World units: the phone is 1.51 tall. The camera never rotates. It looks along +z from `camera.pos`, and
+ * `camera.shift` moves the principal point so the object can sit off centre without oblique perspective.
+ * Phone-local +z is the back of the phone, so the screen faces -normal, toward the camera.
  */
 import type { ActKey, Anchor, ScreenKey } from '../../content/teardown/types.ts'
-import { actAt, localOf, ramp, type ActWindow } from './timeline.ts'
+import type { Interaction } from '../stage/interaction.ts'
+import { LABEL_DROP, type CardShot } from '../stage/labels.ts'
+import { actAt, backdropAt, clamp01, localOf, ramp, smoother, type ActWindow } from '../stage/timeline.ts'
 
 export type Vec3 = [number, number, number]
 
@@ -32,88 +28,67 @@ export type Vec3 = [number, number, number]
 export const PHONE = { hx: 0.36, hy: 0.755, hz: 0.045, radius: 0.11, sx: 0.335, sy: 0.728, sRadius: 0.095 } as const
 /** Lens focal length in the hero's convention: ray = (uv.x, uv.y, FOCAL), uv.y in -1 to 1. */
 export const FOCAL = 1.65
-/** Distance encoded by the scene pass depth attachment. Anything farther reads as a miss. */
-export const FAR = 24
 /** Assembled layer depths along phone-local z. More negative is nearer the viewer. */
 export const LAYER_Z = { glass: -0.05, screen: -0.038, code: -0.012 } as const
 /** Code layer half-extents, inset from the screen. */
 export const CODE = { hx: 0.31, hy: 0.68, radius: 0.04 } as const
 /**
- * Glyph scatter radius before the arrival gather and after the close scatter,
- * in cells. At 70 cells (about 315 CSS px on a wide screen) the plume stays
- * around the phone and clear of the copy rail's chips at the close.
+ * Weights of the screen normal and the phone's right vector along which the exploded layers fan out. On wide
+ * screens each layer steps sideways by more than half its projected width, so no layer hides behind the one in
+ * front.
  */
-export const SCATTER_CELLS = 70
-/** Largest drag yaw, radians (about 40 degrees). */
-export const MAX_DRAG = 0.7
-/**
- * Weights of the screen normal and the phone's right vector along which the
- * exploded layers fan out. On wide screens each layer steps sideways by more
- * than half its projected width, so no layer hides behind the one in front.
- */
-export const EXPLODE_DIRECTION = { normal: 0.6, right: 0.8 } as const
+const EXPLODE_DIRECTION = { normal: 0.6, right: 0.8 } as const
 /** How much further the code layer moves out along the fan during the proof close-up, world units. */
 const PROOF_SLIDE = 0.16
 /** How far the proof close-up dims the lit body (the chassis, its parts, the frame), as a fraction of full light. */
 const BODY_DIM = 0.6
 /**
- * Screen the main plane shows in each act. The hand act shows the symptom
- * form, which its accessibility callouts describe, and the day and quiet acts
- * keep it, since the first day card is Home and the phone must not show the
- * card it deals or fold the row into a matching screen. Home swaps in over the
- * glass act's first SWAP_SPAN, while the phone is still edge-on. The proof act
- * hides its screen by a tenth of the act and, once the hidden screen has dipped
- * to glyphs, gives it the coach capture, so the phone boots into Motion coach as
- * the stack closes and the coach act opens on it without a second dip. The
- * close act shows the routine summary that follows a coach session. The DOM
- * stage and the
- * reduced-motion layout read this table too, except that their day and quiet
- * acts, which have no cards, show the first card's screen (Teardown.tsx). The
- * canvas waits for every screen the story lists before it switches to GL, so
- * each listed screen must appear here or among the day cards.
+ * Screen the main plane shows in each act. The hand act shows the symptom form, which its accessibility callouts
+ * describe, and the day and quiet acts keep it, since the first day card is Home and the phone must not show the
+ * card it deals or fold the row into a matching screen. Home swaps in over the glass act's first SWAP_SPAN, while
+ * the phone is still edge-on. The proof act hides its screen by a tenth of the act and, once the hidden screen has
+ * dipped to glyphs, gives it the coach capture, so the phone boots into Motion coach as the stack closes and the
+ * coach act opens on it without a second dip. The close act shows the routine summary that follows a coach
+ * session.
+ *
+ * The DOM stage and the reduced-motion layout read this table too, except that their day and quiet acts, which
+ * have no cards, show the first card's screen (Teardown.tsx). The canvas waits for every screen the story lists
+ * before it switches to GL, so each listed screen must appear here or among the day cards.
  */
 export const ACT_SCREEN: Record<ActKey, ScreenKey> = { arrival: 'welcome', hand: 'log', day: 'log', quiet: 'log', glass: 'home', proof: 'home', coach: 'coach', close: 'results' }
 /**
- * Fraction of an act over which a screen swap re-encodes the main plane, and
- * the develop the dip reaches at its midpoint, where the texture changes. The
- * dip is 0 at the act boundary, so the develop stays continuous into the act.
- * The screen shader resolves cells in a scan, each over a quarter of the
- * develop, so at a floor of 0.2 the first cells are already 90% sharp and the
- * top left corner cuts hard between captures. At 0.05 no cell is more than
- * about 10% resolved when the texture changes.
+ * Fraction of an act over which a screen swap re-encodes the main plane, and the develop the dip reaches at its
+ * midpoint, where the texture changes. The dip is 0 at the act boundary, so the develop stays continuous into the
+ * act. The screen shader resolves cells in a scan, each over a quarter of the develop, so at a floor of 0.2 the
+ * first cells are already 90% sharp and the top left corner cuts hard between captures. At 0.05 no cell is more
+ * than about 10% resolved when the texture changes.
  */
 const SWAP_SPAN = 0.12
 const SWAP_FLOOR = 0.05
 
 /**
- * Fraction of an act over which its incoming transition (the phone's turn,
- * its station, and the dolly) ramps. The act holds the finished pose from
- * here on, so the visitor rests on it before the next act's transition starts
- * at the boundary.
+ * Fraction of an act over which its incoming transition (the phone's turn, its station, and the dolly) ramps. The
+ * act holds the finished pose from here on, so the visitor rests on it before the next act's transition starts at
+ * the boundary.
  */
 const RAMP_END = 0.5
 /**
- * Fraction of an act by which its reveal (the product's formation, the day
- * row, the exploded stack) is complete. Later than RAMP_END, so the camera
- * has framed the act before the reveal finishes.
+ * Fraction of an act by which its reveal (the product's formation, the day row, the exploded stack) is complete.
+ * Later than RAMP_END, so the camera has framed the act before the reveal finishes.
  */
 const REVEAL_END = 0.65
 /**
- * Glass act local by which the exploded stack is fully apart, about 1.7
- * viewport-heights into the act's 4.3. The revealed stack then holds for the
- * remaining 2.6 while its callouts read. Teardown.tsx draws a glass leader
- * only as explode passes 0.5 to 0.8, so no leader lands on layers that are
- * still stacked together.
+ * Glass act local by which the exploded stack is fully apart, about 1.7 viewport-heights into the act's 4.3. The
+ * stack then holds for the remaining 2.6 while its callouts are read. Teardown.tsx draws a glass leader only as
+ * explode passes 0.5 to 0.8, so no leader lands on layers that are still stacked together.
  */
 const EXPLODE_END = 0.4
 
 /**
- * The wide day act's row: the phone, then the four cards at `scale`, with
- * `gap` between neighbours. The outer cards turn in by `arcYaw` radians per
- * step from the middle and stand `arcZ` farther back per step, which is the
- * slight arc. The row sits `centre` right of x = 0, which balances the nearer
- * phone against the foreshortened far cards so the projected margins match.
- * Offsets are world units before `reach`.
+ * The wide day act's row: the phone, then the four cards at `scale`, with `gap` between neighbours. The outer
+ * cards turn in by `arcYaw` radians per step from the middle and stand `arcZ` farther back per step, which gives
+ * the row a slight arc. The row sits `centre` right of x = 0, which balances the nearer phone against the
+ * foreshortened far cards so the projected margins match. Offsets are world units before `reach`.
  */
 const DAY_ROW = (() => {
   const scale = 0.95
@@ -127,37 +102,31 @@ const DAY_ROW = (() => {
   return { scale, pitch, half, phoneX, cardX, arcYaw: 0.12, arcZ: 0.05, lead: 0.02 } as const
 })()
 /**
- * Half-width the day camera keeps visible at the phone's depth, world units.
- * It is the row's half-width over 0.84, so the row keeps an 8% margin each
- * side at the aspect where the distance floor stops holding, and about 5%
+ * Half-width the day camera keeps visible at the phone's depth, world units. It is the row's half-width over
+ * 0.84, so the row keeps an 8% margin each side at the aspect where the distance floor stops holding, and about 5%
  * at DAY_PUSH of that distance, where the day camera holds.
  */
 const DAY_VIEW = DAY_ROW.half / 0.84
 /** The day camera's distance from the start of card 0's spotlight on, as a fraction of the distance that frames DAY_VIEW. */
 const DAY_PUSH = 0.93
 /**
- * Card i of the wide day act has its moment over a window of CARD_WINDOW of
- * the act that opens at CARD_START + i * CARD_STEP. Within the window the
- * card peels off the phone to the spotlight by SPOT.in, holds there until
- * SPOT.out, and settles into its row slot by 1. The windows overlap by half,
- * so card i + 1 peels off the phone while card i is still held and reaches
- * the spotlight after card i has left it. The last card lands at
- * CARD_START + 3 * CARD_STEP + CARD_WINDOW, 0.76 of the act, and the finished row then rests for the act's last 0.24,
- * about 1.0 viewport-heights of the day act's 4.2. A hold lasts 0.3 of a
- * window, about 0.35 viewport-heights.
+ * Card i of the wide day act has its moment over a window of CARD_WINDOW of the act that opens at CARD_START +
+ * i * CARD_STEP. Within the window the card peels off the phone to the spotlight by SPOT.in, holds there until
+ * SPOT.out, and settles into its row slot by 1. The windows overlap by half, so card i + 1 peels off the phone
+ * while card i is still held and reaches the spotlight after card i has left it. The last card lands at 0.76 of
+ * the act, and the finished row then rests for the act's last 0.24, about 1.0 viewport-heights of the day act's
+ * 4.2. A hold lasts 0.3 of a window, about 0.35 viewport-heights.
  */
 const CARD_START = 0.06
 const CARD_STEP = 0.14
 const CARD_WINDOW = 0.28
 /**
- * The spotlight: a held card faces the camera at full scale with its centre at
- * `x` of the frame width and its height spanning `height` of the frame's, at
- * every aspect. It is fixed to the camera, so neither the day dolly nor the
- * lens shift moves or resizes a held card. At x 0.72 a held card covers card
- * 2's slot and the empty right end of the row, and from an aspect of 1.33 up
- * it clears the label of card 1 in its slot, which labels.ts would otherwise
- * hide. `in` and `out` are the fractions of a card's window at which it
- * reaches and leaves the spotlight.
+ * The spotlight: a held card faces the camera at full scale with its centre at `x` of the frame width and its
+ * height spanning `height` of the frame's, at every aspect. It is fixed to the camera, so neither the day dolly
+ * nor the lens shift moves or resizes a held card. At x 0.72 a held card covers card 2's slot and the empty right
+ * end of the row, and from an aspect of 1.33 up it clears the label of card 1 in its slot, which labels.ts would
+ * otherwise hide. `in` and `out` are the fractions of a card's window at which it reaches and leaves the
+ * spotlight.
  */
 const SPOT = { x: 0.72, height: 0.66, in: 0.3, out: 0.6 } as const
 /**
@@ -166,9 +135,9 @@ const SPOT = { x: 0.72, height: 0.66, in: 0.3, out: 0.6 } as const
  * it turns edge-on, so each card must have left its slot by the time the phone reaches it. Over the first half of
  * its fold a card moves `back` world units away from the camera, behind the phone, whose right half swings up to
  * 0.35 back as it turns, and it fades over `fade` of its fold. A card in front of the phone or of another card is
- * then opaque or under 5% opaque, and no card's plane cuts through the phone's. Folding from the right left Home in
- * its slot when the phone arrived, and the turning phone cut through it at full opacity. At a depth of 0.4 a fading
- * card still crossed in front of the receding phone.
+ * then opaque or under 5% opaque, and no card's plane cuts through the phone's. Folding from the right end leaves
+ * Home in its slot when the phone arrives, so the turning phone cuts through it, and a `back` of 0.4 lets a fading
+ * card cross in front of the phone.
  */
 const FOLD = { step: 0.1, span: 0.3, back: 0.5, fade: [0.45, 0.8] } as const
 /**
@@ -182,88 +151,63 @@ const FLIGHT = { peelUp: 0.1, peelToward: 0.14, peelTilt: 0.12, settleUp: 0.12, 
 /** Camera depth of a held card, world units: the depth at which the screen's full height spans SPOT.height of the frame. */
 const SPOT_DEPTH = (FOCAL * PHONE.sy) / SPOT.height
 /**
- * Day act local by which the phone has reached its station facing the camera
- * and the camera has settled. It is the moment card 0 reaches the spotlight,
- * so through every spotlight the phone and the camera are still and only the
+ * Day act local by which the phone has reached its station facing the camera and the camera has settled. It is the
+ * moment card 0 reaches the spotlight, so through every spotlight the phone and the camera are still and only the
  * cards move.
  */
 const DAY_FORM = CARD_START + SPOT.in * CARD_WINDOW
 /**
- * The narrow deck. Card i's window opens at DECK.start + i * DECK.step of the
- * day act and lasts DECK.window. Within it the card is centred from hold[0]
- * and starts to leave at hold[1], so it rests at the centre for 40% of its
- * window (about 0.5 viewport-heights), fully developed. It fades only over the
- * first and last `fade` of its window, while it is still clear of the receded
- * phone at the frame's edge, so it is opaque wherever it crosses the phone and
- * two screens never print through each other. The step is past 0.7 of the
- * window, so when the incoming card is halfway in (x 0.5) the outgoing one is
- * past x -0.49, and the two never overlap. `z` is the cards' depth, nearer the
- * camera than the receded phone, and `drop` lowers them below the phone's
- * line. At z -0.6 a held card spans about 59% to 70% of the frame height on a
- * 390 by 844 phone as the day camera pushes in, and the drop keeps its top
- * edge at least 3% of the height below the frame's, clear of the menu pill.
+ * The narrow deck. Card i's window opens at DECK.start + i * DECK.step of the day act and lasts DECK.window. Within
+ * it the card is centred from hold[0] and starts to leave at hold[1], so it rests at the centre for 40% of its
+ * window (about 0.5 viewport-heights), fully developed. It fades only over the first and last `fade` of its window,
+ * while it is still clear of the receded phone at the frame's edge, so it is opaque wherever it crosses the phone
+ * and two screens never print through each other. The step is past 0.7 of the window, so when the incoming card is
+ * halfway in (x 0.5) the outgoing one is past x -0.49, and the two never overlap.
+ *
+ * `z` is the cards' depth, nearer the camera than the receded phone, and `drop` lowers them below the phone's line.
+ * At z -0.6 a held card spans about 59% to 70% of the frame height on a 390 by 844 phone as the day camera pushes
+ * in, and the drop keeps its top edge at least 3% of the height below the frame's, clear of the menu pill.
  */
 const DECK = { start: 0.04, step: 0.22, window: 0.3, hold: [0.3, 0.7], fade: 0.12, z: -0.6, drop: 0.15 } as const
-/** Room gain in an act with a room, and the gain an act without one holds the previous room at. */
-const BACKDROP_GAIN = 0.9
-const HELD_GAIN = 0.3
 /**
- * Chapter progress over which a room change eases in from the start of the
- * act that makes it, capped at 70% of that act. At 0.0328, about 0.62
- * viewport-heights of 18.8, the swap ends at 0.147 of the day act (card 0's
- * hold starts at 0.144), 0.22 of the close, 0.47 of the hand and coach acts,
- * and 0.44 of the quiet act, so each act holds its whole room for most of its
- * span. A change to the total span must rescale it to keep those fractions.
+ * Story progress over which a room change eases in from the start of the act that makes it, capped at 70% of that
+ * act. At 0.0328, about 0.62 viewport-heights of 18.8, the swap ends at 0.147 of the day act (card 0's hold starts
+ * at 0.144), 0.22 of the close, 0.47 of the hand and coach acts, and 0.44 of the quiet act, so each act holds its
+ * whole room for most of its span. A change to the total span must rescale it to keep those fractions.
  */
-const ROOM_SWAP = 0.0328
+export const ROOM_SWAP = 0.0328
 /**
- * Act-local spans over which the room prints in from the page at the start
- * of the arrival and dissolves back into it in the close, so the stage pins
- * and unpins with nothing drawn but the copy. The composite prints and
- * dissolves the room cell by cell around the product, so both bracket the
- * product's own glyph phases: the phone forms from glyphs by 0.62 of the
- * arrival and the room has printed by 0.63. In the close the room holds with
- * the posed phone and the settled copy until 0.66, starts to dissolve just
- * before the phone does (0.69), and is gone at 0.95 with the phone's scatter,
- * which stops short of the unpin to cover the glide's lag (END_GLIDE_TIME in
- * TeardownCanvas.tsx). They are fractions of the acts, so a span change cannot
- * move them off the product's phases.
+ * Act-local spans over which the room prints in from the page at the start of the arrival and dissolves back into
+ * it in the close, so the stage pins and unpins with nothing drawn but the copy. The composite prints and dissolves
+ * the room cell by cell around the product, so both spans bracket the product's own glyph phases. The phone forms
+ * from glyphs by 0.62 of the arrival and the room has printed by 0.63. In the close the room holds with the posed
+ * phone and the settled copy until 0.66, starts to dissolve just before the phone does (0.69), and is gone at 0.95
+ * with the phone's scatter, which stops short of the unpin to cover the glide's lag (END_GLIDE_TIME in
+ * TeardownCanvas.tsx). The spans are fractions of the acts, so a span change cannot move them off the product's
+ * phases.
  */
 const ROOM_REVEAL = { inEnd: 0.63, out: [0.66, 0.95] } as const
 
-export interface Interaction {
-  /** Radians added to the phone's yaw by a drag. */
-  dragYaw: number
-  /** Pointer position over the stage, -1 to 1 on each axis, eased. 0 when the pointer is away or coarse. */
-  tiltX: number
-  tiltY: number
-}
-
 /**
- * How far the phone turns to face the pointer at the stage's edges, radians
- * (about 17 degrees of yaw and 10 of pitch), and how far it shifts toward it,
- * world units. Large enough that the frame, the glass, and the screen's
- * sheen visibly turn with the hand, so the phone reads as a solid object
- * that answers the visitor. The camera never follows the pointer.
+ * How far the phone turns to face the pointer at the stage's edges, radians (about 17 degrees of yaw and 10 of
+ * pitch), and how far it shifts toward it, world units. Enough that the frame, the glass, and the screen's sheen
+ * visibly turn with the pointer, so the phone reads as a solid object. The camera never follows the pointer.
  */
 const TILT = { yaw: 0.3, pitch: 0.17 } as const
 const POINTER_SHIFT = { x: 0.05, y: 0.035 } as const
 /**
- * The slow turn each act adds while its reveal holds, radians. It rises over
- * the act's second half as the visitor scrolls, always in one direction, and
- * eases back out during the next act's incoming transition, so every act
- * still lands on its designed pose and nothing swings back and forth. The day
- * and quiet acts hold still, since their cards and their silence carry the
- * motion, and so does proof, whose camera follows the code layer and would
+ * The slow turn each act adds while its reveal holds, radians. It rises over the act's second half as the visitor
+ * scrolls, always in one direction, and eases back out during the next act's incoming transition, so every act
+ * still lands on its designed pose and nothing swings back and forth. The day and quiet acts hold still, since
+ * their cards and their pause carry the motion, and so does proof, whose camera follows the code layer and would
  * swing with it while the visitor reads.
  */
 const HOLD_TURN: Readonly<Record<ActKey, number>> = { arrival: 0.12, hand: -0.1, day: 0, quiet: 0, glass: -0.12, proof: 0, coach: 0.1, close: -0.1 }
 
 /**
- * A textured plane. `right` and `up` are orthogonal and share one length,
- * the plane's scale, so a world point on it is center + right * u * halfW +
- * up * v * halfH for u and v in -1 to 1. The product renderer builds the
- * mesh matrix from them directly, which is how the day cards draw smaller.
+ * A textured plane. `right` and `up` are orthogonal and share one length, the plane's scale, so a world point on it
+ * is center + right * u * halfW + up * v * halfH for u and v in -1 to 1. The product renderer builds the mesh
+ * matrix from them directly, which is how the day cards draw smaller.
  */
 export interface PlanePose {
   center: Vec3
@@ -287,7 +231,7 @@ export interface Pose {
   gather: number
   /** 0 draws the product as glyphs, 1 as the real render. */
   decode: number
-  /** Chassis interior brightness, 0 to 1. */
+  /** How far the chassis interior is shown, 0 to 1. The product hides the internals below 0.01. */
   internals: number
   /** Scale on the scene's lights and environment, 1 normally. The proof close-up dims the lit body so the unlit code panel reads on its own. */
   bodyLight: number
@@ -296,9 +240,9 @@ export interface Pose {
   code: PlanePose
   cards: PlanePose[]
   /**
-   * `gain` is 1 at full room brightness. `glyphOnly` is 1 where the room is held as a glyph-only field, with the
-   * photograph under the glyphs faded out. `reveal` is 0 while no room is drawn at the chapter's edges and 1 once
-   * the room has printed in.
+   * The rooms and their blend, from backdropAt in stage/timeline.ts. `gain` is 1 at full room brightness.
+   * `glyphOnly` is 1 where an act without a room holds the previous room as a field of object outlines. `reveal` is
+   * 0 while no room is drawn at the story's edges and 1 once the room has printed in.
    */
   backdrop: { a: number; b: number; mix: number; gain: number; glyphOnly: number; reveal: number }
   coach: { amount: number; frame: number; pos: Vec3; scale: number }
@@ -306,7 +250,7 @@ export interface Pose {
 
 export interface RigInput {
   progress: number
-  windows: readonly ActWindow[]
+  windows: readonly ActWindow<ActKey>[]
   /** Backdrop index per act, in act order. Null holds the previous room as a dim glyph field. */
   backdrops: readonly (number | null)[]
   narrow: boolean
@@ -318,11 +262,6 @@ export interface RigInput {
   push?: number
 }
 
-/**
- * Milliseconds of the launch bump that answers the click opening the journey. TeardownCanvas plays the push as a
- * sine over this time, and Teardown holds Lenis for as long.
- */
-export const LAUNCH_MS = 800
 /** Fraction of its distance the camera moves toward the phone at a full launch push. */
 const LAUNCH_PUSH = 0.05
 /** Extra light on the lit body at a full launch push, as a fraction of its light. */
@@ -333,12 +272,6 @@ const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => [lerp(a[0], b[0], t), lerp(
 const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 const mul = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s]
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
-/** Quintic ease: zero velocity and zero acceleration at both ends, so a card leaves and lands without a jolt. */
-const smoother = (t: number) => {
-  const x = clamp01(t)
-  return x * x * x * (x * (x * 6 - 15) + 10)
-}
 /** Quadratic Bezier from a to b bending toward c. */
 const bezier = (a: Vec3, c: Vec3, b: Vec3, t: number): Vec3 => lerp3(lerp3(a, c, t), lerp3(c, b, t), t)
 
@@ -358,18 +291,17 @@ export function planePoint(plane: PlanePose, u: number, v: number): Vec3 {
 }
 
 /**
- * Where each act's finished state holds, as a fraction of the act, for the scroll locks. The arrival rests at
- * EDGE_HOLD (timeline.ts), where the home page's preview ends, so a launch lands on a rest.
+ * Where each act's finished state holds, as a fraction of the act, for the wheel detents. The arrival rests at
+ * EDGE_HOLD (stage/timeline.ts), where the home page's preview ends, so a launch lands on a rest.
  */
 const REST_LOCAL: Readonly<Record<ActKey, number>> = { arrival: 0.65, hand: 0.75, day: 0.9, quiet: 0.85, glass: 0.7, proof: 0.68, coach: 0.75, close: 0.6 }
 
 /**
- * Chapter progress values where a finished state holds, in order: one per
- * act, plus each day card's spotlight (wide) or centred deck hold (narrow)
- * before the day act's finished row. When the visitor pauses, the scroll
- * locks ease the page to the nearest one, so every section lands and holds.
+ * Story progress values where a finished state holds, in order: one per act, plus each day card's spotlight (wide)
+ * or centred deck hold (narrow) before the day act's finished row. Teardown.tsx passes them to useWheelDetent,
+ * which slows the wheel near each one.
  */
-export function restPoints(windows: readonly ActWindow[], narrow: boolean): number[] {
+export function restPoints(windows: readonly ActWindow<ActKey>[], narrow: boolean): number[] {
   const points: number[] = []
   for (const win of windows) {
     const at = (local: number) => win.start + (win.end - win.start) * local
@@ -385,32 +317,6 @@ export function restPoints(windows: readonly ActWindow[], narrow: boolean): numb
   return points
 }
 
-/**
- * Backdrop pair, dissolve, gain, and glyph-only amount for a progress. An act
- * without a room holds the nearest earlier room at HELD_GAIN. Every change
- * eases over ROOM_SWAP of progress from the start of the act that makes it,
- * or 70% of an act shorter than that allows, so each room's weight and the
- * gain are continuous across act boundaries. The indices a and b can
- * swap at a boundary, with mix compensating, so callers must not interpolate
- * a or b directly. Index -1 means no room, which happens only before the
- * first act that has one.
- */
-export function backdropAt<K extends string>(windows: readonly ActWindow<K>[], backdrops: readonly (number | null)[], progress: number, swap = ROOM_SWAP): { a: number; b: number; mix: number; gain: number; glyphOnly: number } {
-  const { index, local } = actAt(windows, progress)
-  const cur = backdrops[index] ?? null
-  const prev = index > 0 ? backdrops[index - 1] ?? null : cur
-  let held: number | null = null
-  for (let i = index - 1; i >= 0 && held === null; i--) held = backdrops[i] ?? null
-  const win = windows[index]
-  const s = ramp(local, 0, Math.min(0.7, swap / Math.max(1e-9, win.end - win.start)))
-  if (cur !== null && prev !== null) return { a: prev, b: cur, mix: prev === cur ? 1 : s, gain: BACKDROP_GAIN, glyphOnly: 0 }
-  if (cur !== null && held !== null) return { a: held, b: cur, mix: held === cur ? 1 : s, gain: lerp(HELD_GAIN, BACKDROP_GAIN, s), glyphOnly: 1 - s }
-  if (cur !== null) return { a: cur, b: cur, mix: 1, gain: BACKDROP_GAIN * s, glyphOnly: 0 }
-  if (held === null) return { a: -1, b: -1, mix: 1, gain: 0, glyphOnly: 1 }
-  if (prev !== null) return { a: held, b: held, mix: 1, gain: lerp(BACKDROP_GAIN, HELD_GAIN, s), glyphOnly: s }
-  return { a: held, b: held, mix: 1, gain: HELD_GAIN, glyphOnly: 1 }
-}
-
 export function poseAt(input: RigInput): Pose {
   const { progress: p, windows, narrow, aspect, interaction } = input
   const L = (key: ActKey) => localOf(windows, key, p)
@@ -420,13 +326,15 @@ export function poseAt(input: RigInput): Pose {
   const rise = (local: number, end = RAMP_END) => ramp(local, 0, end)
 
   // Each act's term is 0 before the act and complete after it, so the sums chain. The phone reaches the day row's
-  // station by DAY_FORM, as card 0 reaches the spotlight, and the quiet act folds the row away. The stack closes
-  // and the glass seats on the screen over the last 20% of the proof act, after the readout has rested, so the
-  // coach act opens on a whole phone. Its copy is fully opaque from 0.085 of the act, and no layer offset may
-  // remain by then. The code layer fades out over the first 8% of that close (codeOut) and only then do the
-  // screen and the glass light return (relit), so a screen and the code never print over each other. The screen
-  // returns opaque, as glyphs on its dark base, and resolves into the coach capture by 0.95 while the glass is
-  // still seating (boot), so the closed phone shows the sharp capture for the act's last 0.09 viewport-heights.
+  // station by DAY_FORM, as card 0 reaches the spotlight, and the quiet act folds the row away.
+  //
+  // The stack closes and the glass seats on the screen over the last 20% of the proof act, after the readout has
+  // rested, so the coach act opens on a whole phone. The coach copy is fully opaque from 0.085 of its act, so no
+  // layer offset may remain by then. The code layer fades out from 0.8 to 0.88 of the proof act (codeOut), and only
+  // then do the screen and the glass light return (relit), so a screen and the code never print over each other.
+  // The screen returns opaque, as glyphs on its dark base, and resolves into the coach capture by 0.95 while the
+  // glass is still seating (boot), so the closed phone shows the sharp capture for the act's last 0.09
+  // viewport-heights.
   const dayOut = rise(day, DAY_FORM) * (1 - rise(quiet, REVEAL_END))
   const seated = ramp(proof, 0.8, 1)
   const codeOut = ramp(proof, 0.8, 0.88)
@@ -434,8 +342,8 @@ export function poseAt(input: RigInput): Pose {
   const boot = ramp(proof, 0.9, 0.95)
   const explode = rise(glass, EXPLODE_END) * (1 - seated)
   // Proof hides the screen and the glass light by 0.1 of the act, so the code layer and the readout read clean
-  // from there to the stack's close at 0.8, about 1.26 viewport-heights. Over 0.2, Home's cards and chart line
-  // printed through the code at about 20%.
+  // from there to the stack's close at 0.8, about 1.26 viewport-heights. A slower fade, over 0.2, lets Home's
+  // cards and chart line print through the code.
   const proofDim = ramp(proof, 0, 0.1) * (1 - relit)
   const spread = narrow ? 0.75 : 1
 
@@ -480,14 +388,15 @@ export function poseAt(input: RigInput): Pose {
   const dayDist = narrow ? 2.5 : Math.max(2.2, (DAY_VIEW * FOCAL) / aspect)
   const reach = (dayDist * aspect) / FOCAL / DAY_VIEW
 
-  // The phone holds one height for the whole chapter. Its moves are the acts' deliberate ones (the day row, the
-  // coach aside, the narrow recede) and a small shift toward the pointer.
+  // The phone keeps one height through the story, except where the narrow coach act moves it down and aside. Its
+  // moves are the acts' deliberate ones (the day row, the coach aside, the narrow recede) and a small shift toward
+  // the pointer.
   const { index: actIndex, local: actLocal } = actAt(windows, p)
   let phonePos: Vec3 = [interaction.tiltX * POINTER_SHIFT.x, -interaction.tiltY * POINTER_SHIFT.y, 0]
   if (narrow) {
-    // The narrow day phone recedes behind the deck and returns through the quiet act.
-    // It finishes receding as card 0 settles at the centre (DECK.start plus the first 0.3 of its window), so the
-    // phone is still while the deck's cards hold in front of it.
+    // The narrow day phone recedes behind the deck and returns through the quiet act. It finishes receding as card
+    // 0 settles at the centre (DECK.start plus the first 0.3 of its window), so the phone is still while the deck's
+    // cards hold in front of it.
     phonePos = add(phonePos, [0, 0, 1.4 * rise(day, DECK.start + DECK.hold[0] * DECK.window) * (1 - rise(quiet, REVEAL_END))])
     // The coach phone recedes down and to the left, so the figure stands to its right clear of the screen.
     const aside = rise(coach) * (1 - rise(close))
@@ -527,8 +436,8 @@ export function poseAt(input: RigInput): Pose {
   // the Home capture's white text prints legibly over the code. The narrow day phone's screen goes dark behind
   // the deck for the same reason: it fades out while card 0 crosses onto it and is gone by card 0's hold, so the
   // phone is a dark body wherever the gap between two moving cards shows it. It lights up again as Community, the
-  // last card, leaves the centre, since no card follows it, so the deck ends on a lit phone. Released over the
-  // quiet act, it left a black display with a bright rim for about 200 px of scroll.
+  // last card, leaves the centre, since no card follows it, so the deck ends on a lit phone instead of a black
+  // display with a bright rim.
   const deckLast = DECK.start + 3 * DECK.step + DECK.hold[1] * DECK.window
   const deckDark = narrow ? ramp(day, DECK.start, DECK.start + DECK.hold[0] * DECK.window) * (1 - ramp(day, deckLast, 1)) : 0
   const screenOpacity = ramp(arrival, 0.15, 0.45) * (1 - proofDim) * (1 - deckDark)
@@ -603,12 +512,11 @@ export function poseAt(input: RigInput): Pose {
     }
     // Each card peels off the front of the screen, matching the phone's turn and size there, and travels to the
     // spotlight, where it faces the camera at full scale, developed, with its label under it. It stays hidden
-    // until its peel has lifted it about 10% of the way off the phone (0.06 of its window) and fades in by 0.2
-    // while it develops, so its glyph phase never prints as a dotted rectangle on the phone's face and is never
-    // an opaque glyph fill that reads as the screen tearing. After the hold it settles into its slot of the row
-    // at DAY_ROW.scale. The quiet act folds the row into the phone one card at a time (FOLD) while the phone returns
-    // to the centre, with develop held so a card never re-encodes. All four sliding home at once at half opacity
-    // crossed the phone and one another as translucent sheets.
+    // until 0.06 of its window, as the peel lifts it off the phone, and fades in by 0.2 while it develops, so its
+    // glyph phase never prints as a dotted rectangle on the phone's face or as an opaque glyph fill that looks like
+    // the screen tearing. After the hold it settles into its slot of the row at DAY_ROW.scale. The quiet act folds
+    // the row into the phone one card at a time (FOLD) while the phone returns to the centre, with develop held so
+    // a card never re-encodes.
     const s = CARD_START + i * CARD_STEP
     const wnd = clamp01((day - s) / CARD_WINDOW)
     const peelT = wnd / SPOT.in
@@ -625,7 +533,7 @@ export function poseAt(input: RigInput): Pose {
     const toSpot = bezier(front, add(lerp3(front, spot, 0.5), [0, FLIGHT.peelUp, -FLIGHT.peelToward]), spot, peel)
     const toSlot = bezier(spot, add(lerp3(spot, slot, 0.5), [0, FLIGHT.settleUp, 0]), slot, settle)
     const flight = wnd < SPOT.out ? toSpot : toSlot
-    // A held card turns toward the pointer at half the phone's reach, so the spotlight answers the hand too.
+    // A held card turns toward the pointer at half the phone's reach, so the spotlight responds to the pointer too.
     const facing = -interaction.tiltX * TILT.yaw * 0.5
     const cardYaw = lerp(lerp(lerp(yaw, facing, peelTurn), -DAY_ROW.arcYaw * step, settleTurn), yaw, home)
     const tip = FLIGHT.peelTilt * Math.sin(Math.PI * peel) * (1 - settle) + FLIGHT.settleTilt * Math.sin(Math.PI * settle)
@@ -638,20 +546,20 @@ export function poseAt(input: RigInput): Pose {
     return plane(center, mul(b.right, scale), mul(b.up, scale), PHONE.sx, PHONE.sy, PHONE.sRadius, develop, opacity, key)
   })
 
-  const bd = backdropAt(windows, input.backdrops, p)
+  const bd = backdropAt(windows, input.backdrops, p, ROOM_SWAP)
   // The coach figure draws from 0.12 of its act, on the whole phone the proof act closed, while the phone moves
   // aside, and is gone a tenth into the close, so its head ring and limbs never ghost over the evening room as it
   // swaps in.
   const coachDraw = ramp(coach, 0.12, 0.45)
   const coachAmount = coachDraw * (1 - ramp(close, 0, 0.1))
-  // The product forms by 0.62 of the arrival, about 0.9 viewport-heights of scroll, and holds. The reassembled phone
-  // then turns to its close pose by half the close and rests there, with the copy settled from 0.4 (CLOSE_SETTLE in
-  // timeline.ts) and the evening room whole from 0.22 (ROOM_SWAP) until 0.66 (ROOM_REVEAL), so the finished close
-  // holds for about 0.45 viewport-heights. The dissolve runs from 0.69 to 0.91 of the act and the scatter ends at
-  // 0.95, about 0.14 viewport-heights before the stage unpins, which covers the glide's lag behind a fast wheel
-  // (END_GLIDE_TIME in TeardownCanvas.tsx) so no loose characters outlive the chapter. The gather reverses behind
-  // the dissolve so the characters drift apart instead of holding a phone-shaped block. Both phases ease on the
-  // quintic, so the characters start drifting slowly and settle into place, or leave it, without a jolt.
+  // The product forms from 0.1 to 0.62 of the arrival, about 0.9 viewport-heights of scroll, and holds. In the
+  // close the reassembled phone turns to its close pose by half the act and rests there, with the copy settled from
+  // 0.4 (CLOSE_SETTLE in stage/timeline.ts) and the evening room whole from 0.22 (ROOM_SWAP) until 0.66
+  // (ROOM_REVEAL), so the finished close holds for about 0.45 viewport-heights. The dissolve runs from 0.69 to 0.91
+  // of the act and the scatter ends at 0.95, about 0.14 viewport-heights before the stage unpins, which covers the
+  // glide's lag behind a fast wheel (END_GLIDE_TIME in TeardownCanvas.tsx), so no loose characters remain after the
+  // stage unpins. The gather reverses behind the dissolve so the characters drift apart instead of holding a
+  // phone-shaped block. Both phases ease on the quintic, so the characters start and settle without a jolt.
   const decode = smoother(ramp(arrival, 0.1, 0.62)) * (1 - smoother(ramp(close, 0.69, 0.91)))
   const gather = smoother(ramp(arrival, 0, 0.5)) * (1 - smoother(ramp(close, 0.72, 0.95)))
 
@@ -671,8 +579,7 @@ export function poseAt(input: RigInput): Pose {
     code,
     cards,
     // The room prints in from the page over ROOM_REVEAL's opening span and dissolves back into it over its closing
-    // span, so the stage pins and unpins with nothing drawn but the copy, and the chapter ends on the copy against
-    // the page.
+    // span, so the stage pins and unpins with nothing drawn but the copy.
     backdrop: {
       ...bd,
       reveal: ramp(arrival, 0, ROOM_REVEAL.inEnd) * (1 - ramp(close, ROOM_REVEAL.out[0], ROOM_REVEAL.out[1])),
@@ -681,7 +588,7 @@ export function poseAt(input: RigInput): Pose {
     // at 0.12 of the act and landing at 0.45, when it is fully drawn. The wide station at x 0.66 keeps the arms
     // clear of the receding phone. At 390 by 844 the narrow figure at scale 0.53 and x 0.3 keeps both wrists at
     // least 12 CSS px outside the receded phone and the far wrist's ring inside the frame's right edge when the
-    // arms are level. At 0.7 the near wrist sat inside the phone's top right corner and the far one off the frame.
+    // arms are level.
     coach: {
       amount: coachAmount,
       frame: coach * input.poseFrames,
@@ -719,6 +626,24 @@ export function projectRect(pose: Pose, rect: WorldRect, aspect: number): { left
     out.bottom = Math.max(out.bottom, at.y)
   }
   return out
+}
+
+/** Each day card of `pose` in stage px, in story order. */
+export function cardShots(pose: Pose, aspect: number, width: number, height: number): CardShot[] {
+  return pose.cards.map((card) => {
+    // Measured along the card's own up axis, so a card that tips or turns in flight keeps its label under it.
+    const upLength = Math.hypot(card.up[0], card.up[1], card.up[2]) || 1
+    const drop = (card.halfH * LABEL_DROP) / upLength
+    const anchor = projectPoint(pose, [card.center[0] - card.up[0] * drop, card.center[1] - card.up[1] * drop, card.center[2] - card.up[2] * drop], aspect)
+    const rect = projectRect(pose, card, aspect)
+    return {
+      anchor: anchor && { x: anchor.x * width, y: anchor.y * height },
+      rect: rect && { left: rect.left * width, top: rect.top * height, right: rect.right * width, bottom: rect.bottom * height },
+      depth: rect?.depth ?? Infinity,
+      develop: card.develop,
+      opacity: card.opacity,
+    }
+  })
 }
 
 /** World position of a callout anchor on its surface. */

@@ -1,7 +1,7 @@
 /**
  * The contract between the Journey section's engine (RolesSection, RolesStage) and one role: its story (copy, acts,
- * poster) and its scene module (the role's 3D world posed for a frame). The engine owns the rows, the journey view,
- * the renderer, the glyph composite, and the copy. A scene owns its world.
+ * poster) and its scene module, which poses the role's 3D world for a frame. The engine owns the rows, the journey
+ * view, the renderer, the glyph composite, and the copy. A scene owns only its world.
  */
 import type * as THREE from 'three'
 
@@ -28,15 +28,15 @@ export interface RoleAct {
 export interface RoleStory {
   /** The portfolio.json experience id, also the journey path segment. */
   id: string
-  /** The role's acts, at least the arrival and a close. The first act's first line is never shown. */
+  /** The role's acts, at least the arrival and a close. The first act's first line is the journey's title. */
   acts: RoleAct[]
-  /** Per act, the local at which its finished state rests, for the wheel detents. */
+  /** Per act, the local progress at which its finished state rests. The wheel detents sit there. */
   restLocal: number[]
   /** Labels the scene's panels carry, in panel order. */
   panels: string[]
   links: { label: string; href: string }[]
   credit?: string
-  /** The linear colour of the glyphs the world forms from and dissolves into. The role's accent when unset. */
+  /** The linear colour of the glyphs the world forms from and dissolves into. Defaults to the role's accent. */
   look?: { tint?: readonly [number, number, number] }
   /** A still of the island for reduced motion and the WebGL fallback. */
   poster: { src: string; alt: string }
@@ -77,8 +77,10 @@ export interface IslandFrame {
   /** Width over height of the rectangle the island draws into. */
   aspect: number
   narrow: boolean
-  /** Seconds since the stage started, and since the last frame. */
-  time: number
+  /**
+   * Seconds since the last drawn frame, at most 0.1, for easing. The frame carries no clock, because a world moves
+   * only with the scroll, the pointer, or a choice.
+   */
   dt: number
 }
 
@@ -93,17 +95,15 @@ export interface IslandPanel {
 }
 
 /**
- * A scene may return the same IslandOutput object, with its Map and vectors, every frame: the stage reads it within
+ * A scene may return the same IslandOutput object, with its Map and vectors, every frame. The stage reads it within
  * the frame that produced it and keeps no reference.
  */
 export interface IslandOutput {
   /** World points for callout leaders, by anchor key. */
   anchors: Map<string, THREE.Vector3 | null>
   panels: IslandPanel[]
-  /** World points spanning what the island shows, for the phone layout's copy floor under the lowest of them. */
+  /** World points spanning what the island shows. The phone layout starts its copy below the lowest of them. */
   bounds: THREE.Vector3[]
-  /** Unused since the journey's composite became the chapters'. Kept so scenes need not change. */
-  focusY: number
   /** True while motion the pointer, a click, or a choice started is still settling, so the loop keeps drawing. */
   busy: boolean
   /** True once the textures and data the current pose shows are ready. */
@@ -112,7 +112,9 @@ export interface IslandOutput {
 
 export interface IslandContext {
   renderer: THREE.WebGLRenderer
-  /** Loads an sRGB mipmapped texture through the stage's upload queue. `failed` turns true if it cannot load. */
+  /**
+   * Loads an sRGB texture, once per source. `ready` turns true once it is uploaded, and `failed` if it cannot load.
+   */
   load(src: string): { texture: THREE.Texture; ready: boolean; failed: boolean }
   /** Asks for another frame, for a scene whose state changed outside update. */
   invalidate(): void
@@ -121,22 +123,25 @@ export interface IslandContext {
    * Resolves once its programs are ready. An object added to the scene before then stalls its first frame.
    */
   compile(object: THREE.Object3D): Promise<void>
-  /** Seconds on IslandFrame.time's clock at this moment, for a press or a command between frames. */
-  now(): number
   story: RoleStory
-  facts: RoleFacts
 }
 
 export interface IslandScene {
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   update(frame: IslandFrame): IslandOutput
-  /** A press at a pointer in the island rectangle's normalised device coordinates. Returns true if it was taken. */
+  /**
+   * Handles a press at a point in the island rectangle's normalised device coordinates. Returns true if the scene
+   * used it, in which case the press starts no drag.
+   */
   press?(ndc: { x: number; y: number }): boolean
   command?(name: string, value: string): void
   /** Resolves once what the scene prepares after its factory returns (its print) is ready. The stage waits for it. */
   prepared?: Promise<void>
-  /** Frees storage the scene can draw again, such as its shadow map. The stage calls it while the scene is far away. */
+  /**
+   * Frees storage the scene can draw again, such as its shadow map. The stage calls it after priming the scene and
+   * while the scene is far from the viewport.
+   */
   release?(): void
   dispose(): void
 }

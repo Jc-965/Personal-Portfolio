@@ -2,17 +2,20 @@
  * MyCommunity's scene. The centrepiece is a paper trail map, folded in half and then in a five-panel accordion,
  * printed on two canvas textures: a kraft cover outside and a topographic map inside. The vertex shader hinges
  * every panel at its crease and the top half at the half fold, so the map opens panel by panel with the scroll and
- * lies flat. Its printed contours then rise into the land they describe: one baked heightmap draws the contours in
- * the fragment shader and displaces the plane in the vertex shader, so the paper becomes the relief, layer by layer
- * from the valleys up. Pointing at the land traces the contour at that height. Troop pins drop onto the land as
- * the app's map markers (red, and azure for the signed-in leader's own troop), and the reader switches between the
- * three camera moves MapFragment makes. The app's screens then spring up out of the land as trailhead signs, which
- * the pointer brings forward. The close sinks the land and folds the map shut. Troop names and places are decorative.
+ * lies flat. One baked heightmap then draws the printed contours in the fragment shader and displaces the plane in
+ * the vertex shader, so the paper rises into the relief it describes, layer by layer from the valleys up. Pointing
+ * at the land traces the contour at that height.
+ *
+ * Troop pins drop onto the land as the app's map markers (red, and azure for the signed-in leader's own troop), and
+ * the troop choices switch between the three camera moves of the app's MapFragment. The app's screens then spring
+ * up out of the land as trailhead signs, which the pointer brings forward. The close sinks the land and folds the
+ * map shut. Troop names and places are decorative.
  */
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { whenIdle } from '../../../utils/whenIdle'
 import type { ChapterScene, SceneFactory, SceneFrame, SceneOutput, ScenePanel } from '../types'
+import { clamp01, ease, ramp, smoother } from './math'
 
 /** The sheet in world units: W wide and D tall, PANELS accordion panels across, one half fold along y = 0. */
 const W = 3.4
@@ -45,7 +48,7 @@ const STREAM: readonly UV[] = [[0.5, 0.66], [0.45, 0.57], [0.4, 0.5], [0.33, 0.4
 /**
  * Decorative troops in map uv, in the story's panel order. No real troop data is shown. OWN is the signed-in
  * leader's troop, drawn azure as MapFragment draws it (BitmapDescriptorFactory.HUE_AZURE). HINT is the red pin the
- * hover callout points at.
+ * troops act's callout points at.
  */
 const TROOPS: readonly UV[] = [[0.6, 0.6], [0.46, 0.5], [0.27, 0.25], [0.29, 0.6], [0.8, 0.68], [0.84, 0.3], [0.42, 0.75], [0.62, 0.27]]
 const OWN = 1
@@ -69,10 +72,11 @@ const PIN_DROP = 0.9
 type Mode = 'many' | 'one' | 'none'
 const MODES: readonly Mode[] = ['many', 'one', 'none']
 /**
- * The paper fades out from the first to the second fraction: of the width on wide stages, where the copy rail
- * ends near 0.41 and the fitted views start at 0.44, and of the height from the top on phones, where the copy
- * starts under FLOOR_NDC. Only a view zoomed or panned past its fit (one troop, a picked pin) reaches it, and
- * there the fade widens to `soft` so the land falls off into the dark instead of ending at an edge.
+ * The paper fades out between the two fractions, so it never draws under the copy. On wide stages they are
+ * fractions of the width, where the copy rail ends near 0.41 and the fitted views start at 0.44. On phones they
+ * are fractions of the height from the top, where the copy starts below FLOOR_NDC. Only a view zoomed or panned
+ * past its fit (one troop, a picked pin) reaches the fade, and there it widens to `soft` so the land fades
+ * gradually into the dark.
  */
 const GUARD = { wide: { tight: [0.4, 0.45], soft: [0.36, 0.53] }, narrow: { tight: [0.5, 0.57], soft: [0.47, 0.62] } } as const
 /** On phones the copy floor sits at this NDC height for every pose, the bottom of the region the views fit into. */
@@ -87,18 +91,11 @@ const CAMERA_RATE = 3.6
 /** Extra camera distance at the middle of a move between modes, so the camera rises and comes back down. */
 const ARC = { wide: 2.6, narrow: 4 }
 
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
-const ramp = (t: number, a: number, b: number) => clamp01((t - a) / Math.max(1e-9, b - a))
-const smoother = (t: number) => {
-  const x = clamp01(t)
-  return x * x * x * (x * (x * 6 - 15) + 10)
-}
+/** GLSL's smoothstep, so elevation() matches its copy in PAPER_VERTEX. */
 const smoothstep = (a: number, b: number, t: number) => {
   const x = ramp(t, a, b)
   return x * x * (3 - 2 * x)
 }
-/** Eases `from` toward `to` with time constant `tc` seconds, landing on it once within 1e-4. */
-const ease = (from: number, to: number, dt: number, tc: number) => (Math.abs(to - from) < 1e-4 ? to : from + (to - from) * (1 - Math.exp(-dt / tc)))
 /** The standard ease-out bounce, 0 to 1, for a pin's drop. */
 function bounce(t: number) {
   const n = 7.5625
@@ -158,6 +155,7 @@ const HILLS: readonly (readonly [number, number, number, number, number, number]
   [0.13 * W, 0.74 * D, 0.25, 0.25, 0, 0.42],
   [0.52 * W, 0.86 * D, 0.55, 0.15, 0.05, 0.42],
 ]
+/** Positive inside the lake, with noise along its shore. */
 const lakeField = (u: number, v: number) => {
   const du = (u - LAKE.at[0]) / LAKE.r[0]
   const dv = (v - LAKE.at[1]) / LAKE.r[1]
@@ -211,15 +209,15 @@ function bakeTerrain(): Terrain {
   return { heights, woods }
 }
 
-/** H at map uv, bilinear between cell centres with the edge clamped, as the GPU samples the height texture. */
 let baked: Terrain | null = null
 /**
- * bakeTerrain's result, which nothing writes to after the bake. Every mount reads the same land, so the bake runs
- * once, in an idle period after this module loads, and not inside the scene's build.
+ * The baked land, which every mount shares and nothing writes to after the bake. It bakes once, in an idle period
+ * after this module loads, so the scene's build normally finds it ready.
  */
 const bakedTerrain = () => (baked ??= bakeTerrain())
 whenIdle(() => { bakedTerrain() }, 3000)
 
+/** H at map uv, bilinear between cell centres with the edge clamped, as the GPU samples the height texture. */
 function heightAt(terrain: Terrain, u: number, v: number) {
   const x = Math.min(GRID_W - 1, Math.max(0, u * GRID_W - 0.5))
   const y = Math.min(GRID_H - 1, Math.max(0, v * GRID_H - 0.5))
@@ -290,7 +288,7 @@ varying vec2 vUv;
 varying vec3 vNormal;
 varying vec3 vWorld;
 
-// elevation() in mycommunity.ts, the layered rise.
+// The layered rise, as elevation() in mycommunity.ts computes it.
 float elevation(float h) {
   float z = 0.0;
   for (int k = 0; k < ${LEVELS}; k++) {
@@ -319,7 +317,7 @@ void main() {
     float ey = elevation(texture2D(uHeight, uv + vec2(0.0, uTexel.y)).r) - elevation(texture2D(uHeight, uv - vec2(0.0, uTexel.y)).r);
     n = normalize(vec3(-ex / (2.0 * uTexel.x * ${glsl(W)}), -ey / (2.0 * uTexel.y * ${glsl(D)}), 1.0));
   }
-  // foldPoint() in mycommunity.ts: the half fold, then the creases outermost first.
+  // The fold, as foldPoint() in mycommunity.ts: the half fold, then the creases outermost first.
   if (position.y > 1e-4) {
     float c = cos(uLid);
     float s = sin(uLid);
@@ -411,8 +409,9 @@ void main() {
   // Valleys of the raised land take less sky, so the relief keeps its depth where the key light is flat.
   float occlusion = 1.0 - 0.3 * uRaised * front * step(0.004, h) * (1.0 - smoothstep(0.0, 0.55, h));
   vec3 lit = albedo * (hemi * occlusion + uKeyColor * key + uLampColor * lamp) * uLight;
-  // A faint light from the reader's side keeps a face turned away from the key (the half fold as it stands) readable,
-  // and paper takes a little more light at grazing angles, so an edge-on panel still reads against the dark room.
+  // A faint light from the viewer's side keeps a face turned away from the key (the half fold as it stands)
+  // readable. Paper also takes a little more light at grazing angles, so an edge-on panel still reads against the
+  // dark room.
   float facing = max(dot(n, view), 0.0);
   lit += albedo * (vec3(0.16, 0.13, 0.1) * facing + uKeyColor * pow(1.0 - facing, 3.0) * 0.1) * uLight;
   lit += GLOW * front * (contour * index * uGlow * 0.45 + rising * 1.6 + probe * 2.0);
@@ -472,7 +471,7 @@ function paintFront(canvas: HTMLCanvasElement, terrain: Terrain) {
   g.save()
   g.fillStyle = INK.paper
   g.fillRect(0, 0, cw, ch)
-  // Large soft stains, so the sheet reads as handled paper and not a flat fill.
+  // Large soft stains, so the sheet looks handled.
   for (let s = 0; s < 7; s++) {
     const gx = hash(s, 3, 5) * cw
     const gy = hash(s, 4, 5) * ch
@@ -644,10 +643,10 @@ function paintFront(canvas: HTMLCanvasElement, terrain: Terrain) {
 }
 
 /**
- * The outside of the sheet. The folded-over half's outside shows when the sheet is shut or half open, and it turns
- * PI about the half fold to get there, so its five panels are drawn upright on their own canvas and then set into
- * the top half of this one turned 180 degrees. Panel 0 is the cover, then the legend, the troop record, the
- * service list, and the news tab, all from the app.
+ * The outside of the sheet. The folded-over half's outside shows while the sheet is shut or half open, after a
+ * turn of PI about the half fold. Its five panels are therefore drawn upright on their own canvas and set into the
+ * top half of this one turned 180 degrees. Panel 0 is the cover, then the legend, the troop record, the service
+ * list, and the news tab, all from the app.
  */
 function paintBack(canvas: HTMLCanvasElement) {
   const g = canvas.getContext('2d')
@@ -922,8 +921,8 @@ const createScene: SceneFactory = (ctx) => {
   const frontTexture = printTexture(frontCanvas)
   const backTexture = printTexture(backCanvas)
   let disposed = false
-  // The theme's faces arrive after the scene is built, so the prints are painted again once the stylesheet's
-  // faces are known and loaded. The poll stops after 6 s and leaves the fallback faces.
+  // The theme's fonts usually arrive after the scene is built, so the prints are painted again once the
+  // stylesheet's faces are known and loaded. The poll gives up after 6 s and leaves the fallback faces.
   const repaint = async () => {
     for (let tries = 0; tries < 12 && !disposed; tries++) {
       const known = Array.from(document.fonts).some((face) => face.family.replace(/"/g, '') === 'Big Shoulders Stencil Display')
@@ -978,7 +977,7 @@ const createScene: SceneFactory = (ctx) => {
   const paperMaterial = new THREE.ShaderMaterial({ vertexShader: PAPER_VERTEX, fragmentShader: PAPER_FRAGMENT, uniforms: paperUniforms, side: THREE.DoubleSide, blending: THREE.NoBlending })
   const paperGeometry = new THREE.PlaneGeometry(W, D, SEG_X, SEG_Y)
   const paper = new THREE.Mesh(paperGeometry, paperMaterial)
-  // The vertex shader moves every vertex, so the plane's own bounds say nothing about where it draws.
+  // The vertex shader moves every vertex, so the plane's own bounds do not cover where it draws.
   paper.frustumCulled = false
   const sheet = new THREE.Group()
   sheet.add(paper)
@@ -1035,7 +1034,7 @@ const createScene: SceneFactory = (ctx) => {
   const weights: Record<Mode, Spring> = { many: { value: 1, velocity: 0 }, one: { value: 0, velocity: 0 }, none: { value: 0, velocity: 0 } }
   /** A pin the reader clicked, which the camera centres on, and the eased pan toward it in world x and z. */
   let picked = -1
-  const pan = { x: { value: 0, velocity: 0 } as Spring, z: { value: 0, velocity: 0 } as Spring }
+  const pan: Record<'x' | 'z', Spring> = { x: { value: 0, velocity: 0 }, z: { value: 0, velocity: 0 } }
   /** A sign a tap holds forward on a touch screen, where there is no hover. */
   let held = -1
   const probe = { u: 0, v: 0, h: 0, on: 0 }
@@ -1132,7 +1131,7 @@ const createScene: SceneFactory = (ctx) => {
     if (!found) cached.set(cacheKey, (found = build()))
     return found
   }
-  /** The pins' view, as newLatLngBounds: the whole map with every pin on it inside the region. */
+  /** The pins' view, as the app's newLatLngBounds fit: the whole map with every pin on it inside the region. */
   const manyPose = (aspect: number) => once('many', aspect, () => {
     const points = [...mapPoints, ...pins.map((pin) => pin.ground.clone().setY(pin.ground.y + PIN_H * 1.35))]
     return fitView(points, { x: 0, y: 0.12, z: 0, dist: 8, elev: 0.85, az: 0, ...lens() }, aspect, narrow ? FIT_PAD.narrow : FIT_PAD.wide)
@@ -1450,7 +1449,6 @@ const createScene: SceneFactory = (ctx) => {
       hit,
       panels,
       bounds,
-      bodyLight: flare,
       busy,
       ready: signs.every((sign) => !sign.group.visible || sign.art.ready),
     }

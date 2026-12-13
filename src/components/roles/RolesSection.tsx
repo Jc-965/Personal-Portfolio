@@ -2,8 +2,8 @@ import { memo, useCallback, useEffect, useRef, useState, type CSSProperties } fr
 import portfolio from '../../content/portfolio.json'
 import { ROLE_STORIES } from '../../content/roles'
 import { savesData, whenIdle, whenQuiet } from '../../utils/whenIdle'
-import { prefersReduced } from '../chapter/dom'
-import type { RoleEntry, RolesStage, StageFrame } from './RolesStage'
+import { prefersReduced } from '../stage/dom'
+import type { Rect, RoleEntry, RolesStage, StageFrame } from './RolesStage'
 import RoleJourney, { type RoleJourneyHandle } from './RoleJourney'
 import type { RoleFacts } from './types'
 import { LEAVE_MS } from './timing'
@@ -15,13 +15,13 @@ const BOOT_MARGIN = '150% 0px'
 const RELEASE_MARGIN = '350% 0px'
 
 const ROLES: RoleEntry[] = portfolio.experiences.map((experience) => {
-  const { id, company, role, track, period, location, status, summary, stack, accent } = experience as RoleFacts & { status?: string }
+  const { id, company, role, track, period, location, status, summary, stack, accent } = experience as RoleFacts
   return { story: ROLE_STORIES[id], facts: { id, company, role, track, period, location, status, summary, stack, accent } }
 }).filter((entry) => !!entry.story)
 const IDS = ROLES.map((r) => r.story.id)
 const BY_ID = new Map(ROLES.map((r) => [r.story.id, r]))
 const STOPS = ROLES.map((r) => ({ id: r.story.id, company: r.facts.company, accent: r.facts.accent }))
-/** A role with no choice made yet. One object, so the journey's props do not change between renders. */
+/** A role with no choice made yet. One shared object, so the memoized journey's props stay equal between renders. */
 const NO_CHOICES: Readonly<Record<string, string>> = {}
 const titleOf = (id: string) => `${BY_ID.get(id)?.facts.company ?? 'Journey'} · Jesse Chen`
 /** The longest the stage chunk's request waits for an idle period after the load event, ms. */
@@ -32,8 +32,8 @@ const QUIET_SETTLE = 2200
 const QUIET_REACH = 3.4
 
 /**
- * Records a User Timing measure from `start` (a performance.now() value) to now. It is local because gpu.ts's
- * `timed` would pull three.js into this section's chunk.
+ * Records a User Timing measure from `start` (a performance.now() value) to now. Importing gpu.ts's `timed` would
+ * pull three.js into this section's chunk.
  */
 const timed = (name: string, start: number) => {
   try {
@@ -49,14 +49,14 @@ type Mode = 'gl' | 'static'
  * The Journey section: every role as a stop on one path, its copy on the left and its live island on the right,
  * and the open role's journey in place of the rows. One shared stage (RolesStage) draws every island. It boots as
  * the section nears, is released when the section is far, and stays up while a journey is open. Under reduced
- * motion, or without WebGL, rows show each role's poster and journeys stack their acts.
+ * motion, or without WebGL, the rows show each role's poster and a journey stacks its acts.
  */
 function RolesSection() {
   const rootRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<RolesStage | null>(null)
   const slotsRef = useRef(new Map<string, HTMLElement>())
-  const fromRef = useRef<{ left: number; top: number; width: number; height: number } | null>(null)
+  const fromRef = useRef<Rect | null>(null)
   const trackRef = useRef<HTMLElement | null>(null)
   const journeyStageRef = useRef<HTMLDivElement | null>(null)
   const journeyRef = useRef<RoleJourneyHandle>(null)
@@ -65,10 +65,10 @@ function RolesSection() {
   const [booted, setBooted] = useState(false)
   /** Roles whose island failed to load, build, or compile, which show their poster in the slot instead. */
   const [broken, setBroken] = useState<ReadonlySet<string>>(() => new Set())
-  /** The visitor's journey choices by role, then by command. The worlds hold the same choices until the stage goes. */
+  /** The visitor's journey choices by role, then by command. The worlds keep them until the stage is released. */
   const [choices, setChoices] = useState<Readonly<Record<string, Record<string, string>>>>({})
 
-  const attach = useCallback((id: string, from: { left: number; top: number; width: number; height: number } | null) => {
+  const attach = useCallback((id: string, from: Rect | null) => {
     const stage = stageRef.current
     const track = trackRef.current
     const journeyStage = journeyStageRef.current
@@ -110,8 +110,8 @@ function RolesSection() {
     return () => query.removeEventListener('change', onChange)
   }, [])
 
-  // The stage's chunk carries three.js. It is requested in an idle period after the load event, so the boot below
-  // starts from a module the browser already holds. The request creates no stage and builds nothing.
+  // The stage's chunk carries three.js. Request it in an idle period after the load event, so the boot below starts
+  // from a module the browser already holds. The request creates no stage and builds nothing.
   useEffect(() => {
     if (mode !== 'gl' || savesData()) return
     let cancel: (() => void) | null = null
@@ -126,21 +126,22 @@ function RolesSection() {
     }
   }, [mode])
 
-  // The stage boots once the section is within BOOT_MARGIN and the page has been scrolled, or at once on a journey
-  // page. It also boots when the page has gone quiet after loading (whenQuiet) with the section within QUIET_REACH,
-  // which is the case at the top of the page. The quiet boot lets the stage build the nearest worlds while the
-  // visitor is still on the hero, so the first scroll into the section meets worlds that are ready. A boot during
-  // the page's entrance would compete with it.
-  // The stage is released when the section is beyond RELEASE_MARGIN with no journey open. A project's journey hides
-  // the section, which leaves it without a box and reads as far. The stage is kept through that journey, since
-  // dropping it costs a teardown on open and a full boot on close, and the distance is taken again when it closes.
+  // Boot the stage once the section is within BOOT_MARGIN and the page has been scrolled, or at once on a journey
+  // page. It also boots once the page has gone quiet after loading (whenQuiet) with the section within QUIET_REACH,
+  // which is the case at the top of the page. The quiet boot builds the nearest worlds while the visitor is still on
+  // the hero, so the first scroll into the section finds them ready. A boot during the page's entrance would compete
+  // with it.
+  // Release the stage when the section is beyond RELEASE_MARGIN with no journey open. A project's journey hides the
+  // section, which leaves it without a box, and the far observer then reports it as far. The stage is kept through
+  // that journey, since dropping it costs a teardown on open and a full boot on close. The distance is measured again
+  // when the journey closes.
   useEffect(() => {
     const root = rootRef.current
     if (!root || mode !== 'gl') return
     const page = document.documentElement
     let pageWatch: MutationObserver | null = null
     let intersecting = false
-    // Once near, a scroll event skips the scrollY read, which forces a layout after a frame's style writes.
+    // Once near, a scroll event skips the scrollY read, which would force a layout after a frame's style writes.
     let isNear = false
     let live = true
     const check = () => {
@@ -305,7 +306,7 @@ function RolesSection() {
           story={opened.story}
           facts={opened.facts}
           roles={STOPS}
-          // A world that failed has no picture to scroll, so its journey reads as the static page with its poster.
+          // A role whose world failed shows the static journey with its poster.
           isStatic={isStatic || broken.has(opened.story.id)}
           trackRef={trackRef}
           stageRef={journeyStageRef}

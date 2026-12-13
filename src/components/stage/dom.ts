@@ -1,7 +1,7 @@
 /**
- * The value last written to each element's inline style property or attribute by setStyle. A chapter's overlay
- * and copy ride rewrite every act, label, and leader each frame, and most of them have not moved, so only changed
- * values reach the DOM. Nothing else writes these properties, which keeps the cache true.
+ * The value last written to each element's inline style property or attribute by setStyle. A stage's overlay and
+ * copy ride rewrite every act, label, and leader each frame, and most of them have not moved, so only changed
+ * values reach the DOM. The cache is correct only while nothing else writes these properties.
  */
 const written = new WeakMap<Element, Map<string, string>>()
 

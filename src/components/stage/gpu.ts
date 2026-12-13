@@ -1,6 +1,7 @@
 /**
- * GPU plumbing every chapter renderer shares: the ImageBitmap decode probe, program link checks, the studio
- * environment map, and the product render target the composite reads.
+ * WebGL helpers shared by the stage renderers (TeardownCanvas, ChapterCanvas, and RolesStage): the ImageBitmap
+ * decode probe, program link checks and pipeline priming, the studio environment map that every stage shares, and
+ * the product render target the composite reads.
  */
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -15,7 +16,7 @@ let flipProbe: Promise<boolean> | null = null
 
 /**
  * Resolves true where createImageBitmap honours BITMAP_OPTIONS' flip. A browser that ignored imageOrientation
- * would draw every screen and room upside down, so where the probe fails a chapter keeps image elements.
+ * would draw every screen and room upside down, so where the probe fails a stage decodes through image elements.
  */
 export function bitmapsFlip(): Promise<boolean> {
   flipProbe ??= (async () => {
@@ -64,12 +65,12 @@ export const linked = (program: unknown) => (program as { isReady?: () => boolea
 const LINK_POLLS = 120
 
 /**
- * Returns a poll that is true once every program submitted to `renderer` before this call can be used without a
- * wait. The caller creates it right after the last compile() of a batch. With KHR_parallel_shader_compile the poll
- * reads each program's completion status. Firefox on macOS lacks the extension, and there a program's first use
- * waits for every link queued ahead of it (220 ms for 24 materials, measured). The poll then reads a fence placed
- * after the links in the command stream, which answers without a wait. The fence is used only without the
- * extension, because fenceSync itself waits for the queue in WebKit.
+ * Returns a poll that turns true once every program submitted to `renderer` before this call can be used without a
+ * wait. Create it right after the last compile() of a batch. With KHR_parallel_shader_compile the poll reads each
+ * program's completion status. Firefox on macOS lacks the extension, and there a program's first use waits for
+ * every link queued ahead of it (about 220 ms for 24 materials), so the poll reads a fence placed after the links
+ * in the command stream instead, which answers without a wait. The fence is used only without the extension,
+ * because fenceSync itself waits for the queue in WebKit.
  */
 export function linkGate(renderer: THREE.WebGLRenderer): () => boolean {
   const gl = renderer.getContext() as WebGL2RenderingContext
@@ -104,10 +105,14 @@ export function untilLinked(renderer: THREE.WebGLRenderer): Promise<void> {
   })
 }
 
-/** The layer primePipelines draws on. No scene uses it. */
+/**
+ * The layer primePipelines draws on. No scene uses it. worldkit/studio.ts recognises a priming draw by this layer
+ * (PRIME_MASK there), so the two must match.
+ */
 const PRIME_LAYER = 31
-/** The most objects primePipelines draws in one frame, and the frame gap in display intervals that counts as late. */
+/** The most objects primePipelines draws in one frame. */
 const PRIME_BATCH = 8
+/** A frame gap longer than this many display intervals counts as late and drops the batch back to one object. */
 const PRIME_LATE = 1.6
 /** Milliseconds after which primePipelines stops, so a slow renderer delays a scene by no more than this. */
 export const PRIME_BUDGET = 700
@@ -117,19 +122,20 @@ const PRIME_SLICE = 4
 /**
  * Draws one visible object for each distinct material of `scene` into `target` over several animation frames, and
  * resolves after the last. A driver builds a program's pipeline state at its first draw. With a cold shader cache
- * (a first visit) that takes about 30 ms per material, and Safari and Firefox hold the page for it when a canvas
- * presents, which measured 95 to 285 ms for a role world drawn whole in Safari. Drawn offscreen and a few per
- * frame, the same work no longer falls on one visible frame. The batch starts at one object, doubles after a frame that
- * arrived on time, and returns to one after a late frame, so a warm cache finishes in a few frames. A batch also
- * ends once its draws have taken PRIME_SLICE ms, because a first draw that waits on a link can take 100 ms and
- * several in one frame add up. The run stops after `budget` ms, and the objects it did not reach draw cold. A
- * software renderer never holds the display's rate, so without the budget it would draw one object per frame to
- * the end. A scene prepared ahead of need can pass a longer budget than PRIME_BUDGET.
+ * (a first visit) that takes about 30 ms per material, and Safari and Firefox block the page for it when the
+ * canvas presents (95 to 285 ms for a role world drawn whole in Safari). Drawing offscreen, a few objects per
+ * frame, keeps that work off any one visible frame.
+ *
+ * The batch starts at one object, doubles after a frame that arrived on time, and drops back to one after a late
+ * frame, so a warm cache finishes in a few frames. A batch also ends once its draws have taken PRIME_SLICE ms,
+ * because a first draw that waits on a link can take 100 ms. The run stops after `budget` ms, and the objects it
+ * did not reach draw cold. A software renderer never keeps up with the display's rate, so without the budget it
+ * would draw one object per frame to the end. A scene prepared ahead of need can pass a longer budget.
  *
  * `target` must have the format and sample count of the target the scene draws into, because the pipeline state
- * depends on both. A hidden object is skipped, and its first show draws cold as before. After the run the scene's
- * shadow maps hold only the last object drawn, so the caller must redraw them. `alive` returning false ends the
- * run early. A draw that throws ends it too, because priming changes no result.
+ * depends on both. Hidden objects are skipped and draw cold on their first show. After the run the scene's shadow
+ * maps hold only the last object drawn, so the caller must redraw them. The run ends early when `alive` returns
+ * false or a draw throws, since priming changes no result.
  */
 export function primePipelines(renderer: THREE.WebGLRenderer, scene: THREE.Object3D, camera: THREE.Camera, target: THREE.WebGLRenderTarget, alive: () => boolean, budget = PRIME_BUDGET): Promise<void> {
   const shown = (object: THREE.Object3D) => {
@@ -246,8 +252,8 @@ const DRAW_POLLS = 120
 
 /**
  * Resolves once the GPU has run every command submitted so far, polled once per animation frame, or after
- * DRAW_POLLS frames. A read from the context (a pixel read, a status) waits on the page's thread for the same
- * commands, which takes 100 ms after draws with programs the driver has not drawn with before.
+ * DRAW_POLLS frames. A synchronous read from the context (a pixel read or a status query) would block the main
+ * thread on the same commands, which takes about 100 ms after draws with programs the driver has not used before.
  */
 function untilDrawn(renderer: THREE.WebGLRenderer): Promise<void> {
   const gl = renderer.getContext() as WebGL2RenderingContext
@@ -323,7 +329,7 @@ export function warmEnvironment(): Promise<void> {
     let renderer: THREE.WebGLRenderer | null = null
     try {
       renderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), antialias: false, alpha: true, depth: false, stencil: false, powerPreference: 'high-performance' })
-      // The stage renderers' settings, so the build is the one a stage would make.
+      // Match the stage renderers' settings, so the build is the same one a stage would make.
       renderer.outputColorSpace = THREE.LinearSRGBColorSpace
       renderer.toneMapping = THREE.NoToneMapping
       renderer.setClearColor(0x000000, 0)
@@ -403,9 +409,10 @@ export function createEnvironment(renderer: THREE.WebGLRenderer): Environment {
 }
 
 /**
- * The product layer's render target: 4x multisampled, half float where renderable so lit highlights keep values
- * above 1.0 for the composite's shoulder, linear, and mipmapped for the composite's glyph decode. Only the colour
- * is sampled, so the multisampled depth is never resolved.
+ * The product layer's render target: 4x multisampled, linear, and mipmapped for the composite's glyph decode. It is
+ * half float where that format is renderable, so lit highlights keep values above 1.0 for the composite's shoulder,
+ * and 8-bit elsewhere, with some banding in dark gradients. Only the colour is sampled, so the multisampled depth
+ * is never resolved, which saves a depth blit every frame.
  */
 export function createProductTarget(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
   const halfFloat = renderer.extensions.has('EXT_color_buffer_half_float') || renderer.extensions.has('EXT_color_buffer_float')

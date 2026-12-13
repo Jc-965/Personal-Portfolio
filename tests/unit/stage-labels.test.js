@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { actWindows } from '../../src/components/teardown/timeline.ts'
-import { poseAt } from '../../src/components/teardown/rig.ts'
-import { cardShots, layoutCardLabels } from '../../src/components/teardown/labels.ts'
+import { actWindows } from '../../src/components/stage/timeline.ts'
+import { cardShots, poseAt } from '../../src/components/teardown/rig.ts'
+import { layoutCardLabels } from '../../src/components/stage/labels.ts'
 import { PARKIWELL } from '../../src/content/teardown/parkiwell.ts'
 
 const windows = actWindows(PARKIWELL.acts)

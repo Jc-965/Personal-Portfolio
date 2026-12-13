@@ -18,7 +18,7 @@ import GyroPrompt from './components/GyroPrompt'
 import { shouldUseCustomCursor } from './utils/nativeCursor'
 import { storageGet, storageSet } from './utils/safeStorage'
 import { whenIdle } from './utils/whenIdle'
-import { JOURNEYS, ROLE_JOURNEYS, journeyAt } from './components/teardown/route'
+import { JOURNEYS, ROLE_JOURNEYS, journeyAt } from './components/stage/route'
 
 const SketchbookOverlay = lazy(() => import('./components/SketchbookTerrain/SketchbookOverlay'))
 // The chunk carries GSAP (about 30 KB gzip). DeferredTargetCursor decides when it is requested.

@@ -1,3 +1,8 @@
+/**
+ * MyCommunity's chapter. Its facts come from the MyCommunity Android app's source (MapFragment, MyTroopActivity,
+ * LoginActivity, BaseActivity, Troop, FirebaseUtil, NewsActivity, app/build.gradle, res/values/strings.xml). The
+ * troop names and places on the map are decorative.
+ */
 import type { ChapterStory } from '../../components/chapter/types.ts'
 
 export const MYCOMMUNITY: ChapterStory = {
@@ -16,8 +21,8 @@ export const MYCOMMUNITY: ChapterStory = {
       ],
       callouts: [],
     },
-    // The creases open from 0.06 to 0.48 of the act, the half fold from 0.38 to 0.54, and the land rises from 0.5
-    // to 0.78. The rest point sits on the risen land.
+    // The creases open from 6% to 41% of the act, the half fold from 38% to 54%, and the land rises from 50% to
+    // 78%. The rest point sits on the risen land.
     {
       key: 'unfold',
       span: 2.8,
@@ -29,7 +34,7 @@ export const MYCOMMUNITY: ChapterStory = {
       ],
       callouts: [{ text: 'Move over the map to explore the terrain', anchor: 'summit' }],
     },
-    // The pins drop from 0.08 to 0.47 of the act, and the act rests with every pin down.
+    // The pins drop from 8% to 47% of the act, and the act rests with every pin down.
     {
       key: 'troops',
       span: 2.8,
@@ -47,7 +52,7 @@ export const MYCOMMUNITY: ChapterStory = {
       ],
       callouts: [{ text: 'Select a pin to focus on a troop', anchor: 'pin' }],
     },
-    // The signs stand from 0.1 to 0.61 of the act, and the readout types in across it.
+    // The signs stand up from 10% to 47% of the act, and the readout finishes typing at about 48%.
     {
       key: 'app',
       span: 2.6,

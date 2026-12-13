@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { actWindows } from '../../src/components/teardown/timeline.ts'
-import { ACT_SCREEN, FOCAL, LAYER_Z, PHONE, anchorWorld, backdropAt, basis, coachWorld, planePoint, poseAt, projectPoint, projectRect, restPoints } from '../../src/components/teardown/rig.ts'
-import { COACH_JOINTS, jointsAt } from '../../src/components/teardown/coach.ts'
+import { actWindows, backdropAt } from '../../src/components/stage/timeline.ts'
+import { ACT_SCREEN, FOCAL, LAYER_Z, PHONE, ROOM_SWAP, anchorWorld, basis, coachWorld, planePoint, poseAt, projectPoint, projectRect, restPoints } from '../../src/components/teardown/rig.ts'
+import { COACH_BONES, COACH_JOINTS, jointsAt } from '../../src/components/teardown/coach.ts'
 import { PARKIWELL } from '../../src/content/teardown/parkiwell.ts'
 
 const windows = actWindows(PARKIWELL.acts)
@@ -97,6 +97,12 @@ test('the skeleton draws only once every layer is home', () => {
   assert.equal(at(inAct('close', 0.1)).coach.amount, 0)
 })
 
+test('the coach skeleton fills the composite overlay exactly', () => {
+  // stage/composite.ts compiles uBones with room for 14 segments. More bones throw when uploaded, and fewer leave
+  // unused segments at the origin, which draw a stray joint ring in the stage's bottom-left corner.
+  assert.equal(COACH_BONES.length, 14)
+})
+
 test('each act reaches its station by half the act and holds it, with only the hold turn moving', () => {
   // The turn and the dolly end at RAMP_END, so between 0.5 and 0.99 of an act the camera's distance is unchanged
   // and the phone's normal moves only by the act's hold turn, at most 0.12 radians. The arrival turns with the
@@ -152,21 +158,21 @@ test('planePoint scales with the basis and anchorWorld reads screen anchors thro
 })
 
 test('backdrops crossfade between room acts and hold the last room as a dim field in acts without one', () => {
-  const quietLate = backdropAt(windows, backdrops, w('quiet').end - 1e-6)
+  const quietLate = backdropAt(windows, backdrops, w('quiet').end - 1e-6, ROOM_SWAP)
   assert.ok(near(quietLate.gain, 0.3, 1e-6))
   assert.equal(quietLate.glyphOnly, 1)
   assert.equal(quietLate.a, PARKIWELL.acts.find((a) => a.key === 'day').backdrop)
-  const quietMid = backdropAt(windows, backdrops, inAct('quiet', 0.25))
+  const quietMid = backdropAt(windows, backdrops, inAct('quiet', 0.25), ROOM_SWAP)
   assert.ok(quietMid.gain > 0.3 && quietMid.gain < 0.9, 'the room dims across the quiet act instead of at its start')
-  assert.ok(quietMid.glyphOnly > 0 && quietMid.glyphOnly < 1, 'the photograph under the glyphs fades across the quiet act')
-  const handStart = backdropAt(windows, backdrops, w('hand').start + 1e-6)
+  assert.ok(quietMid.glyphOnly > 0 && quietMid.glyphOnly < 1, 'the room thins to its outlines across the quiet act')
+  const handStart = backdropAt(windows, backdrops, w('hand').start + 1e-6, ROOM_SWAP)
   assert.equal(handStart.a, 0)
   assert.equal(handStart.b, 1)
   assert.ok(handStart.mix < 0.05)
-  const handLate = backdropAt(windows, backdrops, w('hand').end - 1e-6)
+  const handLate = backdropAt(windows, backdrops, w('hand').end - 1e-6, ROOM_SWAP)
   assert.equal(handLate.mix, 1)
   assert.ok(near(handLate.gain, 0.9, 1e-6))
-  assert.equal(handLate.glyphOnly, 0, 'a room act shows the photograph under its glyphs')
+  assert.equal(handLate.glyphOnly, 0, 'a room act shows its whole room')
 })
 
 test('each room change takes about 0.6 viewport-heights, so every act holds its whole room', () => {
@@ -176,9 +182,9 @@ test('each room change takes about 0.6 viewport-heights, so every act holds its 
   for (const [key, done] of [['hand', 0.475], ['day', 0.147], ['quiet', 0.445], ['coach', 0.475], ['close', 0.221]]) {
     const span = w(key).end - w(key).start
     assert.ok(near(Math.min(0.7, 0.0328 / span), done, 0.01), `${key} swap ends at ${0.0328 / span}`)
-    const mid = backdropAt(windows, backdrops, inAct(key, done / 2))
-    const whole = backdropAt(windows, backdrops, inAct(key, done))
-    const late = backdropAt(windows, backdrops, inAct(key, 0.99))
+    const mid = backdropAt(windows, backdrops, inAct(key, done / 2), ROOM_SWAP)
+    const whole = backdropAt(windows, backdrops, inAct(key, done), ROOM_SWAP)
+    const late = backdropAt(windows, backdrops, inAct(key, 0.99), ROOM_SWAP)
     if (key === 'quiet') {
       assert.ok(mid.glyphOnly > 0 && mid.glyphOnly < 1, `quiet is still dimming at ${done / 2}`)
       assert.equal(whole.glyphOnly, 1, 'the quiet act holds the dimmed field once the change ends')
@@ -197,11 +203,11 @@ test('each room change takes about 0.6 viewport-heights, so every act holds its 
 test('a room act after a dark act dissolves from the held room back to full brightness', () => {
   const held = PARKIWELL.acts.find((a) => a.key === 'day').backdrop
   const coach = PARKIWELL.acts.find((a) => a.key === 'coach').backdrop
-  const start = backdropAt(windows, backdrops, w('coach').start + 1e-6)
+  const start = backdropAt(windows, backdrops, w('coach').start + 1e-6, ROOM_SWAP)
   assert.equal(start.a, held)
   assert.equal(start.b, coach)
   assert.ok(start.mix < 0.05 && start.glyphOnly > 0.95 && start.gain < 0.31)
-  const late = backdropAt(windows, backdrops, w('coach').end - 1e-6)
+  const late = backdropAt(windows, backdrops, w('coach').end - 1e-6, ROOM_SWAP)
   assert.equal(late.mix, 1)
   assert.equal(late.glyphOnly, 0)
   assert.ok(near(late.gain, 0.9, 1e-6))
@@ -215,8 +221,8 @@ test('backdrop state is continuous across every act boundary', () => {
     return out
   }
   for (const win of windows.slice(1)) {
-    const before = backdropAt(windows, backdrops, win.start - 1e-7)
-    const after = backdropAt(windows, backdrops, win.start + 1e-7)
+    const before = backdropAt(windows, backdrops, win.start - 1e-7, ROOM_SWAP)
+    const after = backdropAt(windows, backdrops, win.start + 1e-7, ROOM_SWAP)
     assert.ok(Math.abs(before.gain - after.gain) < 1e-3, `gain jumps entering ${win.key}`)
     assert.ok(Math.abs(before.glyphOnly - after.glyphOnly) < 1e-3, `glyphOnly jumps entering ${win.key}`)
     const wb = weights(before), wa = weights(after)
@@ -281,7 +287,7 @@ test('the pose is continuous across every act boundary', () => {
 })
 
 test('in a hold the phone only turns, one way and within its hold turn, and the camera never moves', () => {
-  // Oscillating, unprompted motion made visitors motion sick, so once an act's transition has finished the phone
+  // Oscillating, unprompted motion can cause motion sickness, so once an act's transition has finished the phone
   // may only turn, monotonically and by no more than the act's hold turn (0.12 radians at most), as the visitor
   // scrolls. Its position and the camera stay fixed. The windows start after each act's last ramp ends.
   const holds = { arrival: [0.7, 0.99], hand: [0.55, 0.99], day: [0.2, 0.99], glass: [0.55, 0.99], proof: [0.55, 0.79], coach: [0.55, 0.99], close: [0.75, 0.99] }
@@ -475,9 +481,9 @@ test('the narrow hand phone keeps its top bezel clear of the frame\'s top edge',
 })
 
 test('the narrow coach figure keeps its wrists clear of the receded phone and inside the frame', () => {
-  // At 390 by 844 the arms reach level at the top of the raise, where the near wrist sat inside the phone's top
-  // right corner and the far one off the frame. Each wrist must stay 12 CSS px outside the phone's projected rect
-  // and the far wrist's 4 px ring inside the frame's right edge from 0.45, where the figure is fully drawn.
+  // At 390 by 844 the arms reach level at the top of the raise, where the wrists come closest to the phone's top
+  // right corner and the frame's right edge. Each wrist must stay 12 CSS px outside the phone's projected rect and
+  // the far wrist's 4 px ring inside the frame's right edge from 0.45, where the figure is fully drawn.
   const width = 390, height = 844, aspect = width / height
   const wrists = [COACH_JOINTS.indexOf(15), COACH_JOINTS.indexOf(16)]
   for (let k = 0; k <= 80; k++) {
@@ -683,8 +689,7 @@ test('a folding card never lies translucent in front of the phone or another car
   // The phone slides right through the row's left slots while it turns edge-on, its right half swinging back. Each
   // card is sampled on a 9 by 9 grid, and wherever the ray to a sample meets the phone's face or another card the
   // nearer surface must be opaque or nearly gone, and a card over the phone must be wholly in front of it or wholly
-  // behind it. All four cards sliding home at once at half opacity crossed one another and the phone as
-  // translucent sheets.
+  // behind it.
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
   const dotv = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
   const crossv = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]

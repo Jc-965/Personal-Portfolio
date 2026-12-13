@@ -1,6 +1,6 @@
 /**
- * Leader routes for one act's callouts, in stage CSS px, which Teardown.tsx draws as SVG paths from each callout
- * to its anchor.
+ * Leader routes for one act's callouts, in stage CSS px. The stage components (Teardown, Chapter, RoleJourney) draw
+ * each route as an SVG path from its callout to its anchor.
  *
  * Wide stages keep the copy left of the product. Each leader leaves its callout on a horizontal stub to one shared
  * x, LEADER_GAP right of the act's widest callout, and runs straight to its anchor, so none runs behind another
@@ -18,7 +18,7 @@ export interface Box { left: number; top: number; right: number; bottom: number 
 export interface Point { x: number; y: number }
 
 /** CSS px between a wide callout's right edge and its leader's start. */
-export const LEADER_GAP = 8
+const LEADER_GAP = 8
 /**
  * Phone lanes. The innermost lane is `inset` CSS px left of the callouts' left edge, clear of the + corner glyph
  * each panel draws 4 px outside its edge, and each lane outward is `step` px further left. At the 20 px phone
@@ -31,8 +31,8 @@ const middle = (box: Box) => (box.top + box.bottom) / 2
 
 /**
  * Each callout's route as a polyline from its callout to its anchor, in callout order. An entry is null where its
- * callout or anchor is null, which hides that leader without moving the others: a phone lane belongs to its
- * callout's index, not to its place among the leaders shown.
+ * callout or anchor is null, which hides that leader without moving the others, because a phone lane is assigned
+ * by the callout's index and not by its place among the leaders shown.
  */
 export function routeLeaders(callouts: readonly (Box | null)[], anchors: readonly (Point | null)[], narrow: boolean): (Point[] | null)[] {
   const shown = callouts.filter((box, i): box is Box => !!box && !!anchors[i])

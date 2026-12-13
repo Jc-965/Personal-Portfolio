@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { GLIDE_TIME, glideStep } from '../../src/components/teardown/glide.ts'
+import { GLIDE_TIME, glideStep } from '../../src/components/stage/glide.ts'
 
 test('the glide eases every move over 0.3 s: smooth, and settled within about a second of the scroll stopping', () => {
   assert.equal(GLIDE_TIME, 0.3)

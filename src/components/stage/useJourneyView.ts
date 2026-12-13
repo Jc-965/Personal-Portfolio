@@ -1,17 +1,17 @@
 /**
- * A chapter's two views and the moves between them. The home page's preview pins the arrival and holds it with
- * the centrepiece clickable. The journey, an in-app history entry at journeyPath, pins the whole story. Opening
- * pushes the entry, adds journey-open to the root (which hides every other section), swaps the track's travel,
- * and sets the scroll so the pinned stage keeps its frame. Closing (the back control, Escape, the browser's Back,
- * or scrolling on past the journey's end) restores the home offset. A close runs once.
+ * A project stage's two views and the moves between them, shared by Teardown and Chapter. The home page's preview
+ * pins the arrival and holds it with the centrepiece clickable. The journey, an in-app history entry at
+ * journeyPath, pins the whole story. Opening pushes the entry, adds journey-open to the root (which hides every
+ * other section), swaps the track's travel, and sets the scroll so the pinned stage keeps its frame. Closing (the
+ * back control, Escape, the browser's Back, or scrolling on past the journey's end) restores the home offset. A
+ * close runs once.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { lenisRef } from '../../scroll/lenisRef'
 import { pageScrollY } from '../../scroll/scrollSignal'
-import { LAUNCH_MS } from '../teardown/rig'
-import { journeyAt, journeyPath } from '../teardown/route'
+import { journeyAt, journeyPath } from './route'
 import { prefersReduced } from './dom'
-import { useReturnAtEnd, type ChapterView, type StageControl } from './stageHooks'
+import { LAUNCH_MS, useReturnAtEnd, type ChapterView, type StageControl } from './stageHooks'
 
 /**
  * Milliseconds the stage drifts up and fades out when the journey closes from past the preview's last frame, and
@@ -29,10 +29,10 @@ export interface JourneyViewOptions {
   track: HTMLElement | null
   stageRef: RefObject<HTMLElement | null>
   controlRef: RefObject<StageControl | null>
-  /** The chapter progress last shown, glided in gl mode. */
+  /** The story progress last shown, glided in gl mode. */
   progressRef: RefObject<number>
   pinMeasureRef: RefObject<() => void>
-  /** Chapter progress where the preview ends. */
+  /** Story progress where the preview ends. */
   previewEnd: number
   /** The preview track's travel fraction at previewEnd, where a close after a direct load lands. */
   previewEndFraction: number
@@ -117,7 +117,7 @@ export function useJourneyView(o: JourneyViewOptions) {
         window.setTimeout(() => lenis.start(), LAUNCH_MS)
       }
     }
-    // The chapter restores the home offset itself, and the browser's own restoration on popstate would race it.
+    // The stage restores the home offset itself, and the browser's own restoration on popstate would race it.
     window.history.scrollRestoration = 'manual'
     window.history.pushState({ teardown: id }, '', journeyPath(id))
     pushedRef.current = true
@@ -192,9 +192,9 @@ export function useJourneyView(o: JourneyViewOptions) {
     } else window.scrollTo({ top: y, behavior: 'instant' })
     pinMeasureRef.current?.()
     controlRef.current?.sync()
-    // Scroll anchoring can still move the window while the restored sections settle, and Lenis swallows that
-    // scroll event after its own immediate scroll. It starts the next wheel ease from its own offset, so on the
-    // next frame it takes the window's offset, or that wheel jumps by the difference.
+    // Scroll anchoring can still move the window while the restored sections settle, and Lenis ignores that
+    // scroll event after its own immediate scroll. Lenis starts the next wheel ease from its own offset, so on the
+    // next frame it is synced to the window's offset, or that wheel would jump by the difference.
     const resync = requestAnimationFrame(() => {
       const live = lenisRef.current
       if (live && Math.abs(live.animatedScroll - window.scrollY) > 0.5) live.scrollTo(window.scrollY, { immediate: true, force: true })

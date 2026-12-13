@@ -1,15 +1,15 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import Printed from '../hero/Printed'
 import { sceneProgress } from '../hero/world'
-import { layoutLabelRows } from '../teardown/labels'
-import { routeLeaders, type Box, type Point } from '../teardown/leaders'
-import { RIDE_FADE, actAt, actCopyRide, actWindows, previewEnd, previewProgress, previewTravel, ramp, totalSpan } from '../teardown/timeline'
+import { layoutLabelRows } from '../stage/labels'
+import { routeLeaders, type Box, type Point } from '../stage/leaders'
+import { RIDE_FADE, actAt, actCopyRide, actWindows, previewEnd, previewProgress, previewTravel, ramp, totalSpan } from '../stage/timeline'
 import { savesData, whenIdle } from '../../utils/whenIdle'
 import type { ChapterFrame } from './ChapterCanvas'
-import { prefersReduced, setStyle } from './dom'
-import { useFocusAct, useNearBoot, usePinnedStage, usePrintGate, useWheelDetent, type StageControl } from './stageHooks'
+import { prefersReduced, setStyle } from '../stage/dom'
+import { useFocusAct, useNearBoot, usePinnedStage, usePrintGate, useWheelDetent, type StageControl } from '../stage/stageHooks'
 import type { ChapterStory } from './types'
-import { useJourneyView } from './useJourneyView'
+import { useJourneyView } from '../stage/useJourneyView'
 import '../../styles/teardown.css'
 import '../../styles/chapter.css'
 
@@ -22,7 +22,10 @@ type Ride = ReturnType<typeof actCopyRide>
 const NARROW_MAX = 768
 /** CSS px the phone layout's copy region starts below the scene's lowest projected point. */
 const FLOOR_GAP = 12
-/** copyRide's full travel in units of the ride scale, its opaque |y|, and the smallest phone ride, as in Teardown. */
+/**
+ * The copy ride's full travel in units of the ride scale, the |y| below which the copy is opaque, and the smallest
+ * phone ride scale as a share of the stage height. Teardown.tsx uses the same values.
+ */
 const RIDE_SPAN = 0.9
 const RIDE_OPAQUE = RIDE_FADE[0]
 const RIDE_FLOOR = 0.08
@@ -32,14 +35,13 @@ const LINE_END = 0.24
 const LINE_STEP = 0.025
 /** CSS px a phone readout keeps above the stage's bottom edge while it types in. */
 const READOUT_CLEAR = 20
-/** Fonts already requested, by stylesheet URL. */
+/** Theme stylesheets already added to the document, by URL. */
 const fontsLoaded = new Set<string>()
 
-
 /**
- * One project told as a pinned chapter on the generic engine, in the same two views as ParkiWell's teardown: the
- * home page's preview pins the arrival and holds it with the centrepiece clickable, and the journey at /<id> pins
- * the whole story. The story's theme sets the fonts and colours through custom properties on the section. Copy
+ * A project told as a pinned, scroll-driven chapter. It has the same two views as ParkiWell's teardown: the home
+ * page preview pins the arrival and holds it with the centrepiece clickable, and the journey page at /<id> pins
+ * the whole story. The story's theme sets fonts and colours through custom properties on the section. The copy
  * is real DOM in reading order, and the canvas only draws.
  */
 function Chapter({ story }: { story: ChapterStory }) {
@@ -94,9 +96,9 @@ function Chapter({ story }: { story: ChapterStory }) {
     return () => query.removeEventListener('change', onChange)
   }, [])
 
-  // The canvas chunk and the scene module load in an idle period once the chapter has mounted, so the boot at the
-  // near margin starts from modules the browser already holds. Reduced motion never boots a canvas, so it loads
-  // neither. A failed load is left to the boot, which falls back to the still.
+  // Prefetch the canvas chunk and the scene module in an idle period after mount, so the boot at the near margin
+  // finds both cached. Reduced motion never boots a canvas and skips them. A failed prefetch is ignored here, and
+  // the boot then falls back to the poster.
   useEffect(() => {
     if (isStatic || savesData()) return
     return whenIdle(() => {
@@ -127,8 +129,8 @@ function Chapter({ story }: { story: ChapterStory }) {
   useWheelDetent(track, stageRef, mode !== 'static', detentRests)
   useFocusAct(track, stageRef, mode !== 'static', windows, actRef, viewRef, '.teardown__act')
 
-  // Rides every act's copy block with the scroll (--copy-y in svh, --copy-o), as Teardown.rideCopy. On phones the
-  // copy region starts at the scene's floor, FLOOR_GAP below its lowest projected point.
+  // Moves every act's copy block with the scroll through --copy-y (svh) and --copy-o, as Teardown.tsx does. On
+  // phones the copy region starts FLOOR_GAP below the scene's lowest projected point.
   const rideCopy = useCallback((progress: number) => {
     const stage = stageRef.current
     const rail = railRef.current
@@ -193,7 +195,8 @@ function Chapter({ story }: { story: ChapterStory }) {
     }
   }, [track, mode, follow, toProgress, view])
 
-  // Panel labels and leader lines for one frame, read first and written after, as Teardown.placeOverlay.
+  // Places the panel labels and leader lines for one frame. Every layout read comes before the first style write,
+  // so the reads and writes never interleave into repeated forced layouts.
   const placeOverlay = useCallback((frame: ChapterFrame) => {
     const stage = stageRef.current
     const svg = linesRef.current
