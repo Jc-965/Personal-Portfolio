@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import portfolio from '../../content/portfolio.json'
 import { ROLE_STORIES } from '../../content/roles'
-import { savesData, whenIdle } from '../../utils/whenIdle'
+import { savesData, whenIdle, whenQuiet } from '../../utils/whenIdle'
 import { prefersReduced } from '../chapter/dom'
 import type { RoleEntry, RolesStage, StageFrame } from './RolesStage'
 import RoleJourney, { type RoleJourneyHandle } from './RoleJourney'
@@ -24,6 +24,10 @@ const STOPS = ROLES.map((r) => ({ id: r.story.id, company: r.facts.company, acce
 const titleOf = (id: string) => `${BY_ID.get(id)?.facts.company ?? 'Journey'} · Jesse Chen`
 /** The longest the stage chunk's request waits for an idle period after the load event, ms. */
 const CHUNK_WARM_TIMEOUT = 2000
+/** Milliseconds after the load event before the stage prepares itself, which covers the hero's entrance. */
+const QUIET_SETTLE = 2200
+/** Viewport-heights from the viewport within which the quiet boot applies. It stays inside RELEASE_MARGIN. */
+const QUIET_REACH = 3.4
 
 /**
  * Records a User Timing measure from `start` (a performance.now() value) to now. It is local because gpu.ts's
@@ -102,14 +106,13 @@ function RolesSection() {
     return () => query.removeEventListener('change', onChange)
   }, [])
 
-  // The stage's chunk carries three.js. It is requested in an idle period after the load event, and the shared
-  // environment map is built then, so the boot below starts from a module and a map the browser already holds.
-  // The request creates no stage. The boot keeps its own conditions.
+  // The stage's chunk carries three.js. It is requested in an idle period after the load event, so the boot below
+  // starts from a module the browser already holds. The request creates no stage and builds nothing.
   useEffect(() => {
     if (mode !== 'gl' || savesData()) return
     let cancel: (() => void) | null = null
     const warm = () => {
-      cancel = whenIdle(() => { import('./RolesStage').then(({ warmEnvironment }) => warmEnvironment()).catch(() => undefined) }, CHUNK_WARM_TIMEOUT)
+      cancel = whenIdle(() => { import('./RolesStage').catch(() => undefined) }, CHUNK_WARM_TIMEOUT)
     }
     if (document.readyState === 'complete') warm()
     else window.addEventListener('load', warm, { once: true })
@@ -120,7 +123,11 @@ function RolesSection() {
   }, [mode])
 
   // The stage boots once the section is within BOOT_MARGIN and the page has been scrolled, or at once on a journey
-  // page, and is released when the section is beyond RELEASE_MARGIN with no journey open. A project's journey hides
+  // page. It also boots when the page has gone quiet after loading (whenQuiet) with the section within QUIET_REACH,
+  // which is the case at the top of the page. The quiet boot builds the shared environment map first and then lets
+  // the stage build the nearest worlds while the visitor is still on the hero, so the first scroll into the section
+  // meets worlds that are ready. A boot during the page's entrance would compete with it.
+  // The stage is released when the section is beyond RELEASE_MARGIN with no journey open. A project's journey hides
   // the section, which leaves it without a box and reads as far. The stage is kept through that journey, since
   // dropping it costs a teardown on open and a full boot on close, and the distance is taken again when it closes.
   useEffect(() => {
@@ -131,12 +138,23 @@ function RolesSection() {
     let intersecting = false
     // Once near, a scroll event skips the scrollY read, which forces a layout after a frame's style writes.
     let isNear = false
+    let live = true
     const check = () => {
       if (!isNear && intersecting && (window.scrollY > 0 || openIdRef.current)) {
         isNear = true
         setNear(true)
       }
     }
+    const cancelQuiet = savesData() ? null : whenQuiet(() => {
+      import('./RolesStage').then(({ warmEnvironment }) => warmEnvironment()).then(() => {
+        // A hidden section (a project's journey is open) has no box.
+        const rect = root.getBoundingClientRect()
+        const reach = window.innerHeight * QUIET_REACH
+        if (!live || isNear || rect.height === 0 || rect.top > reach || rect.bottom < -reach) return
+        isNear = true
+        setNear(true)
+      }, () => undefined)
+    }, QUIET_SETTLE)
     const boot = new IntersectionObserver(([entry]) => {
       intersecting = entry.isIntersecting
       check()
@@ -165,6 +183,8 @@ function RolesSection() {
       setNear(true)
     }
     return () => {
+      live = false
+      cancelQuiet?.()
       boot.disconnect()
       far.disconnect()
       pageWatch?.disconnect()
