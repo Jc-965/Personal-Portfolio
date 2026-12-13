@@ -37,8 +37,8 @@ function fakeClock() {
   }
 }
 
-const DESKTOP = { isTouch: false, isMobile: false, isCompact: false, isActualMobile: false, isLowPower: false, useSimpleGrid: false, dpr: 2, targetFps: 60 }
-const PHONE = { isTouch: true, isMobile: true, isCompact: true, isActualMobile: true, isLowPower: false, useSimpleGrid: true, dpr: 1.28, targetFps: 56 }
+const DESKTOP = { isTouch: false, isCompact: false, isPhone: false, isLowPower: false, dpr: 2, targetFps: 60 }
+const PHONE = { isTouch: true, isCompact: true, isPhone: true, isLowPower: false, dpr: 1.28, targetFps: 56 }
 
 function setup(profile = DESKTOP, { reducedMotion = false, width = 1440, height = 900 } = {}) {
   const log = []

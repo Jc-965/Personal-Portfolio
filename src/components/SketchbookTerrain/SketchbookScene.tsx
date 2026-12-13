@@ -2,8 +2,9 @@ import { useRef, useCallback, useEffect, useState } from 'react'
 import SketchbookCanvas, {
   type SketchbookCanvasCaptureSet,
   type SketchbookCanvasHandle,
-  type SketchbookInteractionMode,
 } from './SketchbookCanvas'
+import type { SketchbookInteractionMode } from './sketchbookCamera.ts'
+import type { AnimalInteractionKind, SketchCursorState } from './animals/AnimalInteraction'
 import SketchCounter from './SketchCounter'
 import SketchbookTutorial from './SketchbookTutorial'
 import useTouchDevice from '../../hooks/useTouchDevice'
@@ -16,6 +17,7 @@ interface SketchbookSceneProps {
 
 type CaptureVariant = keyof SketchbookCanvasCaptureSet
 
+// The two cards on the contact sheet. `tilt` becomes the card's --card-tilt.
 const PHOTO_VARIANTS: { key: CaptureVariant; label: string; note: string; tag: string; tilt: string }[] = [
   {
     key: 'current',
@@ -33,6 +35,7 @@ const PHOTO_VARIANTS: { key: CaptureVariant; label: string; note: string; tag: s
   },
 ]
 
+// ClipboardItem takes a Blob, and fetch decodes a data URL into one.
 const dataUrlToBlob = async (dataUrl: string) => {
   const response = await fetch(dataUrl)
   return response.blob()
@@ -43,6 +46,10 @@ const createCaptureFilename = (variant: CaptureVariant) => {
   return `sketchbook-${variant}-${stamp}.png`
 }
 
+/**
+ * The sketchbook's interface around the 3D canvas: the drawn cursor and ink splats, the floating controls, photo
+ * capture and the contact sheet, and the tutorial. It owns the state that the canvas and the controls share.
+ */
 export default function SketchbookScene({
   onClose,
   showTutorialOnStart = false,
@@ -52,11 +59,11 @@ export default function SketchbookScene({
   const canvasRef = useRef<SketchbookCanvasHandle | null>(null)
   const cursorRef = useRef<HTMLDivElement>(null)
   const [interactionMode, setInteractionMode] = useState<SketchbookInteractionMode>('sculpt')
-  const [cursorState, setCursorState] = useState<'default' | 'grab' | 'grabbing'>('default')
+  const [cursorState, setCursorState] = useState<SketchCursorState>('default')
   const [cursorClicking, setCursorClicking] = useState(false)
   const [cursorOverUi, setCursorOverUi] = useState(false)
   const [tutorialOpen, setTutorialOpen] = useState(showTutorialOnStart)
-  const [inkSplats, setInkSplats] = useState<{ id: number; x: number; y: number; kind: 'ambient' | 'pick' | 'drop' }[]>([])
+  const [inkSplats, setInkSplats] = useState<{ id: number; x: number; y: number; kind: AnimalInteractionKind }[]>([])
   const splatIdRef = useRef(0)
   const clickResetRef = useRef<number | null>(null)
   const [uiHidden, setUiHidden] = useState(false)
@@ -69,7 +76,7 @@ export default function SketchbookScene({
   const [explorePointerLocked, setExplorePointerLocked] = useState(false)
   const isTouchDevice = useTouchDevice()
 
-  const spawnSplat = useCallback((x: number, y: number, kind: 'ambient' | 'pick' | 'drop') => {
+  const spawnSplat = useCallback((kind: AnimalInteractionKind, x: number, y: number) => {
     const id = splatIdRef.current++
     setInkSplats(prev => [...prev, { id, x, y, kind }])
     setTimeout(() => {
@@ -77,6 +84,7 @@ export default function SketchbookScene({
     }, 900)
   }, [])
 
+  // The drawn cursor follows the pointer through direct style writes, so a mouse move does not re-render the scene.
   const setCursorPosition = useCallback((clientX: number, clientY: number) => {
     if (!cursorRef.current) return
     cursorRef.current.style.left = `${clientX}px`
@@ -84,10 +92,7 @@ export default function SketchbookScene({
     cursorRef.current.style.opacity = '1'
   }, [])
 
-  const centerCursor = useCallback(() => {
-    setCursorPosition(window.innerWidth * 0.5, window.innerHeight * 0.5)
-  }, [setCursorPosition])
-
+  // Over the controls, the drawn cursor keeps its default shape, even above an animal it could grab.
   const isSketchCursorUiTarget = useCallback((target: EventTarget | null) => {
     const element = target instanceof Element ? target : null
     return Boolean(
@@ -97,7 +102,6 @@ export default function SketchbookScene({
     )
   }, [])
 
-  // Custom cursor tracking
   const onMouseMove = useCallback((e: React.MouseEvent) => {
     if (isTouchDevice) return
     setCursorPosition(e.clientX, e.clientY)
@@ -111,16 +115,7 @@ export default function SketchbookScene({
     setCursorOverUi(false)
   }, [isTouchDevice])
 
-  // Cursor state callback from canvas (for animal hovering)
-  const onCursorChange = useCallback((state: 'default' | 'grab' | 'grabbing') => {
-    setCursorState(state)
-  }, [])
-
-  const onInteraction = useCallback((kind: 'pick' | 'drop', x: number, y: number) => {
-    spawnSplat(x, y, kind)
-  }, [spawnSplat])
-
-  // Fade in on mount
+  // The scene starts transparent and fades in through a CSS transition once it has rendered.
   const [visible, setVisible] = useState(false)
   useEffect(() => {
     requestAnimationFrame(() => setVisible(true))
@@ -140,19 +135,20 @@ export default function SketchbookScene({
     }
   }, [])
 
+  // Animals can only be grabbed while sculpting is on, so any other mode resets the cursor shape.
   useEffect(() => {
     if (interactionMode === 'sculpt' && sculptEnabled) return
     setCursorState('default')
     setCursorClicking(false)
   }, [interactionMode, sculptEnabled])
 
+  // A pointer locked for explore mode cannot be over the controls.
   useEffect(() => {
     if (isTouchDevice || !explorePointerLocked || interactionMode !== 'explore') return
     setCursorOverUi(false)
-    centerCursor()
-  }, [centerCursor, explorePointerLocked, interactionMode, isTouchDevice])
+  }, [explorePointerLocked, interactionMode, isTouchDevice])
 
-  // Prevent browser drag/select that causes default cursor to flash
+  // A native drag or text selection would show the system cursor for its duration.
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
@@ -179,7 +175,11 @@ export default function SketchbookScene({
     }
     setTutorialOpen(true)
   }, [captureState, closePreview])
+  // Stable, because useDialogFocus restarts and moves focus again whenever onClose changes.
+  const closeTutorial = useCallback(() => setTutorialOpen(false), [])
 
+  // The handoff layer covers the scene while the camera jumps to the recommended angle. It shows the first photo
+  // as soon as that photo is taken, and the contact sheet opens once both are ready.
   const onCaptureRequest = useCallback(async () => {
     if (!canvasRef.current || captureState !== 'idle') return
 
@@ -271,18 +271,20 @@ export default function SketchbookScene({
       aria-label="Interactive 3D sketchbook terrain"
       tabIndex={0}
       className={`sketchbook-scene sketchbook-scene--${interactionMode} ${allowNativeExploreCursor ? 'sketchbook-scene--cursor-free' : ''} ${visible ? 'sketchbook-scene--visible' : ''}`}
-      style={{ cursor: allowNativeExploreCursor ? 'auto' : 'none' }}
       onMouseMove={onMouseMove}
       onMouseLeave={onMouseLeave}
       onMouseDown={triggerCursorClick}
     >
       <SketchbookCanvas
         ref={canvasRef}
-        onCursorChange={onCursorChange}
-        onInteraction={onInteraction}
+        interactionMode={interactionMode}
         onInteractionModeChange={setInteractionMode}
+        sculptEnabled={sculptEnabled}
         onSculptEnabledChange={setSculptEnabled}
+        explorePointerLocked={explorePointerLocked}
         onExplorePointerLockChange={setExplorePointerLocked}
+        onCursorChange={setCursorState}
+        onInteraction={spawnSplat}
         uiHidden={uiHidden}
         interactionBlocked={tutorialOpen}
       />
@@ -405,10 +407,9 @@ export default function SketchbookScene({
       )}
 
       {tutorialOpen && (
-        <SketchbookTutorial onClose={() => setTutorialOpen(false)} />
+        <SketchbookTutorial onClose={closeTutorial} />
       )}
 
-      {/* Ink splat effects */}
       {inkSplats.map(s => (
         <div
           key={s.id}
@@ -417,7 +418,7 @@ export default function SketchbookScene({
         />
       ))}
 
-      {/* Custom geometric cursor */}
+      {/* Explore mode has no drawn cursor. It shows the system cursor or locks the pointer. */}
       {!isTouchDevice && interactionMode !== 'explore' && (
         <div
           ref={cursorRef}

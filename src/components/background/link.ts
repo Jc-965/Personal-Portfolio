@@ -1,11 +1,11 @@
 /**
- * Connects Background.tsx to a renderer without it caring where the renderer
- * runs. Preferred: a worker drawing on an OffscreenCanvas. Fallback: the
- * renderer module loaded inline on the main thread.
+ * Connects Background.tsx to a renderer wherever the renderer runs.
+ * Preferred: a worker drawing on an OffscreenCanvas. Fallback: the renderer
+ * module loaded inline on the main thread.
  *
  * A canvas can hand control to a worker exactly once, so the hand-off waits
- * for the worker to report that it is ready; if it fails first, the untouched
- * canvas goes to the inline renderer instead.
+ * for the worker to report that it is ready. If the worker fails first, the
+ * untouched canvas goes to the inline renderer instead.
  */
 import type { BackgroundMessage, WorkerInit } from './protocol.ts'
 import type { BackgroundRenderer, RendererCanvas, RendererOptions } from './renderer.ts'
@@ -134,9 +134,10 @@ export function createRendererLink(canvas: LinkCanvas, options: LinkOptions): Re
   }
 }
 
-// React StrictMode mounts, unmounts and remounts effects in one go. The link
-// survives that: disposal is deferred a tick and cancelled if the same canvas
-// is acquired again before it fires.
+// React StrictMode mounts, unmounts and remounts effects in one go, and a
+// canvas that has been transferred cannot be handed to a second link. So the
+// link survives the remount: disposal is deferred a tick and cancelled if the
+// same canvas is acquired again before it fires.
 const links = new WeakMap<LinkCanvas, { link: RendererLink; disposeTimer: ReturnType<typeof setTimeout> | null }>()
 
 export function acquireLink(canvas: LinkCanvas, options: LinkOptions): RendererLink {

@@ -10,9 +10,12 @@ import {
 } from './_constellationMerge.js'
 import { hashSessionSecret, ownsStar } from './_starIdentity.js'
 
+// A merge lock older than this is treated as abandoned.
 const MERGE_LOCK_TIMEOUT_MS = 30000
 const ALLOWED_COLORS = new Set(['#00ffff', '#ff00ff', '#00ff41', '#ffcc00', '#ff3366'])
 
+// Star keys become part of a database path, so they are limited to characters
+// that cannot add a path segment.
 export const FIREBASE_KEY_PATTERN = /^[A-Za-z0-9_-]{1,160}$/
 
 function createDatabaseKey() {
@@ -27,6 +30,10 @@ export function isValidStarColor(value) {
   return typeof value === 'string' && ALLOWED_COLORS.has(value.toLowerCase())
 }
 
+const countRegularStars = (stars) => stars.filter(star => !star.isMega).length
+
+// The lock is a database record written with an ETag condition, so only one
+// of several concurrent requests can claim it.
 async function claimMergeLock() {
   const now = Date.now()
   const token = crypto.randomUUID()
@@ -46,35 +53,44 @@ async function releaseMergeLock(token) {
       await firebaseConditionalPut('metadata/mergeLock', null, etag)
     }
   } catch {
-    // The lock expires; cleanup is best-effort after a failed merge.
+    // The lock expires on its own, so a failed release is not an error.
   }
 }
 
-export async function mergeConstellationIfNeeded() {
+/**
+ * Merge the sky into mega stars when it holds MERGE_THRESHOLD regular stars.
+ * Returns 'merged', 'not_needed', or 'busy' when another request holds the lock.
+ */
+async function mergeConstellationIfNeeded() {
   const initialStars = await firebaseRest('stars')
-  const initialList = initialStars ? Object.values(initialStars) : []
-  if (initialList.filter(star => !star.isMega).length < MERGE_THRESHOLD) return 'not_needed'
+  if (countRegularStars(initialStars ? Object.values(initialStars) : []) < MERGE_THRESHOLD) {
+    return 'not_needed'
+  }
 
   const token = await claimMergeLock()
   if (!token) return 'busy'
 
   let cleared = false
   try {
+    // Read again under the lock: another request may have merged since the
+    // first read.
     const data = await firebaseRest('stars')
     const freshStars = data
       ? Object.entries(data).map(([key, star]) => ({ ...star, key }))
       : []
-    if (freshStars.filter(star => !star.isMega).length < MERGE_THRESHOLD) return 'not_needed'
+    if (countRegularStars(freshStars) < MERGE_THRESHOLD) return 'not_needed'
 
     const megaStars = calculateMegaStarsFromBatch(freshStars)
     if (megaStars.length === 0) return 'not_needed'
 
+    // One multi-path update removes the merged stars, adds the mega stars,
+    // counts the merge, and releases the lock. Only the keys read above are
+    // removed, so a star created in the meantime survives.
     const updates = {}
     freshStars.forEach(star => { updates[`stars/${star.key}`] = null })
     megaStars.forEach(star => {
       updates[`stars/${createDatabaseKey()}`] = {
         ...star,
-        message: '',
         sessionHash: hashSessionSecret(token),
       }
     })
@@ -90,8 +106,8 @@ export async function mergeConstellationIfNeeded() {
 }
 
 export async function createConstellationStar({ sessionSecret, x, y, color, visitId, ownerUid }) {
-  // Compact an already-full field before inserting the visitor's star so the
-  // newly returned/editable star is never immediately consumed by that merge.
+  // Merge a full sky before adding the star, so the star returned to the
+  // visitor is not removed by that merge straight away.
   let mergeStatus = 'busy'
   for (const delayMs of [0, 100, 250, 500]) {
     if (delayMs) await new Promise(resolve => setTimeout(resolve, delayMs))
@@ -110,8 +126,8 @@ export async function createConstellationStar({ sessionSecret, x, y, color, visi
     sessionHash: hashSessionSecret(sessionSecret),
     visitId,
   }
-  // Written once here and never client-writable: the database rules compare
-  // auth.uid against this field to allow direct x/y writes for live dragging.
+  // Set once here. No client can write this field, and the database rules
+  // compare it with auth.uid to allow direct x and y writes while dragging.
   if (ownerUid) star.ownerUid = ownerUid
 
   await firebaseRest('', {
@@ -129,11 +145,14 @@ function isPositionOnlyPatch(patch) {
   return keys.length > 0 && keys.every(key => key === 'x' || key === 'y')
 }
 
+/**
+ * Apply a validated patch to a star the session owns. Resolves to a status of
+ * 'updated', 'not_found', 'forbidden', or 'conflict'.
+ */
 export async function updateConstellationStar({ starKey, sessionSecret, patch }) {
-  // Dragging streams coordinates several times a second, so the position path
-  // verifies ownership once and then PATCHes only x/y. A read-modify-write of
-  // the whole star would both cost an extra round trip on every frame of the
-  // drag and race a concurrent color or message edit into being overwritten.
+  // A drag sends positions several times a second, so this path checks
+  // ownership and then PATCHes only x and y. The PATCH cannot overwrite a
+  // colour or message edit made at the same time, and it never needs a retry.
   if (isPositionOnlyPatch(patch)) {
     const star = await firebaseRest(`stars/${starKey}`)
     if (!star) return { status: 'not_found' }
@@ -146,8 +165,8 @@ export async function updateConstellationStar({ starKey, sessionSecret, patch })
     return { status: 'updated' }
   }
 
-  // Color edits still need read-modify-write, so retry a short-lived ETag
-  // conflict caused by an overlapping position write.
+  // Other edits rewrite the star under an ETag condition. Retry when a
+  // position write lands between the read and the write.
   for (let attempt = 0; attempt < 3; attempt++) {
     const { data: star, etag } = await firebaseRestWithEtag(`stars/${starKey}`)
     if (!star) return { status: 'not_found' }

@@ -6,22 +6,16 @@ import {
 
 export const MAX_STAR_MESSAGE_LENGTH = 50
 
-// The largest legitimate payload is a ~50-char message plus a starKey and
-// sessionId, so a few KB is generous. Anything larger is rejected before we
-// buffer it, so a client can't stream an unbounded body into memory.
-const MAX_BODY_BYTES = 4096
-
 const matcher = new RegExpMatcher({
   ...englishDataset.build(),
   ...englishRecommendedTransformers,
 })
 
-// Evaders split a word into short separator-delimited fragments ("f u c k",
-// "f.u.c.k", "b1 tch"). obscenity deliberately keeps word boundaries intact
-// (its skipNonAlphabetic transformer is disabled upstream), so those slip past
-// a plain match. This rejoins runs of short fragments and lets the matcher see
-// the reconstructed word. Real sentences don't contain long runs of 1-2 char
-// tokens that spell a slur, so this adds no measurable false positives.
+// The recommended obscenity transformers leave out skipNonAlphabeticTransformer,
+// so the matcher misses a word written with spaces or dots between its letters.
+// collapseObfuscationRuns joins each run of fragments of at most this many
+// characters, and the joined text is checked too. Ordinary sentences rarely
+// contain a run of such short words that spells a blocked word.
 const MAX_OBFUSCATION_FRAGMENT = 2
 
 function collapseObfuscationRuns(message) {
@@ -46,29 +40,6 @@ function collapseObfuscationRuns(message) {
   flushRun()
 
   return result.join(' ')
-}
-
-function payloadTooLarge() {
-  return Object.assign(new Error('payload_too_large'), { statusCode: 413 })
-}
-
-export async function readJson(request) {
-  if (request.body && typeof request.body === 'object') return request.body
-  if (typeof request.body === 'string') {
-    if (Buffer.byteLength(request.body) > MAX_BODY_BYTES) throw payloadTooLarge()
-    return JSON.parse(request.body || '{}')
-  }
-
-  const chunks = []
-  let total = 0
-  for await (const chunk of request) {
-    total += chunk.length
-    if (total > MAX_BODY_BYTES) throw payloadTooLarge()
-    chunks.push(Buffer.from(chunk))
-  }
-
-  const raw = Buffer.concat(chunks).toString('utf8')
-  return raw ? JSON.parse(raw) : {}
 }
 
 export function isAllowedStarMessage(message) {

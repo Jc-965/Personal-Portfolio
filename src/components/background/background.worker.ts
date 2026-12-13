@@ -3,8 +3,7 @@ import type { BackgroundMessage, WorkerInit } from './protocol.ts'
 
 /**
  * Runs the background renderer off the main thread on an OffscreenCanvas.
- * The page keeps ownership of input and layout and streams them here as
- * messages; nothing in this file touches the DOM.
+ * The page keeps input and layout and sends them here as messages.
  */
 let renderer: BackgroundRenderer | null = null
 

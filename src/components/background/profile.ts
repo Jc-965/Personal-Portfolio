@@ -4,39 +4,39 @@
  * same values reach a worker unchanged.
  */
 
-const MOBILE_BREAKPOINT = 768
+const COMPACT_BREAKPOINT = 768
 const LOW_POWER_THREADS = 4
+const LOW_POWER_MEMORY_GB = 4
 
 export interface PerformanceProfile {
   isTouch: boolean
-  isMobile: boolean
+  /** The viewport is narrower than 768 CSS px. */
   isCompact: boolean
-  isActualMobile: boolean
+  /** A compact viewport on a touch or mobile device, as opposed to a narrow desktop window. */
+  isPhone: boolean
+  /** Few CPU threads or little memory. The renderer draws a simpler scene at a lower frame rate. */
   isLowPower: boolean
-  useSimpleGrid: boolean
+  /** Canvas pixels per CSS pixel, capped below the device's ratio on weaker devices. */
   dpr: number
+  /** Frames per second the renderer paints. Below 60 it skips display frames. */
   targetFps: number
 }
 
 export function getPerformanceProfile(): PerformanceProfile {
-  const width = window.innerWidth
   const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0
   const isMobileUa = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
   const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
-  const isCompact = width < MOBILE_BREAKPOINT
-  const isActualMobile = isCompact && (isTouch || isMobileUa)
-  const isLowPower = (navigator.hardwareConcurrency || 8) <= LOW_POWER_THREADS || (deviceMemory !== undefined && deviceMemory <= 4)
-  const useSimpleGrid = isLowPower || isActualMobile
+  const isCompact = window.innerWidth < COMPACT_BREAKPOINT
+  const isPhone = isCompact && (isTouch || isMobileUa)
+  const isLowPower = (navigator.hardwareConcurrency || 8) <= LOW_POWER_THREADS || (deviceMemory !== undefined && deviceMemory <= LOW_POWER_MEMORY_GB)
 
   return {
     isTouch,
-    isMobile: isTouch || isMobileUa,
     isCompact,
-    isActualMobile,
+    isPhone,
     isLowPower,
-    useSimpleGrid,
-    dpr: Math.min(window.devicePixelRatio || 1, isLowPower ? 1.15 : isActualMobile ? 1.28 : 2),
-    targetFps: isLowPower ? (isCompact ? 42 : 36) : isActualMobile ? 56 : 60,
+    dpr: Math.min(window.devicePixelRatio || 1, isLowPower ? 1.15 : isPhone ? 1.28 : 2),
+    targetFps: isLowPower ? (isCompact ? 42 : 36) : isPhone ? 56 : 60,
   }
 }
 
@@ -45,9 +45,8 @@ export function sameProfile(a: PerformanceProfile, b: PerformanceProfile) {
   return (
     a.isTouch === b.isTouch &&
     a.isCompact === b.isCompact &&
-    a.isActualMobile === b.isActualMobile &&
+    a.isPhone === b.isPhone &&
     a.isLowPower === b.isLowPower &&
-    a.useSimpleGrid === b.useSimpleGrid &&
     a.dpr === b.dpr &&
     a.targetFps === b.targetFps
   )

@@ -1,9 +1,10 @@
 /**
- * Imperative, React-free signal that says whether the hero's terminal sheet
- * currently spans the whole viewport. While it covers, anything fixed beneath
- * (the page background canvas) is invisible and can skip painting.
+ * A signal outside React that says whether an opaque sheet spans the whole
+ * viewport: the hero's terminal, or a pinned chapter stage. While one covers,
+ * the page background canvas beneath is invisible and skips painting.
  *
- * Written by AsciiWorld on scroll and resize, read by Background per change.
+ * Each producer reports under its own key, and Background listens for changes
+ * to the combined state.
  */
 
 type CoverListener = (covering: boolean) => void
@@ -24,11 +25,12 @@ export function setHeroCovering(next: boolean) {
   setCovering('hero', next)
 }
 
+/** True while any producer covers, not only the hero. */
 export function isHeroCovering() {
   return sources.size > 0
 }
 
-/** Subscribe to cover changes. Returns the unsubscribe function. */
+/** Subscribe to changes of the combined state. Returns the unsubscribe function. */
 export function onHeroCover(listener: CoverListener) {
   listeners.add(listener)
   return () => {

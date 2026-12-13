@@ -11,7 +11,7 @@ export interface NameField {
 /**
  * Draws the title lines as large bold lettering, then converts the coverage
  * into an encoded signed distance field the scene shader can ray-march.
- * Returns null when a 2D context is unavailable.
+ * Returns null without a 2D context or without any lines.
  */
 export function buildNameField(lines: string[], fontFamily: string): NameField | null {
   const { width, height } = NAME_TEXTURE
@@ -23,7 +23,7 @@ export function buildNameField(lines: string[], fontFamily: string): NameField |
   const pad = NAME_SPREAD - 2
   const lineBox = (height - pad * 2) / lines.length
   const fontFor = (px: number) => `700 ${px}px ${fontFamily}`
-  // Cap height is roughly .73em; this leaves about a quarter cap between lines.
+  // Cap height is roughly .73em, so this leaves about a quarter cap between lines.
   let px = lineBox * 1.08
   ctx.font = fontFor(px)
   const measure = () => Math.max(...lines.map(line => ctx.measureText(line).width))
@@ -35,7 +35,7 @@ export function buildNameField(lines: string[], fontFamily: string): NameField |
     widest = measure()
   }
   ctx.fillStyle = '#ffffff'
-  // Both lines share a left edge, which the introduction below also hangs from.
+  // Both lines share a left edge, and the introduction below aligns to it.
   ctx.textAlign = 'left'
   ctx.textBaseline = 'alphabetic'
   const cap = ctx.measureText('H').actualBoundingBoxAscent

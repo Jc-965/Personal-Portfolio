@@ -12,7 +12,7 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 }
 
-const requiredFirebaseConfig = Object.entries(firebaseConfig)
+const missingFirebaseConfig = Object.entries(firebaseConfig)
   .filter(([, value]) => !value)
   .map(([key]) => key)
 
@@ -20,38 +20,39 @@ let firebaseApp: ReturnType<typeof initializeApp> | null = null
 let database: Database | null = null
 
 /**
- * The Firebase app instance, or null when config is missing or init failed.
- * Exposed for features that need SDKs beyond the database (anonymous auth for
- * the constellation's direct position writes). Initializes through
- * getFirebase() so App Check setup is never skipped.
+ * The Firebase app, or null when configuration is missing or initialisation
+ * failed. Anonymous auth needs the app, not the database. The app is created
+ * through getFirebase() so that App Check is set up first.
  */
 export function getFirebaseApp(): ReturnType<typeof initializeApp> | null {
   getFirebase()
   return firebaseApp
 }
 
+/** The Realtime Database, or null when configuration is missing or initialisation failed. */
 export function getFirebase(): Database | null {
   if (!firebaseApp) {
-    if (requiredFirebaseConfig.length > 0) {
+    if (missingFirebaseConfig.length > 0) {
       if (import.meta.env.DEV) {
-        console.warn(`Firebase is disabled; missing ${requiredFirebaseConfig.join(', ')}.`)
+        console.warn(`Firebase is disabled; missing ${missingFirebaseConfig.join(', ')}.`)
       }
       return null
     }
     try {
       firebaseApp = initializeApp(firebaseConfig)
 
-      // App Check (reCAPTCHA v3, fully invisible — no user interaction): proves
-      // requests come from this site. Activates only when a site key is set;
-      // enforcement is flipped separately in the Firebase console, so shipping
-      // this without a key (or before enforcing) changes nothing for visitors.
+      // App Check with reCAPTCHA v3, which needs no user interaction, attests
+      // that requests come from this site. It is set up only when a site key
+      // is configured. Enforcement is a separate switch in the Firebase
+      // console, so without a key or before enforcement nothing changes for
+      // visitors.
       const appCheckSiteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY
       if (appCheckSiteKey) {
         try {
           if (import.meta.env.DEV) {
-            // Dev builds attest with a debug token instead of real reCAPTCHA.
-            // First run prints the token in the browser console — register it
-            // under App Check → Apps → Manage debug tokens.
+            // Development builds attest with a debug token. The first run
+            // prints it in the browser console, and it must be registered in
+            // the Firebase console under App Check, Apps, Manage debug tokens.
             ;(self as { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN = true
           }
           initializeAppCheck(firebaseApp, {
@@ -59,7 +60,7 @@ export function getFirebase(): Database | null {
             isTokenAutoRefreshEnabled: true,
           })
         } catch (e) {
-          // App Check failing must never take the database down with it.
+          // An App Check failure must not stop the database from loading.
           console.warn('App Check init failed:', e)
         }
       }

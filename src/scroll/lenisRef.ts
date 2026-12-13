@@ -1,9 +1,9 @@
 import type Lenis from 'lenis'
 
 /**
- * The live Lenis instance, when the smooth-scroll engine is running.
- * Type-only import keeps lenis itself out of any bundle that reads this.
- * Consumers that drive scrolling must go through Lenis while it is active,
- * because it re-applies its own eased position over native scrolls mid-flight.
+ * The Lenis instance while smooth scrolling is running, otherwise null. The
+ * type-only import keeps Lenis out of any bundle that reads this. Code that
+ * moves the page must go through Lenis while it is active, because Lenis
+ * writes its own eased position over a native scroll that is in progress.
  */
 export const lenisRef: { current: Lenis | null } = { current: null }

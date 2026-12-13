@@ -35,7 +35,7 @@ const Analytics = lazy(() =>
 
 const Journey = lazy(() => import('./components/Journey'))
 const Projects = lazy(() => import('./components/Projects'))
-const Constellation = lazy(() => import('./components/Constellation'))
+const Constellation = lazy(() => import('./components/constellation/Constellation'))
 
 const shouldForceSketchbookTutorial = () => {
   if (typeof window === 'undefined') return false

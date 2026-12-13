@@ -1,11 +1,17 @@
+// Realtime Database access through its REST API with a service account. The
+// database rules do not apply to these requests, so every check on what a
+// visitor may change happens in the API routes before they call this module.
 import crypto from 'node:crypto'
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const FIREBASE_SCOPE = 'https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email'
+const REQUEST_TIMEOUT_MS = 10000
 
+// Reused across requests while the function instance stays warm.
 let cachedAccessToken = null
 let cachedAccessTokenExpiresAt = 0
 
+// The key is the service account JSON, either raw or base64 encoded.
 function decodeServiceAccountKey(rawKey) {
   if (!rawKey) return null
 
@@ -34,11 +40,7 @@ function getFirebaseConfig() {
 }
 
 function base64url(value) {
-  return Buffer.from(value)
-    .toString('base64')
-    .replace(/=/g, '')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
+  return Buffer.from(value).toString('base64url')
 }
 
 function createServiceAccountJwt({ clientEmail, privateKey }) {
@@ -56,15 +58,13 @@ function createServiceAccountJwt({ clientEmail, privateKey }) {
   const signature = crypto
     .createSign('RSA-SHA256')
     .update(unsignedToken)
-    .sign(privateKey, 'base64')
-    .replace(/=/g, '')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
+    .sign(privateKey, 'base64url')
 
   return `${unsignedToken}.${signature}`
 }
 
 async function getAccessToken(config) {
+  // Refresh a minute early so a token never expires mid-request.
   if (cachedAccessToken && Date.now() < cachedAccessTokenExpiresAt - 60000) {
     return cachedAccessToken
   }
@@ -88,6 +88,32 @@ async function getAccessToken(config) {
   return cachedAccessToken
 }
 
+async function firebaseFetch(path, init = {}) {
+  const config = getFirebaseConfig()
+  const accessToken = await getAccessToken(config)
+  return fetch(`${config.databaseUrl}/${path}.json`, {
+    ...init,
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    headers: {
+      'Authorization': `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+      ...(init.headers || {}),
+    },
+  })
+}
+
+async function requestError(code, response) {
+  const text = await response.text().catch(() => '')
+  return new Error(`${code}:${response.status}:${text}`)
+}
+
+async function firebaseRequest(path, init) {
+  const response = await firebaseFetch(path, init)
+  if (!response.ok) throw await requestError('firebase_rest_failed', response)
+  return response
+}
+
+/** Send a request to a database path and return the parsed response body. */
 export async function firebaseRest(path, init = {}) {
   const response = await firebaseRequest(path, init)
 
@@ -95,30 +121,7 @@ export async function firebaseRest(path, init = {}) {
   return response.json()
 }
 
-async function firebaseRequest(path, init = {}) {
-  const config = getFirebaseConfig()
-  const accessToken = await getAccessToken(config)
-  const timeoutSignal = typeof AbortSignal.timeout === 'function'
-    ? AbortSignal.timeout(10000)
-    : undefined
-  const response = await fetch(`${config.databaseUrl}/${path}.json`, {
-    ...init,
-    signal: init.signal || timeoutSignal,
-    headers: {
-      'Authorization': `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-      ...(init.headers || {}),
-    },
-  })
-
-  if (!response.ok) {
-    const text = await response.text().catch(() => '')
-    throw new Error(`firebase_rest_failed:${response.status}:${text}`)
-  }
-
-  return response
-}
-
+/** Read a path together with its ETag, for a later conditional write. */
 export async function firebaseRestWithEtag(path) {
   const response = await firebaseRequest(path, {
     headers: { 'X-Firebase-ETag': 'true' },
@@ -129,27 +132,18 @@ export async function firebaseRestWithEtag(path) {
   }
 }
 
+/**
+ * Write `value` to a path only if it still has the given ETag. Returns false
+ * when the data changed in the meantime.
+ */
 export async function firebaseConditionalPut(path, value, etag) {
-  const config = getFirebaseConfig()
-  const accessToken = await getAccessToken(config)
-  const timeoutSignal = typeof AbortSignal.timeout === 'function'
-    ? AbortSignal.timeout(10000)
-    : undefined
-  const response = await fetch(`${config.databaseUrl}/${path}.json`, {
+  const response = await firebaseFetch(path, {
     method: 'PUT',
-    signal: timeoutSignal,
-    headers: {
-      'Authorization': `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-      'If-Match': etag || 'null_etag',
-    },
+    headers: { 'If-Match': etag || 'null_etag' },
     body: JSON.stringify(value),
   })
 
   if (response.status === 412) return false
-  if (!response.ok) {
-    const text = await response.text().catch(() => '')
-    throw new Error(`firebase_conditional_put_failed:${response.status}:${text}`)
-  }
+  if (!response.ok) throw await requestError('firebase_conditional_put_failed', response)
   return true
 }

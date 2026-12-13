@@ -1,48 +1,26 @@
+import { FIREBASE_KEY_PATTERN } from './_constellationService.js'
 import { firebaseRest } from './_firebaseRest.js'
-import {
-  MAX_STAR_MESSAGE_LENGTH,
-  isAllowedStarMessage,
-  readJson,
-} from './_starModeration.js'
+import { readJsonBody, requirePost } from './_request.js'
 import { guardApiRequest } from './_security.js'
-import {
-  MAX_SESSION_SECRET_LENGTH,
-  ownsStar,
-} from './_starIdentity.js'
+import { isValidSessionSecret, ownsStar } from './_starIdentity.js'
+import { MAX_STAR_MESSAGE_LENGTH, isAllowedStarMessage } from './_starModeration.js'
 
-const FIREBASE_KEY_PATTERN = /^[A-Za-z0-9_-]{1,160}$/
+const FAILURE = { saved: false, allowed: false, checked: false }
+
+// Moderates a message and saves it on a star the session owns.
 export default async function handler(request, response) {
-  if (request.method !== 'POST') {
-    response.setHeader('Allow', 'POST')
-    return response.status(405).json({ saved: false, allowed: false, checked: false, error: 'method_not_allowed' })
-  }
-
+  if (!requirePost(request, response, FAILURE)) return
   if (!guardApiRequest(request, response, { route: 'star-message', limit: 12, windowMs: 60000 })) {
     return
   }
-
-  let body
-  try {
-    body = await readJson(request)
-  } catch (error) {
-    const tooLarge = error?.statusCode === 413
-    return response.status(tooLarge ? 413 : 400).json({
-      saved: false,
-      allowed: false,
-      checked: false,
-      error: tooLarge ? 'payload_too_large' : 'invalid_json',
-    })
-  }
+  const body = await readJsonBody(request, response, FAILURE)
+  if (body === null) return
 
   const starKey = typeof body.starKey === 'string' ? body.starKey : ''
-  // Prefer the raw secret; accept the old `sessionId` field for any in-flight
-  // clients still running the previous bundle during a deploy.
-  const sessionSecret = typeof body.sessionSecret === 'string'
-    ? body.sessionSecret
-    : (typeof body.sessionId === 'string' ? body.sessionId : '')
+  const sessionSecret = body.sessionSecret
   const message = typeof body.message === 'string' ? body.message.trim() : ''
 
-  if (!FIREBASE_KEY_PATTERN.test(starKey) || !sessionSecret || sessionSecret.length > MAX_SESSION_SECRET_LENGTH) {
+  if (!FIREBASE_KEY_PATTERN.test(starKey) || !isValidSessionSecret(sessionSecret)) {
     return response.status(400).json({ saved: false, allowed: false, checked: false, error: 'invalid_star' })
   }
 
@@ -71,9 +49,8 @@ export default async function handler(request, response) {
   }
 
   try {
-    // A caption edit touches only `message`. Writing the whole star back would
-    // undo whatever coordinates the visitor's live drag stream wrote between
-    // this read and this write.
+    // PATCH only the message. Writing the whole star back would undo any
+    // position the visitor's drag wrote between the read above and this write.
     await firebaseRest(`stars/${starKey}`, {
       method: 'PATCH',
       body: JSON.stringify({ message }),

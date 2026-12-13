@@ -36,7 +36,7 @@ const QUIET_IDLE_WAIT = 1500
 /**
  * Runs `run` in an idle period once the page has loaded, `settle` ms have passed since, and the scroll is at rest.
  * It is for work that prepares something ahead of need and can hold the page for tens of milliseconds. An idle
- * period alone arrives within a second of the load event, while the page is still making its entrance, and on a
+ * period alone arrives within a second of the load event, while the page's entrance is still playing, and on a
  * first visit the browser is then busy with every shader and font it has not seen. Returns a function that cancels
  * the run.
  */

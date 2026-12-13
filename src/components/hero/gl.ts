@@ -11,10 +11,10 @@ export interface PendingPrograms {
 }
 
 /**
- * Compiles and links one program per [vertex, fragment] pair without reading a status. A status read waits for
- * the compile, which takes 50 to 100 ms for a program the browser has never seen. With
+ * Compiles and links one program per [vertex, fragment] pair without reading a status. A status read blocks until
+ * the compile is done, which takes 50 to 100 ms for a program the browser has never seen. With
  * KHR_parallel_shader_compile the links run off the page's thread and `settled` polls for them. Without it
- * `settled` is true at once and `finish` waits, as a status read always did.
+ * `settled` is true at once and `finish` blocks on the link.
  */
 export function beginPrograms(gl: WebGL2RenderingContext, sources: readonly (readonly [string, string])[]): PendingPrograms {
   const parallel = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null

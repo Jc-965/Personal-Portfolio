@@ -12,8 +12,8 @@ export function buildGlyphAtlas(cellW: number, cellH: number, fontPx: number, sc
   const h = Math.ceil(cellH * scale)
   canvas.width = w * glyphs.length
   canvas.height = h
-  // The canvas is drawn once and uploaded as a texture. willReadFrequently keeps it in memory, where an accelerated
-  // canvas would rasterize the text on the GPU and wait there before the upload.
+  // The canvas is drawn once and uploaded as a texture. willReadFrequently keeps it in memory. An accelerated
+  // canvas would rasterize the text on the GPU, and the upload would wait for that.
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) return null
   ctx.clearRect(0, 0, canvas.width, canvas.height)

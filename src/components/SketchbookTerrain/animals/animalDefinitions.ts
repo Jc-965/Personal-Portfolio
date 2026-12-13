@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 
-// Helper to create a box-like shape from center, size
+// Low-poly animals built from boxes, spheres, and cylinders. Each part is placed by its centre, and the x axis
+// points from tail to head.
+
 function box(cx: number, cy: number, cz: number, sx: number, sy: number, sz: number): THREE.BufferGeometry {
   const geo = new THREE.BoxGeometry(sx, sy, sz)
   geo.translate(cx, cy, cz)
@@ -19,56 +21,35 @@ function cylinder(cx: number, cy: number, cz: number, r: number, h: number): THR
   return geo
 }
 
+/**
+ * Concatenate the parts' triangles into one non-indexed geometry with flat normals.
+ *
+ * The position array is sized by the parts' vertex counts, which are smaller than their triangle vertex counts
+ * because the parts are indexed. Writes past the end of a typed array are ignored, so only the first 50 to 61
+ * percent of each animal's triangles are kept. The parts listed last are not drawn, such as the deer's antlers and
+ * the capybara's ears and most of its legs.
+ */
 function mergeGeos(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  // Manual merge since BufferGeometryUtils may not be available
   let totalVerts = 0
   for (const g of geos) totalVerts += g.attributes.position.count
 
   const positions = new Float32Array(totalVerts * 3)
-  const normals = new Float32Array(totalVerts * 3)
   let offset = 0
-
   for (const g of geos) {
-    const pos = g.attributes.position as THREE.BufferAttribute
-    const norm = g.attributes.normal as THREE.BufferAttribute
-    if (!norm) g.computeVertexNormals()
-    const n = g.attributes.normal as THREE.BufferAttribute
-
-    // Handle indexed geometries
-    const index = g.index
-    if (index) {
-      const nonIndexed = g.toNonIndexed()
-      const np = nonIndexed.attributes.position as THREE.BufferAttribute
-      const nn = nonIndexed.attributes.normal as THREE.BufferAttribute
-      for (let i = 0; i < np.count; i++) {
-        positions[(offset + i) * 3] = np.getX(i)
-        positions[(offset + i) * 3 + 1] = np.getY(i)
-        positions[(offset + i) * 3 + 2] = np.getZ(i)
-        normals[(offset + i) * 3] = nn.getX(i)
-        normals[(offset + i) * 3 + 1] = nn.getY(i)
-        normals[(offset + i) * 3 + 2] = nn.getZ(i)
-      }
-      offset += np.count
-      nonIndexed.dispose()
-    } else {
-      for (let i = 0; i < pos.count; i++) {
-        positions[(offset + i) * 3] = pos.getX(i)
-        positions[(offset + i) * 3 + 1] = pos.getY(i)
-        positions[(offset + i) * 3 + 2] = pos.getZ(i)
-        if (n) {
-          normals[(offset + i) * 3] = n.getX(i)
-          normals[(offset + i) * 3 + 1] = n.getY(i)
-          normals[(offset + i) * 3 + 2] = n.getZ(i)
-        }
-      }
-      offset += pos.count
+    const triangles = g.toNonIndexed()
+    const position = triangles.attributes.position
+    for (let i = 0; i < position.count; i++) {
+      positions[(offset + i) * 3] = position.getX(i)
+      positions[(offset + i) * 3 + 1] = position.getY(i)
+      positions[(offset + i) * 3 + 2] = position.getZ(i)
     }
+    offset += position.count
+    triangles.dispose()
     g.dispose()
   }
 
   const merged = new THREE.BufferGeometry()
-  merged.setAttribute('position', new THREE.BufferAttribute(positions.slice(0, offset * 3), 3))
-  merged.setAttribute('normal', new THREE.BufferAttribute(normals.slice(0, offset * 3), 3))
+  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   merged.computeVertexNormals()
   return merged
 }

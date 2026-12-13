@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { gridFor, sceneProgress, arrivalProgress, glyphIndex, GLYPH_RAMP } from '../../src/components/hero/world.ts'
+import { gridFor, sceneProgress, arrivalProgress, glyphIndex, smoothstep, GLYPH_RAMP } from '../../src/components/hero/world.ts'
 
 test('gridFor fits whole cells inside the viewport and centres the leftover', () => {
   const grid = gridFor(1440, 900, 7.2, 14)
@@ -36,6 +36,16 @@ test('zero scroll space cannot produce NaN or move the camera before the page is
   assert.equal(sceneProgress(0, 900, 900), 0)
   assert.equal(sceneProgress(100, 900, 900), 1)
   assert.equal(arrivalProgress(0, 0, 0), 0)
+})
+
+// The hero's fades and project() use this curve, and the scene shader eases the camera with the same formula.
+test('smoothstep clamps its input and follows the GLSL smoothstep curve', () => {
+  assert.equal(smoothstep(-1), 0)
+  assert.equal(smoothstep(0), 0)
+  assert.equal(smoothstep(0.25), 0.15625)
+  assert.equal(smoothstep(0.5), 0.5)
+  assert.equal(smoothstep(1), 1)
+  assert.equal(smoothstep(2), 1)
 })
 
 test('glyphIndex maps darkness to the empty glyph and full brightness to the last glyph', () => {

@@ -1,11 +1,10 @@
 import { firebaseRest } from './_firebaseRest.js'
+import { requirePost } from './_request.js'
 import { guardApiRequest } from './_security.js'
 
+// Counts a visit to the hidden sketchbook and returns the new total.
 export default async function handler(request, response) {
-  if (request.method !== 'POST') {
-    response.setHeader('Allow', 'POST')
-    return response.status(405).json({ ok: false, error: 'method_not_allowed' })
-  }
+  if (!requirePost(request, response, { ok: false })) return
   if (!guardApiRequest(request, response, { route: 'sketch-visit', limit: 10, windowMs: 60000 })) return
 
   try {

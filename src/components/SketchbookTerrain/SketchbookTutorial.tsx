@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type CSSProperties } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import useDialogFocus from '../../hooks/useDialogFocus'
 
 interface SketchbookTutorialProps {
@@ -57,13 +57,17 @@ const TUTORIAL_STEPS: TutorialStep[] = [
   },
 ]
 
+/**
+ * The three-step introduction, shown on the first visit and from the guide button. Each step's id selects the
+ * colours of the CSS illustration (sketch-tutorial--<id>), and its callouts are placed over the illustration in
+ * percent. Escape closes it through useDialogFocus.
+ */
 export default function SketchbookTutorial({ onClose }: SketchbookTutorialProps) {
   const dialogRef = useRef<HTMLElement>(null)
   const [stepIndex, setStepIndex] = useState(0)
   const step = TUTORIAL_STEPS[stepIndex]
   const isLastStep = stepIndex === TUTORIAL_STEPS.length - 1
-  const closeTutorial = useCallback(() => onClose(), [onClose])
-  useDialogFocus(dialogRef, closeTutorial)
+  useDialogFocus(dialogRef, onClose)
 
   return (
     <>
@@ -141,7 +145,7 @@ export default function SketchbookTutorial({ onClose }: SketchbookTutorialProps)
 
           <footer className="sketch-tutorial__footer">
             <div className="sketch-tutorial__actions">
-              <button type="button" className="sketch-btn" onClick={closeTutorial}>skip intro</button>
+              <button type="button" className="sketch-btn" onClick={onClose}>skip intro</button>
               {stepIndex > 0 && (
                 <button type="button" className="sketch-btn" onClick={() => setStepIndex(index => index - 1)}>
                   back
@@ -152,7 +156,7 @@ export default function SketchbookTutorial({ onClose }: SketchbookTutorialProps)
                 className={`sketch-btn ${isLastStep ? 'sketch-btn--active' : ''}`}
                 onClick={() => {
                   if (isLastStep) {
-                    closeTutorial()
+                    onClose()
                     return
                   }
                   setStepIndex(index => index + 1)
