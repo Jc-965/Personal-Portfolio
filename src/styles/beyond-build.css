@@ -1,7 +1,3 @@
-/* ============================================================================
-   BEYOND THE BUILD — life / leadership dossier cards
-   ============================================================================ */
-
 .life-scatter {
   position: relative;
 }
@@ -13,27 +9,9 @@
   overflow: hidden;
 }
 
+/* The two glow spans in the markup are not drawn. */
 .life-scatter__glow {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.55;
-}
-
-.life-scatter__glow--1 {
-  width: 360px;
-  height: 360px;
-  top: -30px;
-  left: 4%;
-  background: radial-gradient(circle, rgba(58, 163, 155, 0.3), transparent 70%);
-}
-
-.life-scatter__glow--2 {
-  width: 320px;
-  height: 320px;
-  bottom: -50px;
-  right: 6%;
-  background: radial-gradient(circle, rgba(156, 127, 174, 0.28), transparent 70%);
+  display: none;
 }
 
 .life-scatter__cards {
@@ -54,7 +32,7 @@
   perspective: 1100px;
 }
 
-/* staggered "scattered" pose, straightens on hover */
+/* Each card rests at a slight rotation and offset, and straightens on hover. */
 .life-card-pose {
   transform: rotate(var(--pose-rot, 0deg)) translateY(var(--pose-dy, 0px));
   transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
@@ -64,20 +42,9 @@
   transform: rotate(0deg) translateY(-6px);
 }
 
-/* big ghost index number */
+/* The index number in the markup is not drawn. */
 .life-card__index {
-  position: absolute;
-  top: 12px;
-  right: 16px;
-  z-index: 2;
-  font-family: var(--font-mono);
-  font-size: 2.4rem;
-  font-weight: 700;
-  line-height: 1;
-  color: transparent;
-  -webkit-text-stroke: 1px color-mix(in srgb, var(--life-accent) 38%, transparent);
-  opacity: 0.6;
-  pointer-events: none;
+  display: none;
 }
 
 .life-card {
@@ -87,7 +54,6 @@
   gap: 18px;
   height: 100%;
   padding: 26px 24px;
-  border-radius: 14px;
   border: 1px solid color-mix(in srgb, var(--life-accent) 22%, var(--border-card));
   background: linear-gradient(180deg, rgba(8, 13, 24, 0.92), rgba(3, 7, 15, 0.96));
   transform-style: preserve-3d;
@@ -97,19 +63,6 @@
   overflow: hidden;
 }
 
-.life-card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    72% 50% at 50% -8%,
-    color-mix(in srgb, var(--life-accent) 16%, transparent),
-    transparent 70%
-  );
-  opacity: 0.85;
-}
-
 .life-card:hover {
   border-color: color-mix(in srgb, var(--life-accent) 46%, transparent);
   box-shadow:
@@ -117,21 +70,24 @@
     0 0 36px -8px color-mix(in srgb, var(--life-accent) 36%, transparent);
 }
 
-/* corner brackets */
 .life-card__corner {
   position: absolute;
-  width: 14px;
-  height: 14px;
-  pointer-events: none;
-  opacity: 0.4;
   z-index: 2;
-  border-color: var(--life-accent);
+  opacity: 0.85;
+  pointer-events: none;
 }
 
-.life-card__corner--tl { top: 11px; left: 11px; border-top: 1.5px solid; border-left: 1.5px solid; }
-.life-card__corner--tr { top: 11px; right: 11px; border-top: 1.5px solid; border-right: 1.5px solid; }
-.life-card__corner--bl { bottom: 11px; left: 11px; border-bottom: 1.5px solid; border-left: 1.5px solid; }
-.life-card__corner--br { bottom: 11px; right: 11px; border-bottom: 1.5px solid; border-right: 1.5px solid; }
+.life-card__corner::before {
+  content: '+';
+  display: block;
+  font: 700 0.8rem/1 var(--font-mono);
+  color: var(--accent-cyan);
+}
+
+.life-card__corner--tl { top: 11px; left: 11px; }
+.life-card__corner--tr { top: 11px; right: 11px; }
+.life-card__corner--bl { bottom: 11px; left: 11px; }
+.life-card__corner--br { bottom: 11px; right: 11px; }
 
 .life-card__head {
   position: relative;
@@ -147,7 +103,6 @@
   width: 44px;
   height: 44px;
   flex-shrink: 0;
-  border-radius: 10px;
   color: var(--life-accent);
   border: 1px solid color-mix(in srgb, var(--life-accent) 30%, transparent);
   background: color-mix(in srgb, var(--life-accent) 10%, transparent);

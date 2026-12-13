@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent, type SyntheticEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent, type SyntheticEvent } from 'react'
 import { m, useInView, useReducedMotion } from 'framer-motion'
 import portfolio from '../content/portfolio.json'
 import { runCommand, type Line, type SkillGroup } from './toolkitShell'
@@ -53,15 +53,13 @@ interface Entry {
 let nextId = 0
 
 /**
- * Toolkit as a working terminal. The first command types itself and prints
- * the skills tree, then the prompt is yours: ls, grep, whoami, help.
- * Clicking a directory in the tree lists it. Every tool is on screen from
- * the start, so the shell is a bonus, never the only way in.
+ * The Toolkit section, drawn as a terminal. The opening command types itself and prints the skills tree, and then
+ * the prompt takes commands (toolkitShell.ts). Clicking a directory in the tree runs ls on it. Every skill is on
+ * screen without typing anything.
  */
 export default function Toolkit() {
   const headerRef = useRef<HTMLElement>(null)
   const terminalRef = useRef<HTMLDivElement>(null)
-  const bodyRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const headerInView = useInView(headerRef, { once: true, margin: '-60px' })
   const terminalInView = useInView(terminalRef, { once: true, margin: '-80px' })
@@ -79,7 +77,8 @@ export default function Toolkit() {
     let i = 0
     const timers: number[] = []
     if (reduce) {
-      // Reduced motion skips the typing but still prints on the next tick, so the effect stays a subscription.
+      // Reduced motion skips the typing. The output still prints from a timer, which keeps the state updates out
+      // of the effect body.
       timers.push(window.setTimeout(() => {
         setTyped(INTRO)
         setEntries([{ id: nextId++, command: INTRO, output: INTRO_OUTPUT }])
@@ -100,7 +99,7 @@ export default function Toolkit() {
     return () => timers.forEach(window.clearTimeout)
   }, [terminalInView, ready, reduce])
 
-  const run = useCallback((raw: string) => {
+  const run = (raw: string) => {
     const command = raw.trim()
     if (!command) return
     const output = runCommand(command, groups, portfolio.profile)
@@ -110,7 +109,7 @@ export default function Toolkit() {
     setHistory(prev => [command, ...prev.slice(0, 40)])
     setHistoryIndex(-1)
     setInput('')
-  }, [])
+  }
 
   const onSubmit = (event: FormEvent) => { event.preventDefault(); run(input) }
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -191,14 +190,14 @@ export default function Toolkit() {
         <h2>Technologies and tools I work with</h2>
       </m.header>
 
-      {/* A press anywhere on the glass puts the caret in the prompt, like a real terminal window. The custom
-          cursor's target box stays off the whole terminal, skill icons included. */}
+      {/* A press anywhere in the terminal focuses the prompt. data-target-cursor="off" keeps the target cursor's
+          brackets off the whole terminal, skill icons included. */}
       <div ref={terminalRef} className="toolkit__terminal" data-target-cursor="off" onPointerDown={focusInput} onPointerOver={placeName} onFocus={placeName}>
         <div className="toolkit__bar">
           <span className="toolkit__bar-title">~/skills</span>
           <span className="toolkit__bar-hint">{ready ? 'type help' : 'zsh'}</span>
         </div>
-        <div ref={bodyRef} className="toolkit__body">
+        <div className="toolkit__body">
           {entries.length === 0 && (
             <p className="toolkit__line toolkit__line--cmd">
               <span className="toolkit__prompt">$</span> {typed}
@@ -229,10 +228,9 @@ export default function Toolkit() {
               />
             </form>
           )}
-          {/* The intro output and the prompt occupy their final height from the
-              first paint, so the window never grows while the opening command
-              types. Growth here lands above the viewport for anyone scrolling
-              past, and the page below jumps by the same amount. */}
+          {/* An invisible copy of the intro output and the prompt holds the terminal at its final height from the
+              first paint. If the terminal grew while the opening command typed, it could grow above the viewport
+              of a reader who has scrolled past, and the page under them would jump by the same amount. */}
           {!ready && (
             <div className="toolkit__reserve" aria-hidden="true" inert>
               {entries.length === 0 && INTRO_OUTPUT.map((line, i) => renderLine(line, i))}

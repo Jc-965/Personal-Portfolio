@@ -1,9 +1,9 @@
-/* A single fixed world survives the handoff into the first content scene. */
+/* The hero is a tall scroll track with a sticky stage. Its world
+   (.hero__terminal) is fixed to the viewport and fades out as the first
+   section arrives. AsciiWorld.tsx writes --hero-copy-opacity and
+   --hero-scene-opacity while the page scrolls. */
 .hero {
   --hero-copy-opacity: 1;
-  --hero-copy-x: 0px;
-  --hero-copy-y: 0px;
-  --hero-copy-scale: 1;
   --hero-scene-opacity: 1;
   position: relative;
   z-index: 1;
@@ -78,8 +78,8 @@
   bottom: clamp(100px, 16vh, 180px);
   max-width: 650px;
   opacity: var(--hero-copy-opacity);
-  transform: translate3d(var(--hero-copy-x), var(--hero-copy-y), 0) scale(var(--hero-copy-scale));
-  transform-origin: left top;
+  /* An identity 3D transform, which keeps the copy on its own compositor layer. */
+  transform: translate3d(0, 0, 0);
   pointer-events: auto;
 }
 
@@ -108,22 +108,24 @@
 }
 
 .hero__role, .hero__claim {
+  font-family: var(--font-mono);
   font-size: clamp(.88rem, 1.1vw, 1.02rem);
+  font-weight: 400;
   line-height: 1.75;
-  letter-spacing: .01em;
+  letter-spacing: -0.02em;
   max-width: 44ch;
   text-wrap: pretty;
 }
 .hero__role { color: #f2e5cf; margin: 0; }
 .hero__claim { color: #bdae94; margin: 2px 0 0; }
 
-/* Printed lines: every cell flares through the glyph ramp behind the beam, then cools into ink. */
+/* Printed.tsx sets data-s on each character as the print beam passes: pending, hot, warm, then set. */
 .hero__printed span { transition: color .9s ease, text-shadow .9s ease; }
 .hero__printed span[data-s="pending"] { visibility: hidden; }
 .hero__printed span[data-s="hot"] { color: #fff1d6; text-shadow: 0 0 14px rgba(234, 183, 106, .9); transition: none; }
 .hero__printed span[data-s="warm"] { color: #eab76a; text-shadow: 0 0 6px rgba(234, 183, 106, .35); transition: none; }
 
-/* A live cursor closes the introduction: the terminal is waiting on the reader. */
+/* A block cursor follows the last line once it has printed (is-done). */
 .hero__claim::after {
   content: '';
   display: inline-block;
@@ -145,7 +147,7 @@
   .hero__terminal::after { background: linear-gradient(0deg, rgba(9,7,5,.8), rgba(9,7,5,.3) 18%, transparent 36%); }
   .hero__copy { left: 24px; right: 24px; bottom: 72px; }
   .hero__name { font-size: clamp(4rem, 16vw, 6.5rem); line-height: .91; margin-bottom: 22px; }
-  /* One line each on common phones; when a line must wrap, it wraps into two even halves. */
+  /* One line each on common phones. A line that must wrap splits into two even halves. */
   .hero__role, .hero__claim { font-size: .8rem; line-height: 1.7; max-width: none; text-wrap: balance; }
   .hero__fallback { top: 15%; right: 15%; width: 70vw; }
   .hero--fallback { height: 100svh; min-height: 620px; }
@@ -160,7 +162,7 @@
   .hero__claim.is-done::after { animation: none; }
 }
 
-/* Short landscape screens need a complete, immediately reachable title page. */
+/* On a short landscape screen the hero is one static screen with no scroll track. */
 @media (max-height: 650px) {
   .hero, .hero--fallback { height: 100svh; min-height: 0; }
   .hero__stage { min-height: 0; }

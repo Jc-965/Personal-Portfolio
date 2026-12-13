@@ -1,4 +1,4 @@
-import { useRef, memo } from 'react'
+import { useRef } from 'react'
 import { m, useInView } from 'framer-motion'
 import { Smartphone, Compass, Music } from 'lucide-react'
 import useCardTilt from '../hooks/useCardTilt'
@@ -72,13 +72,14 @@ const items: LifeItem[] = [
   },
 ]
 
+/** Resting rotation in degrees and vertical offset in px for each card, so the row looks scattered. */
 const poses = [
   { rot: -1.6, dy: 0 },
   { rot: 1.1, dy: 46 },
   { rot: -0.6, dy: 18 },
 ]
 
-const LifeCard = memo(function LifeCard({ item, index }: { item: LifeItem; index: number }) {
+function LifeCard({ item, index }: { item: LifeItem; index: number }) {
   const ref = useRef(null)
   const inView = useInView(ref, { once: true, margin: '-60px' })
   const { ref: tiltRef, tiltProps } = useCardTilt({ max: 7, perspective: 1100 })
@@ -143,7 +144,7 @@ const LifeCard = memo(function LifeCard({ item, index }: { item: LifeItem; index
       </div>
     </m.div>
   )
-})
+}
 
 export default function BeyondBuild() {
   const headerRef = useRef(null)

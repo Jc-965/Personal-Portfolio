@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { m, useInView } from 'framer-motion'
 import RolesSection from './roles/RolesSection'
 
-/** The Journey section: its header and every role as a stop with a live island (RolesSection). */
+/** The Journey section: its header above the list of roles and their journeys (RolesSection). */
 export default function Journey() {
   const headerRef = useRef(null)
   const headerInView = useInView(headerRef, { once: true, margin: '-50px' })

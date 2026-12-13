@@ -4,50 +4,42 @@ import { useGyroscope } from '../context/GyroscopeContext'
 import useIsPhone from './useIsPhone'
 
 interface TiltOptions {
-  /** Max rotation in degrees at the edges. */
-  max?: number
-  /** Enable gyroscope-driven tilt on phones. */
-  gyro?: boolean
-  /** Translate amount (px) applied alongside gyro tilt. */
-  gyroTranslate?: number
-  /** When set, bakes a perspective() into the element transform. */
-  perspective?: number
+  /** Rotation at the element's edges, in degrees. */
+  max: number
+  /** Perspective distance baked into the element's transform, in px. */
+  perspective: number
 }
 
+/** Pixels the element shifts at full device tilt. */
+const GYRO_SHIFT = 6
+
 /**
- * Pointer + gyroscope 3D tilt for a card/frame element. Extracted from the
- * duplicated handlers in Projects.tsx / Journey.tsx so WindowFrame and the
- * cards share one implementation.
+ * 3D tilt for a card. The pointer tilts it on viewports wider than a phone. At phone width the device's tilt
+ * does, when GyroscopeContext supplies it. Reduced motion turns both off.
  *
- * Returns a ref to attach to the tilting element and the mouse handlers to
- * spread onto it. Desktop = pointer tilt; phone = gyroscope tilt.
+ * Returns a ref for the tilting element and the mouse handlers to spread onto it.
  */
-export default function useCardTilt({
-  max = 8,
-  gyro: gyroEnabled = true,
-  gyroTranslate = 6,
-  perspective,
-}: TiltOptions = {}) {
-  const ref = useRef<HTMLDivElement>(null)
+export default function useCardTilt({ max, perspective }: TiltOptions) {
+  const ref = useRef<HTMLElement>(null)
   const rafRef = useRef(0)
   const rectRef = useRef<DOMRect | null>(null)
   const gyro = useGyroscope()
   const isPhone = useIsPhone()
   const reducedMotion = useReducedMotion()
-  const persp = perspective ? `perspective(${perspective}px) ` : ''
+  const persp = `perspective(${perspective}px) `
 
   useEffect(() => () => cancelAnimationFrame(rafRef.current), [])
 
   useEffect(() => {
     const el = ref.current
-    if (!el || reducedMotion || !isPhone || !gyroEnabled || !gyro.permitted) return
+    if (!el || reducedMotion || !isPhone || !gyro.permitted) return
 
     return gyro.subscribe((gx, gy) => {
       el.style.transform =
-        `perspective(${perspective ?? 800}px) rotateX(${gy * -max}deg) rotateY(${gx * max}deg) ` +
-        `translate(${gx * gyroTranslate}px, ${gy * gyroTranslate * 0.7}px)`
+        `${persp}rotateX(${gy * -max}deg) rotateY(${gx * max}deg) ` +
+        `translate(${gx * GYRO_SHIFT}px, ${gy * GYRO_SHIFT * 0.7}px)`
     })
-  }, [gyro, isPhone, gyroEnabled, max, gyroTranslate, perspective, reducedMotion])
+  }, [gyro, isPhone, max, persp, reducedMotion])
 
   useEffect(() => {
     if (reducedMotion) {
@@ -56,6 +48,7 @@ export default function useCardTilt({
     }
   }, [reducedMotion])
 
+  // The rect is measured once per hover, so pointer moves do not force layout.
   const updateRect = () => {
     if (!reducedMotion && !isPhone && ref.current) {
       rectRef.current = ref.current.getBoundingClientRect()

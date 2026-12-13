@@ -10,6 +10,12 @@ const links = [
   { href: '#contact', label: 'Contact' },
 ]
 
+/** Space a section anchor leaves above itself for the fixed header, in px. */
+const anchorOffset = () => (window.innerWidth <= 768 ? 80 : 96)
+
+/** How long after a click the scroll counts as landed if it never reaches its target, in ms. */
+const LAND_TIMEOUT_MS = 1700
+
 export default function Navbar() {
   const [active, setActive] = useState('#top')
   const [menuOpen, setMenuOpen] = useState(false)
@@ -24,9 +30,13 @@ export default function Navbar() {
   const scrollTimers = useRef<number[]>([])
   // After a click the spy stays on that link until the scroll lands, so the underline cannot flicker.
   const spyLock = useRef<{ href: string; landedAt: number | null } | null>(null)
+  const landSpyLock = () => {
+    if (spyLock.current && spyLock.current.landedAt === null) spyLock.current.landedAt = window.scrollY
+  }
 
   useEffect(() => {
-    const sections = Array.from(document.querySelectorAll<HTMLElement>('section[id], footer[id]'))
+    // Only the page's top-level sections are spied on. The chapters inside Projects are sections with ids too.
+    const sections = Array.from(document.querySelectorAll<HTMLElement>('main > section[id], footer[id]'))
     const desktopNav = window.matchMedia('(min-width: 769px)')
     let sectionMetrics: Array<{ id: string; top: number; height: number }> = []
     let timeout = 0
@@ -49,7 +59,7 @@ export default function Navbar() {
         // Hold the clicked link while the page travels, and keep holding it after
         // landing until the reader scrolls at least 40px away on their own.
         if (lock.landedAt === null) {
-          const target = lock.href === '#top' ? 0 : (sectionMetrics.find(s => `#${s.id}` === lock.href)?.top ?? -1) - (window.innerWidth <= 768 ? 80 : 96)
+          const target = lock.href === '#top' ? 0 : (sectionMetrics.find(s => `#${s.id}` === lock.href)?.top ?? -1) - anchorOffset()
           if (target >= 0 && Math.abs(scrollY - Math.max(0, target)) < 8) lock.landedAt = scrollY
         }
         if (lock.landedAt === null || Math.abs(scrollY - lock.landedAt) < 40) {
@@ -58,6 +68,8 @@ export default function Navbar() {
         }
         spyLock.current = null
       }
+      // The section with the most height in view is active. Its score falls by up to half as its top moves a
+      // viewport away from the top of the screen, so a section that has just arrived beats one that is leaving.
       let best: string | null = null
       let maxVis = 0
 
@@ -86,8 +98,8 @@ export default function Navbar() {
     }
 
     const onScroll = () => {
-      // Auto-hide on scroll-down, reveal on scroll-up / near top (kept out of
-      // the debounce so it feels immediate).
+      // Hide the header on scroll down and show it on scroll up or near the top. This runs on every scroll event,
+      // outside the spy's 50ms throttle, so the header responds at once.
       const y = pageScrollY()
       const shouldAutoHide = desktopNav.matches
       const nextScrolled = y > 12
@@ -111,10 +123,8 @@ export default function Navbar() {
       timeout = window.setTimeout(() => { update(); timeout = 0 }, 50)
     }
 
-    const resizeObserver = typeof ResizeObserver === 'undefined'
-      ? null
-      : new ResizeObserver(scheduleMeasure)
-    sections.forEach(section => resizeObserver?.observe(section))
+    const resizeObserver = new ResizeObserver(scheduleMeasure)
+    sections.forEach(section => resizeObserver.observe(section))
     window.addEventListener('resize', scheduleMeasure, { passive: true })
     window.addEventListener('scroll', onScroll, { passive: true })
     measureSections()
@@ -122,7 +132,7 @@ export default function Navbar() {
     return () => {
       if (timeout) window.clearTimeout(timeout)
       if (measureFrame) window.cancelAnimationFrame(measureFrame)
-      resizeObserver?.disconnect()
+      resizeObserver.disconnect()
       window.removeEventListener('resize', scheduleMeasure)
       window.removeEventListener('scroll', onScroll)
     }
@@ -141,7 +151,7 @@ export default function Navbar() {
     if (href === '#top') {
       window.scrollTo({ top: 0, behavior })
       window.history.replaceState(null, '', window.location.pathname)
-      scrollTimers.current = [window.setTimeout(() => { if (spyLock.current && spyLock.current.landedAt === null) spyLock.current.landedAt = window.scrollY }, 1700)]
+      scrollTimers.current = [window.setTimeout(landSpyLock, LAND_TIMEOUT_MS)]
       return
     }
 
@@ -149,16 +159,17 @@ export default function Navbar() {
       const target = document.querySelector(href)
       if (!target) return
 
-      const offset = window.innerWidth <= 768 ? 80 : 96
-      const top = target.getBoundingClientRect().top + window.scrollY - offset
+      const top = target.getBoundingClientRect().top + window.scrollY - anchorOffset()
       window.scrollTo({ top, behavior: scrollBehavior })
     }
 
+    // A lazy section that mounts above the target during the scroll moves it, so aim again twice. The last aim
+    // is instant.
     scrollToTarget()
     scrollTimers.current = [
       window.setTimeout(() => scrollToTarget(), 550),
       window.setTimeout(() => scrollToTarget('auto'), 1250),
-      window.setTimeout(() => { if (spyLock.current && spyLock.current.landedAt === null) spyLock.current.landedAt = window.scrollY }, 1700),
+      window.setTimeout(landSpyLock, LAND_TIMEOUT_MS),
     ]
     window.history.replaceState(null, '', href)
   }

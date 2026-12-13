@@ -1,6 +1,5 @@
-/* ============================================================================
-   TOOLKIT - one terminal window, the skills printed as a tree
-   ============================================================================ */
+/* Toolkit: one terminal window that prints the skills as a tree and takes
+   commands at a prompt. */
 
 .toolkit__terminal {
   position: relative;
@@ -12,22 +11,14 @@
   font-size: 0.88rem;
   line-height: 1.75;
   color: var(--text-secondary);
+  cursor: text;
 }
 
-/* Corner glyphs set into the border, the way the rest of the page frames things. */
+/* The frame corners (base.css) stack below the tool-name tooltips. */
 .toolkit__terminal::before,
 .toolkit__terminal::after {
-  content: '+';
-  position: absolute;
   z-index: 2;
-  font: 700 0.85rem/1 var(--font-mono);
-  color: var(--accent-cyan);
-  background: var(--bg-primary);
-  padding: 0 2px;
-  pointer-events: none;
 }
-.toolkit__terminal::before { top: -0.55em; left: -0.35em; }
-.toolkit__terminal::after { bottom: -0.55em; right: -0.35em; }
 
 .toolkit__bar {
   display: flex;
@@ -38,23 +29,69 @@
   letter-spacing: 0.04em;
   color: var(--text-muted);
 }
+.toolkit__bar-hint { color: var(--accent-cyan); opacity: 0.8; }
 
 .toolkit__body {
   padding: 18px 20px 20px;
 }
+/* An invisible copy of the intro output. It holds the terminal at its final
+   height while the opening command types. */
+.toolkit__reserve { visibility: hidden; }
+.toolkit__entry + .toolkit__entry { margin-top: 6px; }
 
 .toolkit__line {
   margin: 0;
   white-space: pre-wrap;
 }
-.toolkit__line--summary {
-  margin-top: 10px;
-  color: var(--text-muted);
-}
+.toolkit__line--cmd { color: var(--text-primary); }
+.toolkit__line--muted { color: var(--text-muted); }
+.toolkit__line--error { color: var(--accent-red); }
+
 .toolkit__prompt {
+  order: 0;
   color: var(--accent-green);
 }
 
+.toolkit__cursor {
+  display: inline-block;
+  width: 0.55em;
+  height: 1em;
+  vertical-align: -0.15em;
+  background: var(--accent-cyan);
+  animation: blink 1.1s step-end infinite;
+}
+
+/* The prompt line. A block cursor rests after the prompt until the input has
+   focus, and the placeholder shows only then. */
+.toolkit__form { display: flex; align-items: baseline; gap: 0.6em; }
+.toolkit__form::after {
+  content: '';
+  order: 1;
+  width: 0.55em;
+  height: 1em;
+  align-self: center;
+  background: var(--accent-cyan);
+  animation: blink 1.1s step-end infinite;
+}
+.toolkit__form:focus-within::after { display: none; }
+.toolkit__input {
+  order: 2;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text-primary);
+  caret-color: var(--accent-cyan);
+  outline: none;
+}
+.toolkit__input::placeholder { color: var(--text-muted); opacity: 0.55; }
+.toolkit__form:not(:focus-within) .toolkit__input::placeholder { color: transparent; }
+
+/* The tree: one row per directory, with a branch glyph, the directory name,
+   and its tools. */
+.toolkit__tree { padding: 2px 0 4px; }
 .toolkit__row {
   display: grid;
   grid-template-columns: auto 14ch minmax(0, 1fr);
@@ -63,11 +100,42 @@
   padding: 4px 0;
 }
 .toolkit__branch {
+  position: relative;
   color: var(--text-muted);
+}
+/* The spine that joins each branch glyph to the next row. */
+.toolkit__row:not(:last-of-type) .toolkit__branch::after {
+  content: '';
+  position: absolute;
+  left: 0.3ch;
+  top: 1.3em;
+  bottom: -0.5em;
+  width: 1px;
+  background: var(--border-card);
 }
 .toolkit__dir {
   color: var(--accent-cyan);
 }
+/* A directory name in the tree is a button that runs ls on it. It stays on
+   its branch and is not centred in the column. */
+.toolkit__dir--button {
+  justify-self: start;
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 4px;
+  transition: text-decoration-color 0.2s;
+}
+.toolkit__dir--button:hover, .toolkit__dir--button:focus-visible { text-decoration-color: currentColor; }
+.toolkit__dir--button:focus-visible { outline: 1px solid var(--accent-cyan); outline-offset: 2px; }
+
+.toolkit__ls { display: flex; align-items: start; gap: 12px; }
 .toolkit__items {
   display: flex;
   flex-wrap: wrap;
@@ -76,6 +144,7 @@
   padding: 0;
   list-style: none;
 }
+.toolkit__ls .toolkit__items { flex: 1; min-width: 0; }
 /* An item is one text line tall, so the first row of icons centres on the directory name. */
 .toolkit__item {
   position: relative;
@@ -124,19 +193,10 @@
 }
 .toolkit__name::before { content: '['; content: '[' / ''; opacity: 0.5; }
 .toolkit__name::after { content: ']'; content: ']' / ''; opacity: 0.5; }
+/* Toolkit.tsx sets data-align on an item near the terminal's edge, so its
+   tooltip stays inside the frame. */
 .toolkit__item[data-align='start'] .toolkit__name { left: 0; transform: none; }
 .toolkit__item[data-align='end'] .toolkit__name { left: auto; right: 0; transform: none; }
-.toolkit__ls { display: flex; align-items: start; gap: 12px; }
-.toolkit__ls .toolkit__items { flex: 1; min-width: 0; }
-
-.toolkit__cursor {
-  display: inline-block;
-  width: 0.55em;
-  height: 1em;
-  vertical-align: -0.15em;
-  background: var(--accent-cyan);
-  animation: blink 1.1s step-end infinite;
-}
 
 @media (max-width: 640px) {
   .toolkit__terminal { font-size: 0.8rem; }
@@ -145,73 +205,7 @@
   .toolkit__items { grid-column: 2 / -1; }
 }
 
-/* The tree has a spine: each branch glyph connects to the next row. */
-.toolkit__branch { position: relative; }
-.toolkit__row:not(:last-of-type) .toolkit__branch::after {
-  content: '';
-  position: absolute;
-  left: 0.3ch;
-  top: 1.3em;
-  bottom: -0.5em;
-  width: 1px;
-  background: var(--border-card);
-}
-/* Directory names sit on their branch, never centred in the column. */
-.toolkit__dir--button { justify-self: start; width: auto; text-align: left; }
-/* A block cursor rests on the prompt until the reader clicks in. */
-.toolkit__prompt { order: 0; }
-.toolkit__input { order: 2; }
-.toolkit__form::after {
-  content: '';
-  order: 1;
-  width: 0.55em;
-  height: 1em;
-  align-self: center;
-  background: var(--accent-cyan);
-  animation: blink 1.1s step-end infinite;
-}
-.toolkit__form:focus-within::after { display: none; }
-.toolkit__form:not(:focus-within) .toolkit__input::placeholder { color: transparent; }
-
 @media (prefers-reduced-motion: reduce) {
   .toolkit__cursor { animation: none; }
   .toolkit__item { transition: none; }
 }
-
-/* ---------- The shell ---------- */
-.toolkit__reserve { visibility: hidden; }
-.toolkit__terminal { cursor: text; }
-.toolkit__body { overflow: visible; }
-.toolkit__entry + .toolkit__entry { margin-top: 6px; }
-.toolkit__line--cmd { color: var(--text-primary); }
-.toolkit__line--muted { color: var(--text-muted); }
-.toolkit__line--error { color: var(--accent-red); }
-.toolkit__tree { padding: 2px 0 4px; }
-.toolkit__dir--button {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--accent-cyan);
-  cursor: pointer;
-  text-decoration: underline;
-  text-decoration-color: transparent;
-  text-underline-offset: 4px;
-  transition: text-decoration-color 0.2s;
-}
-.toolkit__dir--button:hover, .toolkit__dir--button:focus-visible { text-decoration-color: currentColor; }
-.toolkit__dir--button:focus-visible { outline: 1px solid var(--accent-cyan); outline-offset: 2px; }
-.toolkit__form { display: flex; align-items: baseline; gap: 0.6em; }
-.toolkit__input {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--text-primary);
-  caret-color: var(--accent-cyan);
-  outline: none;
-}
-.toolkit__input::placeholder { color: var(--text-muted); opacity: 0.55; }
-.toolkit__bar-hint { color: var(--accent-cyan); opacity: 0.8; }

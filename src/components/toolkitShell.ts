@@ -1,6 +1,6 @@
 /**
- * A tiny shell for the Toolkit terminal. Pure: a command string in, printed
- * lines out. The file system is the skills tree, nothing else.
+ * The shell behind the Toolkit terminal: a command line in, the lines it prints out. It has no state, and its
+ * only file system is the skills tree.
  */
 
 export interface SkillGroup {
@@ -13,7 +13,7 @@ export type Line =
   | { kind: 'tree'; groups: SkillGroup[] }
   | { kind: 'items'; dir: string; items: string[] }
 
-export const HELP: string[] = [
+const HELP = [
   'help            this list',
   'tree            print the whole skills tree',
   'ls [dir]        list directories, or the tools in one',
@@ -23,7 +23,7 @@ export const HELP: string[] = [
   'clear           wipe the screen',
 ]
 
-/** Runs one command line against the skills tree and returns what it prints. */
+/** Runs one command line against the skills tree. Returns the lines it prints, or 'clear' when it wipes the screen. */
 export function runCommand(input: string, groups: SkillGroup[], profile: { name: string; role: string }): Line[] | 'clear' {
   const parts = input.trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return []

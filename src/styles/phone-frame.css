@@ -1,5 +1,3 @@
-/* ============ PhoneFrame — in-theme handheld device bezel ============ */
-
 .phone-frame {
   margin: 0;
   display: flex;
@@ -26,7 +24,7 @@
     0 0 34px -6px color-mix(in srgb, var(--pf-accent) 28%, transparent);
 }
 
-/* side keys sit just outside the casing edge */
+/* The side keys sit just outside the casing edge. */
 .phone-frame__key {
   position: absolute;
   width: 3px;
@@ -73,42 +71,4 @@
     transparent 78%,
     color-mix(in srgb, var(--pf-accent) 8%, transparent) 100%
   );
-}
-
-.phone-frame__label {
-  font-family: var(--font-mono);
-  font-size: 0.64rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: color-mix(in srgb, var(--pf-accent) 62%, var(--text-muted));
-  white-space: nowrap;
-}
-
-/* ---- gallery in phone mode (ParkiWell project deck) ---- */
-
-.gallery--phone .gallery__deck {
-  max-width: min(312px, 72vw);
-  margin: 0 auto;
-}
-
-/* back-of-deck screens go dark so light-mode screenshots don't ghost white */
-.gallery--phone .gallery__card:not(.is-active) {
-  filter: brightness(0.55) saturate(0.7);
-}
-
-.gallery--phone .gallery__nav--prev { left: -52px; }
-.gallery--phone .gallery__nav--next { right: -52px; }
-
-@media (max-width: 900px) {
-  .gallery--phone .gallery__nav--prev { left: -44px; }
-  .gallery--phone .gallery__nav--next { right: -44px; }
-}
-
-@media (max-width: 640px) {
-  .gallery--phone .gallery__deck {
-    max-width: min(248px, 64vw);
-  }
-
-  .gallery--phone .gallery__nav--prev { left: -40px; }
-  .gallery--phone .gallery__nav--next { right: -40px; }
 }

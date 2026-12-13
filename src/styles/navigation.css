@@ -1,6 +1,13 @@
-/* The updated navigation retains its own amber terminal palette. */
-.nav { --accent: #eab76a; --text-primary: #f2e5cf; --text-secondary: #bdae94; --border-subtle: #eab76a22; --border-card: #eab76a44; --bg-primary: #090705; --hero-inset: clamp(20px, 4.5vw, 64px); }
+/* The navigation uses the hero's amber palette, so it redefines the colour
+   tokens it reads. */
 .nav {
+  --accent: #eab76a;
+  --text-primary: #f2e5cf;
+  --text-secondary: #bdae94;
+  --border-subtle: #eab76a22;
+  --border-card: #eab76a44;
+  --bg-primary: #090705;
+  --hero-inset: clamp(20px, 4.5vw, 64px);
   position: fixed;
   top: 0;
   left: 0;
@@ -14,7 +21,7 @@
   padding: 18px var(--hero-inset);
   transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), background 0.3s;
 }
-/* No strip behind the links: once scrolled, only a soft top shade keeps them readable over imagery. */
+/* Once the page has scrolled, a soft shade from the top keeps the links readable over imagery. */
 .nav--scrolled { background: linear-gradient(rgba(9, 7, 5, 0.72), rgba(9, 7, 5, 0.3) 62%, transparent); }
 .nav--open { background: rgba(9, 7, 5, 0.94); }
 .nav--hidden { transform: translateY(-100%); }
@@ -31,7 +38,7 @@
   white-space: nowrap;
 }
 .nav__menu a:hover, .nav__menu a.is-active { color: var(--accent); }
-/* The current section's bar is a plain box, drawn in one frame, never animated. */
+/* The current section's underline. It is a static box with no transition. */
 .nav__menu a.is-active::after {
   content: '';
   position: absolute;
@@ -81,7 +88,6 @@
     top: calc(100% - 6px);
     right: 22px;
     left: auto;
-    display: flex;
     align-items: stretch;
     flex-direction: column;
     gap: 0;
@@ -90,7 +96,7 @@
     max-height: calc(100dvh - 100px);
     overflow-y: auto;
     border: 1px solid var(--border-card);
-    /* The same dotted field the world is made of, as the panel's surface. */
+    /* A dotted field like the hero's glyph grid, as the panel's surface. */
     background: radial-gradient(rgba(234, 183, 106, 0.16) 0.6px, transparent 0.9px) 0 0 / 7px 9px, #120e0a;
     box-shadow: 0 24px 50px rgba(0, 0, 0, 0.55);
     opacity: 0;
@@ -118,8 +124,8 @@
     letter-spacing: 0.06em;
     color: var(--accent);
   }
-  .nav__menu a { min-height: 42px; padding: 10px 0 10px 1.6em; font-size: 0.8rem; position: relative; }
-  /* The rail's own marker: the current section carries a slash pair. */
+  .nav__menu a { min-height: 42px; padding: 10px 0 10px 1.6em; font-size: 0.8rem; }
+  /* In the panel the current section carries a slash pair instead of the underline. */
   .nav__menu a::before { content: '//'; position: absolute; left: 0; color: var(--accent); opacity: 0; }
   .nav__menu a.is-active::after { display: none; }
   .nav__menu a.is-active::before { opacity: 1; }
@@ -130,5 +136,5 @@
   .nav__menu { right: 20px; }
 }
 
-/* Contact is an action, not a section: it never carries the current-section bar. */
+/* Contact is an action, so it never carries the current-section underline. */
 .nav__menu a.nav__contact.is-active::after { display: none; }

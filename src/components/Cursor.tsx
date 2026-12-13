@@ -30,9 +30,10 @@ export default function Cursor() {
     if (!ctx) return
 
     let dpr = Math.min(window.devicePixelRatio || 1, 2)
-    // A full-screen backing store used tens of MiB to draw a 70px reticle.
-    // Include the lagging ring and every live trail point; snap the origin to
-    // device pixels so moving the small canvas does not change rasterization.
+    // The canvas covers only the reticle's ink, because a full-screen backing
+    // store costs tens of MiB. It spans the lagging ring and every live trail
+    // point, and its origin snaps to device pixels so that moving the canvas
+    // does not change rasterization.
     let w = 0
     let h = 0
     canvas.width = canvas.height = 1
@@ -120,8 +121,8 @@ export default function Cursor() {
         if (trailCount.current < 12) trailCount.current++
       }
       for (let i = 0; i < trailCount.current; i++) {
-        // Decay must be time-based, not frame-based: on throttled displays
-        // (low power mode) per-frame decay makes effects linger for seconds.
+        // Decay by elapsed time. A per-frame decay lingers for seconds on a
+        // display throttled to a low frame rate, as in low power mode.
         pool[i].alpha *= Math.pow(0.85, dt)
       }
 
@@ -332,8 +333,8 @@ export default function Cursor() {
     window.addEventListener('mouseenter', reinforceCursorSuppression, { passive: true })
     window.addEventListener('pageshow', reinforceCursorSuppression, { passive: true })
     window.addEventListener('blur', onLeave)
-    // Pointer events cover ordinary mouse movement and pointer-captured drags;
-    // dragover remains as a native-drag fallback.
+    // Pointer events cover ordinary mouse movement and pointer-captured drags.
+    // dragover covers a native drag, which sends no pointer events.
     window.addEventListener('pointermove', onMove as EventListener, { passive: true })
     window.addEventListener('dragover', onMove as EventListener, { passive: true })
     document.addEventListener('mouseleave', onLeave, { passive: true })

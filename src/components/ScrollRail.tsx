@@ -3,9 +3,9 @@ import { GLYPH_RAMP } from './hero/world'
 import { lenisRef } from '../scroll/lenisRef'
 import { pageScrollY } from '../scroll/scrollSignal'
 
-/** Height of one rail cell in CSS pixels; matches the stylesheet. */
+/** Height of one rail cell in CSS px. It matches the cell height in scroll-rail.css. */
 const ROW = 11
-/** Cells of phosphor tail on each side of the viewport segment. */
+/** Dimmer cells drawn on each side of the viewport segment. */
 const TAIL = 4
 /**
  * How long the ripple keeps running after the rail hides, in milliseconds. It must cover the .45s opacity fade in
@@ -16,11 +16,10 @@ const FADE_MS = 500
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
 
 /**
- * The page's scrollbar, drawn in the world's material: a hairline track and
- * a bright segment of ramp glyphs for the viewport, with a phosphor tail that
- * ripples slowly. Grab the segment and drag to scrub, or press anywhere on
- * the track to jump. It appears once the opening scene has been passed.
- * Native scrolling is untouched, so this stays decorative for assistive tech.
+ * The page's scrollbar, drawn as a column of the hero's glyphs: a hairline track, a bright segment for the
+ * viewport, and a dimmer tail on each side of it. Dragging the segment scrubs the page and pressing the track
+ * jumps there. The rail is hidden over the hero. It is aria-hidden because it only mirrors native scrolling,
+ * which keyboards and assistive technology keep using.
  */
 export default function ScrollRail() {
   const railRef = useRef<HTMLDivElement>(null)
@@ -77,6 +76,7 @@ export default function ScrollRail() {
           glyph = GLYPH_RAMP[GLYPH_RAMP.length - 1]
           state = 'hot'
         } else if (outside <= TAIL) {
+          // The tail steps down the ramp with distance from the segment.
           glyph = GLYPH_RAMP[Math.max(1, Math.round(8 - outside * 1.9))]
           state = outside <= 2 ? 'warm' : 'cool'
         }
@@ -88,7 +88,7 @@ export default function ScrollRail() {
         // The ripple runs down the segment: each lit cell lags the one above.
         cells[i].style.setProperty('--i', state === 'hot' ? String(Math.round(i - start)) : '0')
       }
-      // The opening keeps its own instrument, and the rail appears as Journey arrives.
+      // The rail is hidden over the hero and shows once the viewport's bottom edge is 120px into Journey.
       const show = y + window.innerHeight >= gate + 120
       if (show === shown) return
       shown = show
@@ -125,11 +125,11 @@ export default function ScrollRail() {
     const onDown = (event: PointerEvent) => {
       if (event.button !== 0) return
       event.preventDefault()
-      // Capture keeps the drag alive outside the rail; a refusal must not block the jump.
+      // Capture keeps the drag alive outside the rail. A refusal must not block the jump.
       try { rail.setPointerCapture(event.pointerId) } catch { /* synthetic or stale pointer */ }
       dragging = true
       rail.classList.add('is-dragging')
-      // Grabbing the segment keeps it under the finger; pressing the track centres it there.
+      // Grabbing the segment keeps it under the pointer. Pressing the track centres the segment there.
       const { span, start } = segment()
       const offset = event.clientY - rail.getBoundingClientRect().top - start * ROW
       const onSegment = offset >= 0 && offset <= span * ROW
@@ -144,8 +144,8 @@ export default function ScrollRail() {
       if (rail.hasPointerCapture(event.pointerId)) rail.releasePointerCapture(event.pointerId)
     }
 
-    const bodyObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
-    bodyObserver?.observe(document.body)
+    const bodyObserver = new ResizeObserver(measure)
+    bodyObserver.observe(document.body)
     window.addEventListener('scroll', requestPaint, { passive: true })
     window.addEventListener('resize', measure, { passive: true })
     window.addEventListener('pageshow', measure)
@@ -159,7 +159,7 @@ export default function ScrollRail() {
     return () => {
       if (paintFrame) cancelAnimationFrame(paintFrame)
       window.clearTimeout(idleTimer)
-      bodyObserver?.disconnect()
+      bodyObserver.disconnect()
       window.removeEventListener('scroll', requestPaint)
       window.removeEventListener('resize', measure)
       window.removeEventListener('pageshow', measure)

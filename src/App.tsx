@@ -1,4 +1,4 @@
-import { useState, useCallback, lazy, Suspense, useEffect, useRef } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactElement } from 'react'
 import { LazyMotion, domAnimation, m } from 'framer-motion'
 import Cursor from './components/Cursor'
 import Background from './components/Background'
@@ -14,8 +14,7 @@ import Footer from './components/Footer'
 import BeyondBuild from './components/BeyondBuild'
 import Toolkit from './components/Toolkit'
 import { GyroscopeProvider } from './context/GyroscopeContext'
-import GyroPrompt from './components/GyroPrompt'
-import { shouldUseCustomCursor } from './utils/nativeCursor'
+import { useCustomCursor } from './utils/nativeCursor'
 import { storageGet, storageSet } from './utils/safeStorage'
 import { whenIdle } from './utils/whenIdle'
 import { JOURNEYS, ROLE_JOURNEYS, journeyAt } from './components/stage/route'
@@ -23,9 +22,8 @@ import { JOURNEYS, ROLE_JOURNEYS, journeyAt } from './components/stage/route'
 const SketchbookOverlay = lazy(() => import('./components/SketchbookTerrain/SketchbookOverlay'))
 // The chunk carries GSAP (about 30 KB gzip). DeferredTargetCursor decides when it is requested.
 const TargetCursor = lazy(() => import('./components/TargetCursor'))
-// Site-wide scroll engine (Lenis inertial smooth scroll + scroll signal).
-// Lazy so lenis stays off the critical path; it activates a beat after first
-// paint, once the main view is up.
+// Lenis smooth scrolling and the page's scroll signal. Lazy, so Lenis stays out
+// of the entry chunk.
 const ScrollProvider = lazy(() => import('./scroll/ScrollProvider'))
 const Analytics = lazy(() =>
   import('@vercel/analytics/react').then(({ Analytics: AnalyticsComponent }) => ({
@@ -37,19 +35,48 @@ const Journey = lazy(() => import('./components/Journey'))
 const Projects = lazy(() => import('./components/Projects'))
 const Constellation = lazy(() => import('./components/constellation/Constellation'))
 
+const ANALYTICS_ENABLED = !['localhost', '127.0.0.1'].includes(window.location.hostname)
+
+const SKETCHBOOK_VISITED_KEY = 'sketchbook-visited'
+/** Length of the page's return animation in sketchbook.css, in ms. */
+const SKETCHBOOK_RETURN_MS = 900
+const KONAMI_CODE = [
+  'ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown',
+  'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a',
+]
+
+/** `?sketchTutorial=1` (or `true`) shows the sketchbook's tutorial on every open. */
 const shouldForceSketchbookTutorial = () => {
-  if (typeof window === 'undefined') return false
   const tutorialParam = new URLSearchParams(window.location.search).get('sketchTutorial')?.toLowerCase()
   return tutorialParam === '1' || tutorialParam === 'true'
 }
 
-// Rendered when a content section crashes: keeps the section (and its anchor
-// id, so navbar links still land somewhere) instead of silently vanishing.
+// Replaces a content section that crashed. It keeps the section's anchor id,
+// so navbar links still have a target.
 const SectionFallback = ({ id, className }: { id: string; className: string }) => (
   <section id={id} className={className}>
     <p className="section-fallback">This section failed to load — refresh to try again.</p>
   </section>
 )
+
+interface SectionBoundaryProps {
+  /** Names the section in error reports. */
+  label: string
+  children: ReactElement<{ id: string; className: string }>
+}
+
+/**
+ * Gives one page section its own error boundary. The fallback takes the section's id and class from the child, so
+ * each is written once.
+ */
+function SectionBoundary({ label, children }: SectionBoundaryProps) {
+  const { id, className } = children.props
+  return (
+    <ErrorBoundary label={label} fallback={<SectionFallback id={id} className={className} />}>
+      {children}
+    </ErrorBoundary>
+  )
+}
 
 /**
  * Mounts the target cursor at the first pointer movement or the first idle period after the load event, whichever
@@ -76,197 +103,149 @@ function DeferredTargetCursor() {
   if (!armed) return null
   return (
     <Suspense fallback={null}>
-      <TargetCursor
-        targetSelector='a:not([data-target-cursor="off"]), button, input, textarea, [data-cursor]'
-        spinDuration={2}
-        hideDefaultCursor
-        parallaxOn
-        hoverDuration={0.2}
-      />
+      <TargetCursor />
     </Suspense>
   )
 }
 
-// A direct load of a chapter's journey page hides every other section before the first paint. Teardown owns the
-// class from then on.
+// A direct load of a chapter's journey page hides every other section before the first paint. The chapter's
+// useJourneyView owns the class from then on.
 const journeyOnLoad = journeyAt(window.location.pathname, JOURNEYS)
 if (journeyOnLoad) document.documentElement.classList.add('journey-open')
-// A role's journey page does the same for the Journey section, whose RolesSection owns the class from then on.
+// A role's journey page does the same for the Journey section, whose useRolesView owns the class from then on.
 const roleOnLoad = journeyAt(window.location.pathname, ROLE_JOURNEYS)
 if (roleOnLoad) document.documentElement.classList.add('roles-open')
 
-function App() {
-  const analyticsEnabled = !['localhost', '127.0.0.1'].includes(window.location.hostname)
-  const [useCustomCursor, setUseCustomCursor] = useState(() => shouldUseCustomCursor())
-  const [sketchbookOpen, setSketchbookOpen] = useState(false)
-  const [hasSeenSketchbook, setHasSeenSketchbook] = useState(
-    () => storageGet('sketchbook-visited') === '1',
-  )
-  const [showSketchbookTutorial, setShowSketchbookTutorial] = useState(false)
-  const [isSketchbookReturning, setIsSketchbookReturning] = useState(false)
-  const returnTimerRef = useRef<number | null>(null)
+/** Keeps `name` on the root element while `on` is true. Stylesheets and Background read these classes. */
+function useRootClass(name: string, on: boolean) {
+  useEffect(() => {
+    if (!on) return
+    document.documentElement.classList.add(name)
+    return () => document.documentElement.classList.remove(name)
+  }, [name, on])
+}
+
+/**
+ * - `open`: the overlay is mounted.
+ * - `exiting`: the overlay is playing its exit animation and calls `finishExit` when it ends.
+ * - `returning`: the overlay has unmounted and the page is playing its return animation.
+ */
+type SketchbookPhase = 'closed' | 'open' | 'exiting' | 'returning'
+
+/** State of the hidden sketchbook. The Konami code is its only entry point. */
+function useSketchbook() {
+  const [phase, setPhase] = useState<SketchbookPhase>('closed')
+  const [hasSeen, setHasSeen] = useState(() => storageGet(SKETCHBOOK_VISITED_KEY) === '1')
+  const [showTutorial, setShowTutorial] = useState(false)
+
+  const open = useCallback(() => {
+    // The first visit shows the tutorial. Another tab may have made that visit, so storage is read again.
+    const seen = hasSeen || storageGet(SKETCHBOOK_VISITED_KEY) === '1'
+    setShowTutorial(shouldForceSketchbookTutorial() || !seen)
+    setHasSeen(true)
+    storageSet(SKETCHBOOK_VISITED_KEY, '1')
+    // An overlay that is already exiting finishes its exit.
+    setPhase((current) => (current === 'exiting' ? current : 'open'))
+  }, [hasSeen])
+  const close = useCallback(() => setPhase((current) => (current === 'open' ? 'exiting' : current)), [])
+  const finishExit = useCallback(() => setPhase('returning'), [])
 
   useEffect(() => {
-    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)')
-    const legacyFinePointer = finePointer as MediaQueryList & {
-      addListener?: (listener: (event: MediaQueryListEvent) => void) => void
-      removeListener?: (listener: (event: MediaQueryListEvent) => void) => void
-    }
-    const update = () => setUseCustomCursor(shouldUseCustomCursor())
+    if (phase !== 'returning') return
+    const timer = window.setTimeout(() => setPhase('closed'), SKETCHBOOK_RETURN_MS)
+    return () => window.clearTimeout(timer)
+  }, [phase])
 
-    update()
-
-    if ('addEventListener' in finePointer) {
-      finePointer.addEventListener('change', update)
-    } else {
-      legacyFinePointer.addListener?.(update)
-    }
-
-    return () => {
-      if ('removeEventListener' in finePointer) {
-        finePointer.removeEventListener('change', update)
-      } else {
-        legacyFinePointer.removeListener?.(update)
+  useEffect(() => {
+    let progress = 0
+    const onKey = (e: KeyboardEvent) => {
+      const { target } = e
+      if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
+      progress = key === KONAMI_CODE[progress] ? progress + 1 : (key === KONAMI_CODE[0] ? 1 : 0)
+      if (progress === KONAMI_CODE.length) {
+        progress = 0
+        open()
       }
     }
-  }, [])
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
 
-  const openSketchbook = useCallback(() => {
-    const seen = hasSeenSketchbook || storageGet('sketchbook-visited') === '1'
-    const forceTutorial = shouldForceSketchbookTutorial()
-    setIsSketchbookReturning(false)
-    if (returnTimerRef.current !== null) {
-      window.clearTimeout(returnTimerRef.current)
-      returnTimerRef.current = null
-    }
-    setShowSketchbookTutorial(forceTutorial || !seen)
-    setHasSeenSketchbook(true)
-    storageSet('sketchbook-visited', '1')
-    setSketchbookOpen(true)
-  }, [hasSeenSketchbook])
+  useRootClass('sketchbook-seen', hasSeen)
+  // sketchbook-returning runs the page's return animation (sketchbook.css). It is set from the start of the exit
+  // because Background resumes drawing when it appears, which must be before the overlay's sheet begins to lift.
+  useRootClass('sketchbook-returning', phase === 'exiting' || phase === 'returning')
 
-  const [sketchbookExiting, setSketchbookExiting] = useState(false)
-  const closeSketchbook = useCallback(() => {
-    setSketchbookExiting(true)
-    document.documentElement.classList.add('sketchbook-returning')
-  }, [])
-  const onExitAnimationDone = useCallback(() => {
-    setSketchbookExiting(false)
-    setSketchbookOpen(false)
-    setIsSketchbookReturning(true)
-    if (returnTimerRef.current !== null) {
-      window.clearTimeout(returnTimerRef.current)
-    }
-    returnTimerRef.current = window.setTimeout(() => {
-      setIsSketchbookReturning(false)
-      returnTimerRef.current = null
-    }, 900)
-  }, [])
+  return { phase, showTutorial, close, finishExit }
+}
 
-  // Native drag-and-drop (e.g. dragging an image) suppresses mousemove, which
-  // freezes the custom cursor mid-drag. Cancelling dragstart keeps the pointer
-  // in normal mouse-move mode so the cursor keeps following.
+function App() {
+  const customCursor = useCustomCursor()
+  const sketchbook = useSketchbook()
+
+  // A native drag, such as dragging an image, stops mouse and pointer move events, which would freeze the custom
+  // cursor until the drop. Cancelling dragstart keeps the moves coming.
   useEffect(() => {
     const preventDrag = (e: DragEvent) => e.preventDefault()
     document.addEventListener('dragstart', preventDrag)
     return () => document.removeEventListener('dragstart', preventDrag)
   }, [])
 
-  // Hidden easter egg: the Konami code unlocks the secret portfolio. No button.
-  useEffect(() => {
-    const sequence = [
-      'ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown',
-      'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a',
-    ]
-    let progress = 0
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
-      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key
-      progress = key === sequence[progress] ? progress + 1 : (key === sequence[0] ? 1 : 0)
-      if (progress === sequence.length) {
-        progress = 0
-        openSketchbook()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [openSketchbook])
-
-  useEffect(() => {
-    if (hasSeenSketchbook) {
-      document.documentElement.classList.add('sketchbook-seen')
-    } else {
-      document.documentElement.classList.remove('sketchbook-seen')
-    }
-    return () => document.documentElement.classList.remove('sketchbook-seen')
-  }, [hasSeenSketchbook])
-
-  useEffect(() => {
-    if (isSketchbookReturning) {
-      document.documentElement.classList.add('sketchbook-returning')
-    } else {
-      document.documentElement.classList.remove('sketchbook-returning')
-    }
-    return () => {
-      document.documentElement.classList.remove('sketchbook-returning')
-      if (returnTimerRef.current !== null) {
-        window.clearTimeout(returnTimerRef.current)
-        returnTimerRef.current = null
-      }
-    }
-  }, [isSketchbookReturning])
-
   return (
     <LazyMotion features={domAnimation} strict>
       <GyroscopeProvider>
-      {useCustomCursor && <Cursor />}
-      {useCustomCursor && <DeferredTargetCursor />}
-      <div className="vintage-overlay" />
-      <m.div
-        key="main"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.35 }}
-      >
-            <ErrorBoundary label="Background">
-              <Background />
-            </ErrorBoundary>
-            <Suspense fallback={null}>
-              <ScrollProvider />
-            </Suspense>
-            <a href="#main-content" className="skip-link">Skip to content</a>
-            <Navbar />
-            <ScrollRail />
-            <main id="main-content">
-              <Hero />
-              <ErrorBoundary label="Journey" fallback={<SectionFallback id="journey" className="section journey" />}><LazySection id="journey" className="section journey" component={Journey} margin="1600px 0px" eager={!!roleOnLoad} /></ErrorBoundary>
-              <ErrorBoundary label="Projects" fallback={<SectionFallback id="projects" className="section projects section--wide" />}><LazySection id="projects" className="section projects section--wide" component={Projects} margin="1600px 0px" eager={!!journeyOnLoad} /></ErrorBoundary>
-              <ErrorBoundary label="BeyondBuild" fallback={<SectionFallback id="life" className="section beyond" />}><section id="life" className="section beyond"><BeyondBuild /></section></ErrorBoundary>
-              <ErrorBoundary label="Toolkit" fallback={<SectionFallback id="skills" className="section toolkit" />}><section id="skills" className="section toolkit"><Toolkit /></section></ErrorBoundary>
-              <ErrorBoundary label="Constellation" fallback={<SectionFallback id="constellation" className="section constellation-section" />}><LazySection id="constellation" className="section constellation-section" component={Constellation} margin="1200px 0px" crawlerEager={false} /></ErrorBoundary>
-            </main>
-            <Footer />
-            <GyroPrompt />
-      </m.div>
-
-      {(sketchbookOpen || sketchbookExiting) && (
-        <ErrorBoundary label="Sketchbook" fallback={null}>
+        {customCursor && <Cursor />}
+        {customCursor && <DeferredTargetCursor />}
+        <div className="vintage-overlay" />
+        <m.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35 }}>
+          <ErrorBoundary label="Background">
+            <Background />
+          </ErrorBoundary>
           <Suspense fallback={null}>
-            <SketchbookOverlay
-              onClose={closeSketchbook}
-              isExiting={sketchbookExiting}
-              onExitAnimationDone={onExitAnimationDone}
-              showTutorialOnStart={showSketchbookTutorial}
-            />
+            <ScrollProvider />
           </Suspense>
-        </ErrorBoundary>
-      )}
-      {analyticsEnabled && (
-        <Suspense fallback={null}>
-          <Analytics />
-        </Suspense>
-      )}
+          <a href="#main-content" className="skip-link">Skip to content</a>
+          <Navbar />
+          <ScrollRail />
+          <main id="main-content">
+            <Hero />
+            <SectionBoundary label="Journey">
+              <LazySection id="journey" className="section journey" component={Journey} margin="1600px 0px" eager={!!roleOnLoad} />
+            </SectionBoundary>
+            <SectionBoundary label="Projects">
+              <LazySection id="projects" className="section projects section--wide" component={Projects} margin="1600px 0px" eager={!!journeyOnLoad} />
+            </SectionBoundary>
+            <SectionBoundary label="BeyondBuild">
+              <section id="life" className="section beyond"><BeyondBuild /></section>
+            </SectionBoundary>
+            <SectionBoundary label="Toolkit">
+              <section id="skills" className="section toolkit"><Toolkit /></section>
+            </SectionBoundary>
+            <SectionBoundary label="Constellation">
+              <LazySection id="constellation" className="section constellation-section" component={Constellation} margin="1200px 0px" crawlerEager={false} />
+            </SectionBoundary>
+          </main>
+          <Footer />
+        </m.div>
+
+        {(sketchbook.phase === 'open' || sketchbook.phase === 'exiting') && (
+          <ErrorBoundary label="Sketchbook">
+            <Suspense fallback={null}>
+              <SketchbookOverlay
+                onClose={sketchbook.close}
+                isExiting={sketchbook.phase === 'exiting'}
+                onExitAnimationDone={sketchbook.finishExit}
+                showTutorialOnStart={sketchbook.showTutorial}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        )}
+        {ANALYTICS_ENABLED && (
+          <Suspense fallback={null}>
+            <Analytics />
+          </Suspense>
+        )}
       </GyroscopeProvider>
     </LazyMotion>
   )
