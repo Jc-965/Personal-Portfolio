@@ -43,7 +43,7 @@ import {
   type EditableStarPatch,
   type Star,
 } from './star'
-import StarEditor, { type MessageSaveResult } from './StarEditor'
+import StarEditor, { type MessageSaveError, type MessageSaveResult } from './StarEditor'
 import {
   createStarStore,
   findStarPosition,
@@ -111,7 +111,7 @@ export default function Constellation() {
   const [entranceFlightActive, setEntranceFlightActive] = useState(false)
   // Set when the server could not store the visitor's message, whether the
   // editor or star creation sent it.
-  const [saveError, setSaveError] = useState(false)
+  const [saveError, setSaveError] = useState<MessageSaveError | null>(null)
   const [hasVisitStar, setHasVisitStar] = useState(false)
   const [accessibleMessages, setAccessibleMessages] = useState<string[]>([])
   const [connectionStatus, setConnectionStatus] = useState<'syncing' | 'live' | 'offline'>('syncing')
@@ -352,11 +352,13 @@ export default function Constellation() {
         sessionSecret: getSessionSecret(),
         message,
       })
-      setSaveError(result === 'unavailable')
+      setSaveError(result === 'unavailable' ? 'unavailable' : null)
       if (result === 'saved') applyVisitStarPatchLocally({ message })
       return result
     }
 
+    // The local result replaces any earlier server failure in the status line.
+    setSaveError(null)
     if (message && !(await isStarMessageAllowed(message))) return 'flagged'
     applyVisitStarPatchLocally({ message })
     return 'saved'
@@ -634,7 +636,7 @@ export default function Constellation() {
           sessionSecret: getSessionSecret(),
           message: pendingPatch.message,
         }).then(result => {
-          if (result !== 'saved') setSaveError(true)
+          if (result === 'flagged' || result === 'unavailable') setSaveError(result)
         })
       }
       getPositionSync().drain()
@@ -824,7 +826,7 @@ export default function Constellation() {
         onColorSelect={handleColorSelect}
         onSaveMessage={saveMessage}
         saveError={saveError}
-        onMessageChange={() => setSaveError(false)}
+        onMessageChange={() => setSaveError(null)}
       />
 
       {entranceFlightActive && (

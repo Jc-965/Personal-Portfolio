@@ -11,8 +11,8 @@
  * texture holds them as plain bytes with no colour space, which uploads five times faster than an sRGB texture of
  * the same size, and the surface shader decodes them (studio.ts reads the texture's colour space).
  *
- * The site's fonts load from the network. Regions painted while a font was still loading are painted again when it
- * has arrived.
+ * The site's fonts load from the network. Every region is painted again whenever a font finishes loading after
+ * painting has begun, so lettering painted in a fallback face is corrected.
  *
  * The module ends with two helpers the worlds share: spaced lettering inside a region, and a batch of moving print quads.
  */
@@ -94,8 +94,6 @@ export function createAtlas(width: number, height: number, onChange: () => void 
   let disposed = false
   let pumping = false
   let settled = false
-  /** A font was loading while something was painted, so everything is painted again when it arrives. */
-  let fontsPending = false
 
   const run = (entry: Entry) => {
     if (!g) return
@@ -132,16 +130,6 @@ export function createAtlas(width: number, height: number, onChange: () => void 
     }
     pumping = false
     commit()
-    // Text painted while its font was still loading used a fallback face, so every region paints again once it loads.
-    if (document.fonts?.status === 'loading' && !fontsPending) {
-      fontsPending = true
-      document.fonts.ready.then(() => {
-        fontsPending = false
-        if (disposed) return
-        queue.push(...entries.filter((entry) => !queue.includes(entry)))
-        start()
-      }, () => undefined)
-    }
     const changed = settled
     settled = true
     const resolve = waiting
@@ -156,6 +144,15 @@ export function createAtlas(width: number, height: number, onChange: () => void 
     if (document.hidden) window.setTimeout(pump, 0)
     else requestAnimationFrame(pump)
   }
+  // Text painted before its web font finished loading used a fallback face. That happens when a font is still
+  // loading during the first paint, and when the font stylesheet itself arrives after it. Every region paints
+  // again whenever a font load completes after painting has begun.
+  const repaintForFonts = () => {
+    if (disposed || (!settled && !pumping)) return
+    queue.push(...entries.filter((entry) => !queue.includes(entry)))
+    start()
+  }
+  document.fonts?.addEventListener('loadingdone', repaintForFonts)
 
   return {
     texture,
@@ -204,6 +201,7 @@ export function createAtlas(width: number, height: number, onChange: () => void 
     },
     dispose() {
       disposed = true
+      document.fonts?.removeEventListener('loadingdone', repaintForFonts)
       // A settle still waiting resolves, so nothing that awaits the world hangs.
       waiting.forEach((done) => done())
       waiting = []

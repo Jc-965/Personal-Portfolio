@@ -521,11 +521,9 @@ html.sketchbook-returning::before {
   color: rgba(255, 252, 245, 1);
 }
 
-/* Flatter buttons for visitors who have opened the sketchbook. App.tsx sets
-   sketchbook-seen on <html> as the sketchbook first opens, so this rule applies
-   on every visit. It replaces the background, colour, border colour, and shadow
-   of the .sketch-btn rules above. The one exception is the hover rule for an
-   active brush toggle below, which has the same specificity and comes later. */
+/* Flat paper buttons. App.tsx sets sketchbook-seen on <html> as the sketchbook
+   first opens, so this rule applies on every visit and replaces the background,
+   colour, border colour, and shadow of the .sketch-btn rules above. */
 .sketchbook-mode.sketchbook-seen .sketch-btn {
   border-color: rgba(30, 25, 18, 0.7);
   color: rgba(30, 25, 18, 0.85);
@@ -536,27 +534,37 @@ html.sketchbook-returning::before {
     inset 0 0 0 1px rgba(30, 25, 18, 0.04);
 }
 
-/* Focus rings are hidden inside the overlay. */
-.sketchbook-overlay *:focus {
-  outline: none !important;
+/* An active button (the current mode, or a brush option that is on) is inked
+   in. It follows the flat rule above, so it needs the same root classes. */
+.sketchbook-mode.sketchbook-seen .sketch-btn--active {
+  background: rgba(40, 35, 25, 0.88);
+  color: rgba(255, 252, 245, 0.95);
+  border-color: rgba(40, 35, 25, 0.9);
+}
+
+.sketchbook-mode.sketchbook-seen .sketch-btn--active:hover {
+  background: rgba(50, 45, 30, 0.95);
+  color: rgba(255, 252, 245, 1);
+}
+
+/* Keyboard focus draws an ink ring on the paper. Pointer focus draws none. */
+.sketchbook-overlay :focus {
   box-shadow: none;
+}
+
+.sketchbook-overlay :focus:not(:focus-visible) {
+  outline: none;
+}
+
+.sketchbook-overlay :focus-visible {
+  outline: 2px solid rgba(30, 25, 18, 0.85);
+  outline-offset: 2px;
 }
 
 .sketch-btn:disabled {
   opacity: 0.62;
   transform: none !important;
   pointer-events: none;
-}
-
-.sketch-btn--brush-toggle.sketch-btn--active {
-  background: rgba(40, 35, 25, 0.88);
-  color: rgba(255, 252, 245, 0.95);
-  border-color: rgba(40, 35, 25, 0.9);
-}
-
-.sketch-btn--brush-toggle.sketch-btn--active:hover {
-  background: rgba(50, 45, 30, 0.95);
-  color: rgba(255, 252, 245, 1);
 }
 
 .sketch-btn--hide-ui {
@@ -761,6 +769,11 @@ html.sketchbook-returning::before {
   border-radius: 0;
   outline: none;
   background: transparent;
+}
+
+.sketch-slider-control .sketch-brush-slider:focus-visible {
+  outline: 2px solid rgba(30, 25, 18, 0.85);
+  outline-offset: 4px;
 }
 
 /* Chromium and Safari have no pseudo-element for the filled part of the track,
