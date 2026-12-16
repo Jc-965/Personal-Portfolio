@@ -221,6 +221,10 @@ html {
       rgba(0, 0, 0, 0) 1.6px,
       rgba(0, 0, 0, var(--crt-scanline)) 3.2px
     );
+  /* Five full periods keep the repeat seamless. WebKit can rasterize a
+     small tile when the overlay returns instead of the whole screen. */
+  background-size: 128px 16px;
+  background-position: left bottom;
   will-change: opacity;
   backface-visibility: hidden;
   animation: crt-flicker 7s steps(60) infinite;
@@ -231,10 +235,11 @@ html {
    glyph rooms, whose cells are about twice the scanline period. */
 .teardown-pinned .vintage-overlay { opacity: calc(var(--scanline-rest, 1) * 0.22); }
 
-/* Sketchbook mode hides the overlay at once (sketchbook.css sets opacity 0),
-   and its return animation on the element replaces the flicker until it ends. */
+/* An invisible animation can still repaint at the end of each cycle.
+   Keep it paused through the sketchbook's return fade. */
 .sketchbook-mode .vintage-overlay { transition: none; }
-.sketchbook-returning .vintage-overlay::before { animation: none; }
+.sketchbook-mode .vintage-overlay::before,
+.sketchbook-returning .vintage-overlay::before { animation-play-state: paused; }
 
 @keyframes crt-flicker {
   0%, 100% { opacity: 1; }

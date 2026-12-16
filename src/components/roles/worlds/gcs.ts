@@ -25,10 +25,10 @@ const TAU = Math.PI * 2
 
 /** The panel's colours. Each pair is a lit tone and the tone its halftone shadow prints in. */
 const INK = '#120a1e'
-const CYAN = ['#19e2ff', '#0c7fd6'] as const
-const MAGENTA = ['#ff2bd0', '#a90f9c'] as const
-const YELLOW = ['#ffe21a', '#ff8f0a'] as const
-const PAPER = ['#ffffff', '#ab9af0'] as const
+const CYAN = ['#22eaff', '#2642df'] as const
+const MAGENTA = ['#ff40b9', '#85117f'] as const
+const YELLOW = ['#ffdd26', '#ff5919'] as const
+const PAPER = ['#fff6dd', '#aa88ff'] as const
 const VIOLET = ['#3a1c94', '#1b0b4e'] as const
 const RAYS = ['#5a2fdc', '#7046f5'] as const
 const FLOOR = '#8560ff'
@@ -291,10 +291,10 @@ const scene: IslandFactory = (ctx) => {
     // Only the key lamp's direction matters to the toon surfaces. It lights the wall, the floor, and every face
     // that looks toward the front left, and leaves the faces that look right in the shadow tone.
     look: {
-      keyFrom: [-0.45, 0.8, 0.85], key: '#ffffff', keyPower: 1,
+      keyFrom: [-0.67, 0.74, 0.85], key: '#ffffff', keyPower: 1,
       sky: '#ffffff', ground: '#ffffff', fillPower: 0.2,
       boxFrom: [0.8, 0.4, 0.5], box: '#ffffff', boxPower: 0.4,
-      backdrop: '#000000', fog: [60, 120], poolDim: 1, dot: 6,
+      backdrop: '#000000', fog: [60, 120], poolDim: 1, dot: 4.5,
     },
     home: HOME,
     knots: KNOTS,

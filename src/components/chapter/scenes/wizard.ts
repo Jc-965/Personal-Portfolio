@@ -257,10 +257,11 @@ void main() {
   vec3 n = normalize(vNormal);
   float diffuse = max(dot(n, uKey), 0.0);
   // Faces turned down sit in shadow and side faces catch a violet rim, so every voxel reads as a solid block.
-  float under = smoothstep(0.0, -0.8, n.y);
+  float under = 1.0 - smoothstep(-0.8, 0.0, n.y);
   vec3 violet = vec3(0.6, 0.42, 1.0);
   vec3 gold = vec3(1.0, 0.8, 0.4);
-  vec3 lit = vColor * (0.5 + 0.8 * diffuse - 0.2 * under) * uLight;
+  vec3 lit = vColor * (vec3(.40, .32, .56) + vec3(1.04, .93, .76) * diffuse - .18 * under) * uLight;
+  lit += gold * smoothstep(.73, .98, n.y) * (.10 + .12 * vGlow);
   lit += violet * pow(1.0 - abs(n.z), 3.0) * 0.18;
   lit += gold * vStar * 1.5 + vColor * vGlow * (1.2 + 0.4 * sin(uTime * 3.0));
   lit += mix(violet, gold, 0.4) * (vMake * 0.55 + uFlash * 0.35);
@@ -284,9 +285,13 @@ uniform float uPower;
 varying vec3 vNormal;
 varying vec3 vView;
 void main() {
-  float facing = abs(dot(normalize(vNormal), normalize(vView)));
+  vec3 n = normalize(vNormal);
+  vec3 view = normalize(vView);
+  float facing = min(1.0, abs(dot(n, view)));
+  float flash = smoothstep(.86, .98, dot(reflect(-view, n), normalize(vec3(-.6, .82, .44))));
   vec3 core = mix(vec3(0.45, 0.95, 1.0), vec3(0.8, 0.55, 1.0), 0.5 + 0.5 * sin(uTime * 1.7));
-  gl_FragColor = vec4(core * (0.6 + 1.4 * pow(1.0 - facing, 2.0)) * (0.8 + 0.6 * uPower), 1.0);
+  vec3 cut = mix(core * .34, core, smoothstep(-.36, .52, n.y));
+  gl_FragColor = vec4((cut + 1.4 * core * pow(1.0 - facing, 2.0) + flash) * (.8 + .6 * uPower), 1.0);
 }
 `
 

@@ -16,13 +16,6 @@ const spawnWorker = () =>
 // loads.
 const loadRenderer = () => import('./background/renderer')
 
-const coveredBySketchbook = () => {
-  // The sketchbook overlay is opaque from its first frame. The page sets
-  // sketchbook-returning before the overlay starts to lift.
-  const classes = document.documentElement.classList
-  return classes.contains('sketchbook-mode') && !classes.contains('sketchbook-returning')
-}
-
 /**
  * The page background canvas. This component owns everything that needs the
  * DOM (sizing, input, visibility, what covers the canvas) and sends it as
@@ -101,36 +94,19 @@ export default function Background() {
     // With reduced motion the renderer paints one static frame and takes no input.
     if (prefersReduced) return release
 
-    // While something opaque spans the viewport the canvas cannot be seen, so
-    // the renderer keeps simulating but stops painting. heroCovering follows
-    // the cover signal in heroCover.ts (the hero's terminal sheet or a pinned
-    // chapter stage), and sketchbookCovering the sketchbook overlay.
-    let heroCovering = isHeroCovering()
-    let sketchbookCovering = coveredBySketchbook()
-    let covered = false
-    const syncCovered = () => {
-      const next = heroCovering || sketchbookCovering
-      if (next === covered) return
-      covered = next
-      post({ type: 'covered', covered })
-    }
-    const stopHeroCover = onHeroCover((covering) => {
-      heroCovering = covering
-      syncCovered()
-    })
+    // The background keeps simulating while an opaque stage or the sketchbook covers it.
+    const stopHeroCover = onHeroCover(covered => post({ type: 'covered', covered }))
+    if (isHeroCovering()) post({ type: 'covered', covered: true })
     // While a chapter stage is pinned (teardown-pinned on the root element) the pointer does not reach the
     // graph, so no halo is lit when the background fades back in after the stage unpins.
     const pinnedByTeardown = () => document.documentElement.classList.contains('teardown-pinned')
     let calm = pinnedByTeardown()
     const classObserver = new MutationObserver(() => {
-      sketchbookCovering = coveredBySketchbook()
-      syncCovered()
       const next = pinnedByTeardown()
       if (next && !calm) post({ type: 'leave' })
       calm = next
     })
     classObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-    syncCovered()
 
     let progress = getScrollProgress()
     if (progress !== 0) post({ type: 'scroll', progress })

@@ -114,7 +114,11 @@ void main() {
     vSeed = fract(dot(instanceMatrix[3].xyz, vec3(12.9898, 78.233, 37.719)));
   #endif
   vec4 world = model * vec4(position, 1.0);
-  vNormal = normalize(mat3(model) * normal);
+  // Instances such as a flattened lens scale along each local axis independently. Undo that
+  // stretch on the normal, including for the shadow offset. A collapsed instance has no area.
+  mat3 basis = mat3(model);
+  vec3 scale2 = vec3(dot(basis[0], basis[0]), dot(basis[1], basis[1]), dot(basis[2], basis[2]));
+  vNormal = normalize(basis * (normal / max(scale2, vec3(1e-10))));
   if (uOutline > 0.0) {
     // An outline hull: every vertex moves out along its normal by a fixed number of pixels at its own depth.
     float w = (projectionMatrix * viewMatrix * world).w;
@@ -199,19 +203,22 @@ vec3 studio(vec3 d, float rough) {
   float gain = 1.0 / (1.0 + 9.0 * rough * rough);
   float key = smoothstep(.9 - blur, .9 + blur * .25, dot(d, uKeyDir));
   float box = smoothstep(.86 - blur, .86 + blur * .25, dot(d, uBoxDir));
-  return c + (uKey * key * .9 + uBox * box) * gain;
+  // Split strip lights and a dark flag give metal edges alternating warm and cool reflections.
+  float strip = abs(dot(d, vec3(.87, .36, -.34)) - .19);
+  float bars = 1.0 - smoothstep(.018, .045 + blur, abs(strip - .085));
+  float flag = smoothstep(.0, .17 + blur, abs(d.y - .08));
+  return c * mix(.48, 1.0, flag) + (uKey * key * .87 + uBox * (box + bars * .78)) * gain;
 }
 
-// The share of the key lamp that reaches the surface: nine comparisons on a 3 by 3 grid, each one filtered across
-// four texels by the sampler, which gives a soft edge with no noise.
+// A rotated cross plus the centre. Each comparison is bilinearly filtered by the depth sampler.
 float shadow() {
   vec3 p = vShadow.xyz / vShadow.w * .5 + .5;
-  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
-  float lit = 0.0;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    lit += texture(uShadowMap, vec3(p.xy + vec2(float(x), float(y)) * uShadowTexel * 1.4, p.z - .0006));
-  }
-  return lit / 9.0;
+  if (uShadowShare <= 0.0 || any(lessThan(p, vec3(0))) || any(greaterThan(p, vec3(1)))) return 1.0;
+  p.z -= .00042;
+  vec3 x = vec3(1.32, .56, 0) * uShadowTexel;
+  vec3 y = vec3(-x.y, x.x, 0);
+  return .2 * (texture(uShadowMap, p) + texture(uShadowMap, p + x) + texture(uShadowMap, p - x)
+              + texture(uShadowMap, p + y) + texture(uShadowMap, p - y));
 }
 
 void main() {
@@ -324,7 +331,7 @@ void main() {
     height = grit;
   } else if (uPattern == 11) {
     // A plain weave: warp and weft threads crossing.
-    float w = sin(uvp.x * 6.2832) * sin(uvp.y * 6.2832) * lim2(uvp);
+    float w = sin(uvp.x * 6.2832) * sin(uvp.y * 6.2832) * lim2(uvp * 1.6);
     albedo = mix(uTone, uBase, .5 + .5 * w);
     height = abs(w);
   }
@@ -360,7 +367,7 @@ void main() {
   }
 
   float ndl = max(dot(n, uKeyDir), 0.0);
-  float ndv = max(dot(n, view), 0.0);
+  float ndv = clamp(dot(n, view), 0.0, 1.0);
   float lit = mix(1.0, shadow(), uShadowShare);
   // The lamp's pool: full strength around the subject, uPoolDim beyond it.
   float pool = mix(uPoolDim, 1.0, 1.0 - smoothstep(uPool.w * .55, uPool.w * 1.5, distance(vWorld, uPool.xyz)));
@@ -375,10 +382,15 @@ void main() {
     vec2 g = mat2(.7071, -.7071, .7071, .7071) * gl_FragCoord.xy / uDot;
     float d = length(fract(g) - .5);
     float r = (1.0 - t) * .78;
-    float dots = 1.0 - smoothstep(r - .07, r + .07, d);
+    float aa = .58 / uDot;
+    float dots = 1.0 - smoothstep(r - aa, r + aa, d);
     vec3 color = mix(albedo, uTone * vTint, dots);
+    // A second, crisp ink cut inside the shadow and a sliver of paper at grazing angles.
+    color *= .76 + .24 * smoothstep(.10, .14, l);
+    float edge = (1.0 - smoothstep(.22, .29, ndv)) * smoothstep(-.4, .4, n.y);
+    color = mix(color, uThird, edge * .64 * uCoat);
     float spec = pow(max(dot(n, normalize(uKeyDir + view)), 0.0), 48.0) * lit;
-    color = mix(color, uThird, step(.5, spec) * uCoat);
+    color = mix(color, uThird, smoothstep(.31, .44, spec) * uCoat);
     color *= .9 + .1 * (n.y * .5 + .5);
     color = color * mix(.55, 1.0, pool) + emissive;
     gl_FragColor = vec4(mix(color, uBackdrop, haze), alpha);
@@ -386,8 +398,23 @@ void main() {
   }
 
   float contact = 1.0 - uAo.z * (1.0 - smoothstep(0.0, max(uAo.y, 1e-4), vWorld.y - uAo.x));
-  vec3 fill = mix(uGround, uSky, n.y * .5 + .5) * contact * mix(.5, 1.0, pool);
-  vec3 diffuse = albedo * (uKey * ndl * lit * pool + fill) * (1.0 - uMetal);
+  // Raking light across a miniature. Fade the key towards the far side of the shot and cool
+  // the shadows, keeping the printed face of a device distinct from its surround.
+  vec3 fromCentre = (vWorld - uPool.xyz) / uPool.w;
+  float rake = smoothstep(-.8, .85, dot(fromCentre, uKeyDir));
+  float key = ndl * lit * pool * mix(.51, 1.06, rake);
+  vec3 fill = mix(uGround, uSky, n.y * .5 + .5) * contact * mix(.45, 1.0, pool);
+  fill *= mix(.64, 1.0, lit);
+  vec3 diffuse = albedo * (uKey * key + fill) * (1.0 - uMetal);
+
+  // Fine diagonal engraving in the shade of opaque solids. Object-space lines stay fixed to
+  // the surface as the camera turns. Fade them before the spacing drops below two pixels.
+  if (uOpacity == 1.0 && uMapMode == 0) {
+    float cut = dot(vObject, vec3(23.0, 37.0, -29.0));
+    float stroke = 1.0 - smoothstep(.04, .24, abs(fract(cut) - .5));
+    float hatch = stroke * lim1(cut) * (1.0 - smoothstep(.0, .42, key));
+    diffuse *= 1.0 - .24 * hatch;
+  }
 
   vec3 f0 = mix(vec3(.04), albedo, uMetal);
   float grazing = pow(1.0 - ndv, 5.0);
@@ -397,6 +424,9 @@ void main() {
   float seen = mix(.45, 1.0, lit) * contact * mix(.35, 1.0, pool);
   vec3 gloss = studio(reflected, clamp(rough, .02, 1.0)) * seen * fresnel;
   if (uCoat > 0.0) gloss += studio(reflected, .06) * (.04 + .96 * grazing) * uCoat * seen;
+  // The back light follows the curved silhouette, leaving fronts and labels legible.
+  float rim = smoothstep(.24, .94, dot(n, uBoxDir)) * (1.0 - ndv);
+  gloss += uBox * (rim * rim * .38 * seen) * mix(vec3(1), albedo, uMetal);
   vec3 color = diffuse + emissive + gloss;
   if (uOpacity < 1.0 && uMapMode < 4) {
     // Glass and liquids: the body shows through by its opacity, and what the surface reflects stays at full

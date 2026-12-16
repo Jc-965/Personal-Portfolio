@@ -4,8 +4,9 @@ import type { ScreenKey, TeardownStory } from '../../content/teardown/types'
 import { lenisRef } from '../../scroll/lenisRef'
 import { pageScrollY } from '../../scroll/scrollSignal'
 import { whenIdle, whenScrollRests } from '../../utils/whenIdle'
-import { BITMAP_OPTIONS, TARGET_BAND, bitmapsFlip, createEnvironment, createProductTarget, createUploadQueue, settleLinks, timed, warmEnvironment, warmStage } from '../stage/gpu'
+import { BITMAP_OPTIONS, ROOM_BITMAP_OPTIONS, TARGET_BAND, bitmapsFlip, createEnvironment, createProductTarget, createUploadQueue, settleLinks, timed, warmEnvironment, warmStage } from '../stage/gpu'
 import { LAUNCH_MS, type ChapterView, type StageControl } from '../stage/stageHooks'
+import { coveredBySketchbook, onSketchbookCover } from '../hero/heroCover'
 import { sceneProgress } from '../hero/world'
 import { buildCodeTexture } from './codeTexture'
 import { COACH_BONES, jointsAt } from './coach'
@@ -73,14 +74,14 @@ function createStage(renderer: THREE.WebGLRenderer, story: TeardownStory) {
     const scene = new THREE.Scene()
     scene.environment = environment.texture
     // three.js world space: the camera sits on +z and looks along -z, so "front" is +z. A soft top light draws
-    // the gradient along the frame, the low warm key lights the glass and the lenses, and the faint back-left
+    // the gradient along the frame, the low warm key lights the glass and the lenses, and the cool back-left
     // rim separates the silhouette from the glyph room.
-    const sky = new THREE.HemisphereLight('#fff1dc', '#0b0806', 0.5)
+    const sky = new THREE.HemisphereLight('#e1eeff', '#281e19', 0.38)
     const top = new THREE.DirectionalLight('#fff4e4', 1.5)
     top.position.set(0.4, 5, 2)
-    const key = new THREE.DirectionalLight('#ffe2b8', 1)
+    const key = new THREE.DirectionalLight('#ffcf89', 1.45)
     key.position.set(...KEY_REST)
-    const rim = new THREE.DirectionalLight('#ffd9a8', 0.8)
+    const rim = new THREE.DirectionalLight('#accfff', 2.2)
     rim.position.set(-3, 1.4, -3)
     scene.add(sky, top, key, rim)
 
@@ -269,7 +270,7 @@ function mount(
    * uploaded, since three uploads a texture again only when its version changes, and nothing here bumps it after the
    * first upload. A failed load leaves the texture unready.
    */
-  const load = (src: string, urgent = false): Loaded => {
+  const load = (src: string, urgent: boolean, bitmapOptions: ImageBitmapOptions): Loaded => {
     const texture = new THREE.Texture()
     texture.colorSpace = THREE.SRGBColorSpace
     texture.anisotropy = anisotropy
@@ -298,7 +299,7 @@ function mount(
       }
       fetch(src, { signal: requests.signal })
         .then((response) => (response.ok ? response.blob() : Promise.reject(new Error(`${response.status} ${src}`))))
-        .then((blob) => createImageBitmap(blob, BITMAP_OPTIONS))
+        .then((blob) => createImageBitmap(blob, bitmapOptions))
         .then((bitmap) => {
           texture.flipY = false
           upload(bitmap, bitmap.width, bitmap.height)
@@ -312,13 +313,21 @@ function mount(
   const requestScreen = (key: ScreenKey) => {
     if (screens.has(key)) return
     const screen = story.screens.find((screen) => screen.key === key)
-    if (screen) screens.set(key, load(screen.src, key === ACT_SCREEN.arrival))
+    if (!screen) return
+    // The display fits inside the stage even in close-up. Keep at least half the source
+    // resolution for rotation and resizing, and use the full image on tall HiDPI displays.
+    const pixels = Math.ceil(window.innerHeight * Math.min(2, window.devicePixelRatio || 1))
+    const resizeHeight = Math.max(Math.ceil(screen.height / 2), pixels)
+    const options: ImageBitmapOptions = resizeHeight < screen.height
+      ? { ...BITMAP_OPTIONS, resizeHeight, resizeQuality: 'high' }
+      : BITMAP_OPTIONS
+    screens.set(key, load(screen.src, key === ACT_SCREEN.arrival, options))
   }
   requestScreen(ACT_SCREEN.arrival)
   const rooms: (Loaded | null)[] = story.backdrops.map(() => null)
   const requestRoom = (index: number | null) => {
     if (index === null || index < 0 || index >= rooms.length || rooms[index]) return
-    rooms[index] = load(story.backdrops[index].src, index === actBackdrops[0])
+    rooms[index] = load(story.backdrops[index].src, index === actBackdrops[0], ROOM_BITMAP_OPTIONS)
   }
   requestRoom(actBackdrops[0])
   // The code layer first shows in the glass act, so its canvas build and upload wait for an idle period, and for
@@ -439,7 +448,7 @@ function mount(
 
   const draw = (now: number) => {
     raf = 0
-    if (disposed || failed || lost || (!visible && !flush) || document.hidden || !compiled) return
+    if (disposed || failed || lost || (!visible && !flush) || document.hidden || coveredBySketchbook() || !compiled) return
     if (lastPaint && now - lastPaint < frameInterval - FRAME_SLACK) { raf = requestAnimationFrame(draw); return }
     const dt = lastPaint ? Math.min(0.1, (now - lastPaint) / 1000) : 0
     lastPaint = now
@@ -601,6 +610,7 @@ function mount(
     lost = true
     fail('the WebGL context was lost')
   }
+  const stopWatchingCover = onSketchbookCover(covered => { if (covered) stop(); else start() })
   const onVisibility = () => { lastPaint = 0; if (document.hidden) stop(); else start() }
   control.current = {
     pulse: () => { pulseStart = performance.now(); start() },
@@ -662,6 +672,7 @@ function mount(
     window.removeEventListener('scroll', onScroll)
     window.removeEventListener('resize', onScroll)
     stopPointer()
+    stopWatchingCover()
     document.removeEventListener('visibilitychange', onVisibility)
     canvas.removeEventListener('webglcontextlost', onLost)
     owned.forEach((texture) => texture.dispose())

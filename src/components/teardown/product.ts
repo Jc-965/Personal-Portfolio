@@ -117,7 +117,7 @@ export function createProduct(story: TeardownStory, envMap: THREE.Texture | null
 
   // Materials set envMap themselves: with only scene.environment, three replaces every envMapIntensity with the scene's.
   const lit = (envMapIntensity: number) => ({ envMap, envMapIntensity })
-  const frameMat = own(new THREE.MeshPhysicalMaterial({ color: '#2b2d31', metalness: 0.9, roughness: 0.3, clearcoat: 0.5, clearcoatRoughness: 0.25, ...lit(ENV.frame) }))
+  const frameMat = own(new THREE.MeshPhysicalMaterial({ color: '#474249', metalness: 0.94, roughness: 0.24, clearcoat: 0.5, clearcoatRoughness: 0.25, ...lit(ENV.frame) }))
   const bandMat = own(new THREE.MeshStandardMaterial({ color: '#43454a', metalness: 0.1, roughness: 0.7, ...lit(ENV.interior) }))
   const backMat = own(new THREE.MeshStandardMaterial({ color: '#1c1d20', metalness: 0.6, roughness: 0.45, ...lit(ENV.interior) }))
   const lensMat = own(new THREE.MeshPhysicalMaterial({ color: '#06070a', roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03, ...lit(ENV.frame) }))
@@ -127,7 +127,7 @@ export function createProduct(story: TeardownStory, envMap: THREE.Texture | null
   // The display-off face and the Dynamic Island are unlit. Lit at ENV.interior, darkMat mirrors RoomEnvironment's
   // emissive panels across a head-on face at RGB 50 to 105, against the captures' 8, 12, 22 base.
   const faceMat = own(new THREE.MeshBasicMaterial({ color: '#030405' }))
-  const boardMat = own(new THREE.MeshStandardMaterial({ color: '#0d1a15', roughness: 0.6, ...lit(ENV.interior) }))
+  const boardMat = own(new THREE.MeshStandardMaterial({ color: '#03302c', roughness: 0.54, ...lit(ENV.interior) }))
   // The internal camera lenses face the camera in the exploded stack, and RoomEnvironment's area lights behind it
   // are emissive at 17 to 100, so any glossy head-on reflection at ENV.interior with a clearcoat on top clips to
   // a flat white disc. The lens glass therefore reflects at 0.03 with no clearcoat and a soft 0.25 roughness, which
@@ -142,9 +142,9 @@ export function createProduct(story: TeardownStory, envMap: THREE.Texture | null
   const shieldMats = [0.55, 0.7].map((roughness) => own(new THREE.MeshStandardMaterial({ color: '#4e5157', metalness: 0.9, roughness, ...lit(ENV.steel) })))
   const steelMat = own(new THREE.MeshStandardMaterial({ color: '#7d8187', metalness: 0.92, roughness: 0.32, ...lit(ENV.steel) }))
   const flexMat = own(new THREE.MeshStandardMaterial({ color: '#5a3a18', metalness: 0.35, roughness: 0.4, ...lit(ENV.battery) }))
-  const batteryMat = own(new THREE.MeshStandardMaterial({ color: '#3a3d42', metalness: 0.75, roughness: 0.42, ...lit(ENV.battery) }))
-  const labelMat = own(new THREE.MeshStandardMaterial({ color: '#4d5057', metalness: 0.2, roughness: 0.72, ...lit(ENV.interior) }))
-  const coilMat = own(new THREE.MeshStandardMaterial({ color: '#b87333', metalness: 1, roughness: 0.28, ...lit(ENV.coil) }))
+  const batteryMat = own(new THREE.MeshStandardMaterial({ color: '#182331', metalness: 0.64, roughness: 0.48, ...lit(ENV.battery) }))
+  const labelMat = own(new THREE.MeshStandardMaterial({ color: '#222c39', metalness: 0.2, roughness: 0.72, ...lit(ENV.interior) }))
+  const coilMat = own(new THREE.MeshStandardMaterial({ color: '#e89145', metalness: 0.94, roughness: 0.32, ...lit(ENV.coil) }))
   const magnetMat = own(new THREE.MeshStandardMaterial({ color: '#2d2f34', metalness: 0.9, roughness: 0.3, ...lit(ENV.battery) }))
 
   const group = new THREE.Group()
@@ -184,10 +184,10 @@ export function createProduct(story: TeardownStory, envMap: THREE.Texture | null
 
   // Antenna bands: matte inserts 0.0015 proud of the frame's walls, across the frame's flat core depth.
   const bandDepth = 2 * PHONE.hz - 2 * BEVEL + 0.004
-  const sideBand = keep(new THREE.BoxGeometry(0.003, 0.007, bandDepth))
-  const endBand = keep(new THREE.BoxGeometry(0.007, 0.003, bandDepth))
-  for (const y of [0.56, -0.56]) for (const x of [PHONE.hx, -PHONE.hx]) mesh(sideBand, bandMat, body, x, y, 0)
-  for (const x of [0.19, -0.19]) for (const y of [PHONE.hy, -PHONE.hy]) mesh(endBand, bandMat, body, x, y, 0)
+  const sideBand = new THREE.BoxGeometry(0.003, 0.007, bandDepth)
+  const endBand = new THREE.BoxGeometry(0.007, 0.003, bandDepth)
+  instances(sideBand, bandMat, body, 4, (i, m) => m.setPosition(i % 2 ? PHONE.hx : -PHONE.hx, i < 2 ? 0.56 : -0.56, 0))
+  instances(endBand, bandMat, body, 4, (i, m) => m.setPosition(i < 2 ? 0.19 : -0.19, i % 2 ? PHONE.hy : -PHONE.hy, 0))
 
   // Chamfered buttons: the action and volume buttons on the left, the side button on the right. Each is a slab
   // turned so its bevelled cap faces outward, sunk 0.008 into the frame and standing 0.012 proud of it.
@@ -257,6 +257,21 @@ export function createProduct(story: TeardownStory, envMap: THREE.Texture | null
     [0.045, 0.045, 0.012, 0.25, 0.25, shieldMats[0]],
   ]
   for (const [w, h, d, x, y, material] of chips) mesh(box(w, h, d, 0.003), material, internals, x, y, -0.014 + d / 2)
+  // Copper fan-outs and solder pads between the packages. The contacts and traces share one
+  // draw, including the exposed fingers at the lower edge of the flex cable.
+  const traces: [number, number, number, number, number][] = []
+  for (let i = 0; i < 6; i++) {
+    const x = 0.024 + i * 0.021
+    const y = 0.589 + i * 0.011
+    traces.push([x, y - 0.012, 0.004, 0.042, -0.013], [x, y + 0.013, 0.012, 0.009, -0.013])
+    traces.push([-0.145 + i * 0.018, 0.219, 0.009, 0.036, -0.011])
+    traces.push([0.08 + i * 0.011, 0.284, 0.004, 0.038, -0.013])
+    traces.push([0.16, 0.302 + i * 0.012, 0.091, 0.004, -0.013])
+  }
+  instances(new THREE.BoxGeometry(1, 1, 0.0012), coilMat, internals, traces.length, (i, m) => {
+    const [x, y, width, height, z] = traces[i]
+    m.makeScale(width, height, 1).setPosition(x, y, z)
+  })
   // Two flex cables lying on the board's face: one down the right edge beside the battery, one bridging the gap
   // from the board to the battery and slipping under its top edge.
   mesh(box(0.035, 0.86, 0.002, 0.001), flexMat, internals, 0.3, -0.19, -0.013)
@@ -268,9 +283,11 @@ export function createProduct(story: TeardownStory, envMap: THREE.Texture | null
   mesh(new RoundedBoxGeometry(0.54, 0.72, 0.028, 3, 0.03), batteryMat, internals, 0, -0.28, -0.012)
   mesh(box(0.4, 0.46, 0.0016, 0.004), labelMat, internals, 0, -0.33, 0.0028)
   mesh(box(0.3, 0.05, 0.001, 0.002), darkMat, internals, 0, -0.12, 0.0038)
-  // The coil sinks 0.003 into the battery so its top stays below the code layer, ringed by sixteen magnets
-  // standing on the battery's face with their long sides tangential.
-  mesh(new THREE.TorusGeometry(0.13, 0.012, 16, 96), coilMat, internals, COIL[0], COIL[1], -0.001)
+  // Four copper windings below the code layer. The same low-profile tube draws all four.
+  instances(new THREE.TorusGeometry(0.14, 0.0042, 6, 64), coilMat, internals, 4, (i, m) => {
+    const s = 1 - i * 0.078
+    m.makeScale(s, s, 1).setPosition(COIL[0], COIL[1], 0.006)
+  })
   const magnetUp = new THREE.Vector3(0, 0, 1)
   const magnetTurn = new THREE.Quaternion()
   const magnetAt = new THREE.Vector3()
@@ -314,7 +331,11 @@ ${shader.fragmentShader.replace('#include <premultiplied_alpha_fragment>', `#inc
   // GLSL ES gives pow() no defined result for a negative base, so the Gaussian squares by multiplication.
   float across = (vGlassLocal.x + vGlassLocal.y * .6 - uSweep) * 7.0;
   float glint = (rim * 1.1 + exp(-across * across) * .22 * uBand) * uGlassLight;
-  gl_FragColor.rgb += vec3(1.0, .95, .86) * glint;
+  // The ground edge of the glass catches the cool rim on the opposite side of the key.
+  float bevel = (1.0 - smoothstep(.003, .012, abs(sd))) * uGlassLight;
+  vec3 reflection = mix(vec3(.44, .72, 1.0), vec3(1.0, .76, .47), smoothstep(-.32, .32, vGlassLocal.y));
+  gl_FragColor.rgb += reflection * (glint + .28 * bevel);
+  gl_FragColor.a += .16 * bevel;
   gl_FragColor.a = min(1.0, gl_FragColor.a + glint * .6);
 }`)}`
   }

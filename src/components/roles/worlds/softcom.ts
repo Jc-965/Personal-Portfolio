@@ -162,7 +162,7 @@ const KNOTS = [
 ] as const
 
 /** The plate's light, the grey of its scale, and the accent of a measured joint. */
-const MINT = '#dcfff0'
+const MINT = '#abffea'
 const GREY = '#8fa3a8'
 const AMBER = '#ffb24a'
 
@@ -181,7 +181,7 @@ const scene: IslandFactory = (ctx) => {
     look: {
       keyFrom: [-0.35, 1, 0.5], key: '#eef5ff', keyPower: 1.6,
       sky: '#8fa7b6', ground: '#262d33', fillPower: 0.45,
-      boxFrom: [-0.65, 0.58, 0.49], box: '#cfeee4', boxPower: 1.1, room: 0.9,
+      boxFrom: [0.72, 0.48, -0.32], box: '#93ffdf', boxPower: 1.6, room: 0.9,
       backdrop: '#000000', fog: [16, 44], ao: [0, 0.3, 0.4], poolDim: 0.45,
     },
     home: HOME,
@@ -190,9 +190,9 @@ const scene: IslandFactory = (ctx) => {
   })
   const { atlas } = world
 
-  const emulsion = world.surface({ color: '#020303', style: 'flat' })
+  const emulsion = world.surface({ color: '#03161c', style: 'flat' })
   const glass = world.surface({ color: '#0a1210', opacity: 0.03, roughness: 0.06, coat: 0.5, shadow: 0 })
-  const edge = world.surface({ color: '#1d4a3f', roughness: 0.2, coat: 0.8, emissive: '#2f8a70', glow: 0.2, shadow: 0.4 })
+  const edge = world.surface({ color: '#1d4a3f', roughness: 0.2, coat: 0.8, emissive: '#39bd9a', glow: 0.46, shadow: 0.4 })
   const steel = world.surface({ color: '#4d545b', pattern: 'brushed', scale: 3, roughness: 0.34, metalness: 0.45, bump: 0.12 })
   const nickel = world.surface({ color: '#cdd3d8', roughness: 0.28, metalness: 0.55 })
   const knurled = world.surface({ color: '#c3cad0', pattern: 'knurl', scale: 26, roughness: 0.36, metalness: 0.5, bump: 0.8 })
@@ -282,8 +282,8 @@ const scene: IslandFactory = (ctx) => {
   rules.line([at(-0.95, 0.085), at(0.95, 0.085)], { alpha: 0.3 })
 
   // Print: every piece of lettering is a quad on one mesh. A quad's vertex colours set how bright its print is.
-  const DIM = linear('#60756f')
-  const LATENT = linear('#1d2523')
+  const DIM = linear('#90b4af')
+  const LATENT = linear('#415b5b')
   const LIT = linear('#e6fff4')
   const UNSET = linear('#33403d')
   const SET = linear('#a3bdb5')
@@ -413,7 +413,7 @@ const scene: IslandFactory = (ctx) => {
   // glow for the hovered keypoint, the scan line, and the two angle arcs.
   const ARC = 12
   const ARC_R = 0.075
-  const live = world.ink({ capacity: BONES.length + KEYPOINTS * 2 + 2 + READOUTS * ARC, color: MINT, width: 0.0068, blend: 'light', power: 1.15, halo: 2.4 })
+  const live = world.ink({ capacity: BONES.length + KEYPOINTS * 2 + 2 + READOUTS * ARC, color: MINT, width: 0.008, blend: 'light', power: 1.48, halo: 2.4 })
   live.mesh.renderOrder = 3
   plate.add(live.mesh)
   // A stroke is a quad that faces the screen at one depth across its width, so on the leaning plate a wide glow

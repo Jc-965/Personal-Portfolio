@@ -525,9 +525,9 @@ const KNOTS = [
 const scene: IslandFactory = (ctx) => {
   const world = createWorld(ctx, {
     look: {
-      keyFrom: [-0.8, 0.72, 0.44], key: '#fff0dc', keyPower: 1.7,
+      keyFrom: [-0.8, 0.72, 0.44], key: '#ffebca', keyPower: 2.1,
       sky: '#9aa7bd', ground: '#5e5548', fillPower: 0.32,
-      boxFrom: [0.85, 0.2, 0.5], box: '#b6c8ee', boxPower: 0.55,
+      boxFrom: [0.85, 0.38, -0.12], box: '#bee4ec', boxPower: 0.85,
       backdrop: '#000000', fog: [12, 30], poolDim: 0.5,
     },
     home: HOME,
@@ -537,11 +537,11 @@ const scene: IslandFactory = (ctx) => {
   const { atlas } = world
   const random = mulberry32(1871)
 
-  const oakSurface = { color: '#b0834a', tone: '#80562b', pattern: 'wood', scale: 1.3, roughness: 0.5, coat: 0.22, bump: 0.4 } as const
+  const oakSurface = { color: '#cc9045', tone: '#79391a', pattern: 'wood', scale: 1.3, roughness: 0.5, coat: 0.22, bump: 0.4 } as const
   const oak = world.surface(oakSurface)
   const oakUp = world.surface({ ...oakSurface, grain: 1 })
   const backing = world.surface({ color: '#5c4128', tone: '#38281a', pattern: 'wood', scale: 1.1, roughness: 0.85, bump: 0.3 })
-  const slate = world.surface({ color: '#2a3136', tone: '#384147', pattern: 'slate', scale: 0.8, roughness: 0.78, bump: 0.3 })
+  const slate = world.surface({ color: '#142f2c', tone: '#2c5048', pattern: 'slate', scale: 0.8, roughness: 0.78, bump: 0.3 })
   const stick = world.surface({ color: '#ffffff', pattern: 'powder', scale: 1, roughness: 1, bump: 0.6 })
   const brass = world.surface({ color: '#c69a48', pattern: 'brushed', scale: 3, roughness: 0.3, metalness: 0.85 })
 

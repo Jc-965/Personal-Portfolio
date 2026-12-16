@@ -25,6 +25,7 @@
  * canvas is hidden while it holds no picture.
  */
 import * as THREE from 'three'
+import { coveredBySketchbook, onSketchbookCover } from '../hero/heroCover'
 import { sceneProgress } from '../hero/world'
 import { FRAME_SLACK, RESERVE_TIMEOUT, createGlyphCells } from '../stage/canvas'
 import { glideToward, type Glide } from '../stage/glide'
@@ -318,7 +319,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     if (island.status !== 'idle') return
     island.status = 'loading'
     const id = island.entry.story.id
-    const priming = () => !disposed && !failed && !lost && island.status === 'loading' && !(ahead && !journey && awayFrom(island, window.scrollY) === 0)
+    const priming = () => !coveredBySketchbook() && !disposed && !failed && !lost && island.status === 'loading' && !(ahead && !journey && awayFrom(island, window.scrollY) === 0)
     const importStart = performance.now()
     island.entry.story.scene().then(async ({ default: factory }) => {
       timed(`roles:${id}:import`, importStart)
@@ -508,7 +509,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
    * built.
    */
   const pump = () => {
-    if (disposed || failed || lost || hidden || !compiled) return
+    if (disposed || failed || lost || hidden || coveredBySketchbook() || !compiled) return
     for (const island of islands.values()) if (island.status === 'loading') return
     const ahead = performance.now() - lastScroll >= REST_MS && !savesData()
     if (journey) {
@@ -687,7 +688,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
 
   const draw = (now: number) => {
     raf = 0
-    if (disposed || failed || lost || hidden || document.hidden || !compiled) return
+    if (disposed || failed || lost || hidden || document.hidden || coveredBySketchbook() || !compiled) return
     // The rows scroll with the page at the display's rate and the canvas does not, so a home frame that follows the
     // scroll draws at once. A world drawn one display frame late sits a frame of scroll away from its row.
     // A GPU that cannot draw on every display frame falls back to the capped rate (createFollowGate).
@@ -985,6 +986,9 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     start()
   }
   const onResize = () => measure()
+  const stopWatchingCover = onSketchbookCover(covered => {
+    if (!covered) { start(); pumpAtRest() }
+  })
   const onVisibility = () => { lastPaint = 0; if (!document.hidden) start() }
   const onLost = (event: Event) => {
     if (disposed) return
@@ -1096,6 +1100,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       window.removeEventListener('resize', onResize)
       document.removeEventListener('visibilitychange', onVisibility)
       canvas.removeEventListener('webglcontextlost', onLost)
+      stopWatchingCover()
       boxObserver.disconnect()
       detachJourney?.()
       // A world's dispose deletes its programs, so the pending links settle first.

@@ -41,9 +41,9 @@ export interface Posed {
 const REGION = {
   home: { x: 0.5, y: 0.5, w: 0.9, h: 0.86 },
   // The copy panel takes the right third of a wide journey page, and the stops rail its bottom edge.
-  wide: { x: 0.33, y: 0.47, w: 0.56, h: 0.74 },
-  // On a phone the stops rail is at the top and the copy fills the lower half.
-  narrow: { x: 0.5, y: 0.34, w: 0.9, h: 0.4 },
+  wide: { x: 0.315, y: 0.47, w: 0.535, h: 0.74 },
+  // Leave room above for the stops and below for a two-row choice panel plus its callouts.
+  narrow: { x: 0.5, y: 0.30, w: 0.84, h: 0.32 },
 }
 /** Radians the pointer turns the camera at the rectangle's edge: around y, and up and down. */
 const PARALLAX = { home: [0.16, 0.07], journey: [0.05, 0.025] } as const
