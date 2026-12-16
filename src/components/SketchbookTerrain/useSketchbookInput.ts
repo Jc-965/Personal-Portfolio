@@ -28,7 +28,6 @@ import {
   keyName,
 } from './controls.ts'
 import type { SketchCursorState } from './animals/AnimalInteraction'
-import type { BrushModifier } from './Terrain'
 
 /** Pointer position across the canvas wrapper, 0 to 1 from the top left. `active` is false while it is unused. */
 export interface PointerState {
@@ -48,8 +47,6 @@ export interface SketchbookCommands {
   undo: () => void
   redo: () => void
   whistle: () => void
-  /** Called when Shift or Alt starts or stops changing the brush. */
-  onBrushModifierChange: (modifier: BrushModifier | null) => void
 }
 
 const isSketchUiTarget = (target: EventTarget | null) => {
@@ -83,7 +80,7 @@ interface SketchbookInputOptions {
  *
  * In sculpt mode the primary button paints and every other drag turns the survey camera: the right or middle
  * button, or the primary button while Space is held. In explore a drag turns the walker, with a locked pointer on
- * desktop. Shift and Alt change the brush for as long as they are held.
+ * desktop.
  */
 export function useSketchbookInput({
   containerRef,
@@ -102,7 +99,6 @@ export function useSketchbookInput({
   const exploreStateRef = useRef<ExploreState>(createExploreState())
   const animalGesture = useRef(false)
   const brushActiveRef = useRef(false)
-  const brushModifierRef = useRef<BrushModifier | null>(null)
   /** When the jump key or button was last pressed, from performance.now(). Zero once the walker has used it. */
   const jumpRef = useRef(0)
   const cameraDragRef = useRef({ active: false, pointerId: -1, lastX: 0, lastY: 0 })
@@ -132,19 +128,6 @@ export function useSketchbookInput({
     cameraDragRef.current.active = false
     pointerRef.current.active = false
   }, [])
-
-  // Shift smooths and Alt swaps raise with dig, in sculpt mode only. Key and pointer events both report the
-  // modifiers, so a key that was pressed or released while the window was in the background is still noticed.
-  const syncBrushModifier = useCallback((shift: boolean, alt: boolean) => {
-    const next: BrushModifier | null = interactionMode !== 'sculpt' ? null : shift ? 'smooth' : alt ? 'invert' : null
-    if (brushModifierRef.current === next) return
-    brushModifierRef.current = next
-    commandsRef.current.onBrushModifierChange(next)
-  }, [interactionMode])
-
-  useEffect(() => {
-    syncBrushModifier(false, false)
-  }, [interactionBlocked, syncBrushModifier])
 
   useEffect(() => {
     if (interactionMode === 'explore' || document.pointerLockElement !== containerRef.current) return
@@ -215,11 +198,6 @@ export function useSketchbookInput({
         return
       }
 
-      if (name === 'shift' || name === 'alt') {
-        syncBrushModifier(event.shiftKey, event.altKey)
-        // A lone Alt would otherwise move focus to the browser menu on Windows and Linux.
-        if (name === 'alt' && interactionMode === 'sculpt') event.preventDefault()
-      }
       // Alt with another key is a browser or system shortcut.
       if (event.altKey) return
 
@@ -260,16 +238,12 @@ export function useSketchbookInput({
 
     const onKeyUp = (event: KeyboardEvent) => {
       const name = keyName(event)
-      if (name === 'shift' || name === 'alt') syncBrushModifier(event.shiftKey, event.altKey)
       // macOS sends no keyup for a key that is released while Command is held, so that key would stay down.
       if (name === 'meta') pressedKeys.clear()
       pressedKeys.delete(name)
     }
 
-    const stopMoving = () => {
-      pressedKeys.clear()
-      syncBrushModifier(false, false)
-    }
+    const stopMoving = () => pressedKeys.clear()
     window.addEventListener('blur', stopMoving)
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
@@ -280,7 +254,7 @@ export function useSketchbookInput({
       window.removeEventListener('keyup', onKeyUp)
       pressedKeys.clear()
     }
-  }, [interactionBlocked, interactionMode, syncBrushModifier])
+  }, [interactionBlocked, interactionMode])
 
   const updatePointerFromClient = useCallback((clientX: number, clientY: number) => {
     const element = containerRef.current
@@ -317,7 +291,6 @@ export function useSketchbookInput({
         brushActiveRef.current = false
         return
       }
-      syncBrushModifier(event.shiftKey, event.altKey)
 
       const exploring = interactionMode === 'explore'
       const drag = cameraDragRef.current
@@ -360,7 +333,7 @@ export function useSketchbookInput({
       element.removeEventListener('pointermove', onPointerMove)
       element.removeEventListener('pointerleave', onPointerLeave)
     }
-  }, [carriedRef, containerRef, interactionBlocked, interactionMode, onCursorChange, sculptEnabled, syncBrushModifier, updatePointerFromClient])
+  }, [carriedRef, containerRef, interactionBlocked, interactionMode, onCursorChange, sculptEnabled, updatePointerFromClient])
 
   // Mouse and pen buttons, and the pointer lock.
   useEffect(() => {
@@ -375,7 +348,6 @@ export function useSketchbookInput({
         return
       }
       if (event.button > 2) return
-      syncBrushModifier(event.shiftKey, event.altKey)
 
       // Control with a click is the secondary click on macOS.
       const primary = event.button === 0 && !event.ctrlKey
@@ -439,7 +411,7 @@ export function useSketchbookInput({
       element.removeEventListener('pointerup', finishPointerGesture)
       element.removeEventListener('pointercancel', finishPointerGesture)
     }
-  }, [containerRef, interactionBlocked, interactionMode, onExplorePointerLockChange, releasePointer, sculptEnabled, syncBrushModifier, updatePointerFromClient])
+  }, [containerRef, interactionBlocked, interactionMode, onExplorePointerLockChange, releasePointer, sculptEnabled, updatePointerFromClient])
 
   useEffect(() => {
     const element = containerRef.current
@@ -650,7 +622,6 @@ export function useSketchbookInput({
     surveyOrbitRef,
     exploreStateRef,
     brushActiveRef,
-    brushModifierRef,
     jumpRef,
     releasePointer,
     onSliderPointerDown,

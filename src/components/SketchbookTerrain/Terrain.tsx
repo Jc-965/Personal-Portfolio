@@ -17,7 +17,6 @@ import type { PointerState } from './useSketchbookInput'
 import { signals } from './worldSignals.ts'
 
 /** A held key that changes what the brush does for the length of a stroke. */
-export type BrushModifier = 'smooth' | 'invert'
 
 /** Shortest time between two brush stamps, in seconds. */
 const BRUSH_INTERVAL = 0.016
@@ -31,8 +30,6 @@ interface TerrainProps {
   brushEnabled: boolean
   brushActiveRef: RefObject<boolean>
   brushMode: BrushMode
-  /** Shift smooths and Alt swaps raise with dig while it is held. */
-  brushModifierRef?: RefObject<BrushModifier | null>
   radius: number
   brushStrength: number
   deformation: TerrainDeformation
@@ -47,7 +44,6 @@ export default function Terrain({
   brushEnabled,
   brushActiveRef,
   brushMode,
-  brushModifierRef,
   radius,
   brushStrength,
   deformation,
@@ -109,18 +105,14 @@ export default function Terrain({
       if (hitTerrain(raycaster.ray, heightAt, hit.current)) {
         const reach = radius * BRUSH_UNIT
         uniforms.uBrush.value.set(hit.current.x, hit.current.z, reach)
-        const modifier = brushModifierRef?.current
-        const mode: BrushMode = modifier === 'smooth' ? 'smooth'
-          : modifier !== 'invert' ? brushMode
-          : brushMode === 'raise' ? 'lower' : brushMode === 'lower' ? 'raise' : brushMode
-        Object.assign(signals.brush, { x: hit.current.x, z: hit.current.z, radius: reach, active: painting, mode })
+        Object.assign(signals.brush, { x: hit.current.x, z: hit.current.z, radius: reach, active: painting, mode: brushMode })
         if (painting && (first || now - lastStamp.current > BRUSH_INTERVAL)) {
           // A stamp carries the time since the last one, so a stroke builds at the same rate at any frame rate.
           const pace = first ? 1 : Math.min(3, (now - lastStamp.current) * 60)
           lastStamp.current = now
           if (focus.current instanceof THREE.Vector3) focus.current.copy(hit.current)
           else focus.current = hit.current.clone()
-          deformation.applyBrush(.5 + hit.current.x / TERRAIN_WORLD_SIZE, .5 - hit.current.z / TERRAIN_WORLD_SIZE, mode, brushStrength * pace, brushCells(radius))
+          deformation.applyBrush(.5 + hit.current.x / TERRAIN_WORLD_SIZE, .5 - hit.current.z / TERRAIN_WORLD_SIZE, brushMode, brushStrength * pace, brushCells(radius))
         }
       }
     }
