@@ -480,7 +480,7 @@ function paintFront(canvas: HTMLCanvasElement, terrain: Terrain) {
   g.save()
   g.fillStyle = INK.paper
   g.fillRect(0, 0, cw, ch)
-  // Large soft stains, so the sheet looks handled.
+  // Large soft stains, which give the sheet a worn look.
   for (let s = 0; s < 7; s++) {
     const gx = hash(s, 3, 5) * cw
     const gy = hash(s, 4, 5) * ch
@@ -890,7 +890,8 @@ const createScene: SceneFactory = (ctx) => {
   const scene = new THREE.Scene()
   scene.environment = ctx.environment
   const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 80)
-  // A warm low key from the lantern's side, a dusk sky over dark ground, and a lamp that follows the pointer.
+  // Lighting: a warm, low key light from the lantern's side, a hemisphere light for the sky and ground, and a lamp
+  // that follows the pointer.
   const key = new THREE.DirectionalLight('#ffd2a0', 1.9)
   // The key faces the standing map from the front left, and rakes the flat map from the west-northwest so slopes
   // shade as on a hillshaded chart.
@@ -1266,9 +1267,9 @@ const createScene: SceneFactory = (ctx) => {
     const wFold = smoother(ramp(c, 0.06, 0.24))
     const wHome = smoother(ramp(c, 0.36, 0.56))
     Object.assign(pose, arrivalPose())
-    // The opening and closing map is fitted every frame, since its folded bounds change with the scroll. Opening,
-    // the camera climbs over it as it lies down and swings west and lower as the land rises, so the relief reads
-    // against the key light. Closing, it rises again to watch the halves and panels fold.
+    // The opening and closing map is fitted every frame, since its folded bounds change with the scroll. As the map
+    // opens, the camera rises over it and then moves west and lower as the terrain rises, so the key light shades the
+    // relief. As the map closes, the camera rises again to keep the folding halves and panels in view.
     for (let k = 0; k < sheetCorners.length; k++) paper.localToWorld(worldCorners[k].copy(sheetCorners[k]))
     paper.localToWorld(foldPoint(summitFlat.x, summitFlat.y, elevation(summitH, rise), fold, worldCorners[sheetCorners.length]))
     box.setFromPoints(worldCorners)
@@ -1370,8 +1371,8 @@ const createScene: SceneFactory = (ctx) => {
       sign.material.color.setScalar(1 - 0.35 * lead * (1 - sign.hover))
     })
 
-    // Lights and the paper's glow. The rising land's top layer burns as it climbs, the index contours keep a faint
-    // glow while the land stands, and the lamp hangs 0.3 over the land under the pointer.
+    // Lights and the paper's glow. The top layer of the rising terrain glows while it rises, the index contours keep
+    // a faint glow while the terrain is raised, and the lamp is 0.3 above the terrain under the pointer.
     const flare = 1 + 0.25 * f.push
     for (const { light, base } of lights) light.intensity = base * flare
     key.position.lerpVectors(keyStanding, keyFlat, lay)

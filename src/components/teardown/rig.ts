@@ -3,7 +3,7 @@
  * the renderer and the DOM callouts use. The renderer and the callouts read the same constants and pose, so the
  * GPU scene and the projected callouts always agree.
  *
- * Every act rests, perfectly still, on its finished state. An act's incoming transition ramps across its first
+ * Every act holds still on its finished state. An act's incoming transition ramps across its first
  * half (RAMP_END) and its reveal is complete by about 65% of the act (REVEAL_END). The glass act's stack is apart
  * by 40% (EXPLODE_END), so it holds while its callouts are read, and the day act's row lands at 76%, since its
  * four cards each take a spotlight in turn. Between a reveal and the next act's transition the pose has no drift,
@@ -110,7 +110,7 @@ const DAY_VIEW = DAY_ROW.half / 0.84
 /** The day camera's distance from the start of card 0's spotlight on, as a fraction of the distance that frames DAY_VIEW. */
 const DAY_PUSH = 0.93
 /**
- * Card i of the wide day act has its moment over a window of CARD_WINDOW of the act that opens at CARD_START +
+ * Card i of the wide day act is featured over a window of CARD_WINDOW of the act that opens at CARD_START +
  * i * CARD_STEP. Within the window the card peels off the phone to the spotlight by SPOT.in, holds there until
  * SPOT.out, and settles into its row slot by 1. The windows overlap by half, so card i + 1 peels off the phone
  * while card i is still held and reaches the spotlight after card i has left it. The last card lands at 0.76 of
@@ -196,9 +196,9 @@ const TILT = { yaw: 0.3, pitch: 0.17 } as const
 const POINTER_SHIFT = { x: 0.05, y: 0.035 } as const
 /**
  * The slow turn each act adds while its reveal holds, radians. It rises over the act's second half as the visitor
- * scrolls, always in one direction, and eases back out during the next act's incoming transition, so every act
- * still lands on its designed pose and nothing swings back and forth. The day and quiet acts hold still, since
- * their cards and their pause carry the motion, and so does proof, whose camera follows the code layer and would
+ * scrolls, always in one direction, and eases back out during the next act's incoming transition, so every act still
+ * lands on its designed pose and nothing swings back and forth. The day, quiet, and proof acts add no turn. In the
+ * day act the cards already move, the quiet act is a pause, and the proof camera follows the code layer and would
  * swing with it while the visitor reads.
  */
 const HOLD_TURN: Readonly<Record<ActKey, number>> = { arrival: 0.12, hand: -0.1, day: 0, quiet: 0, glass: -0.12, proof: 0, coach: 0.1, close: -0.1 }
@@ -339,7 +339,7 @@ export function poseAt(input: RigInput): Pose {
   const relit = smoothRamp(proof, 0.88, 0.9)
   const boot = smoothRamp(proof, 0.9, 0.95)
   const explode = rise(glass, EXPLODE_END) * (1 - seated)
-  // Proof hides the screen and the glass light by 0.1 of the act, so the code layer and the readout read clean
+  // Proof hides the screen and the glass light by 0.1 of the act, so the code layer and the readout are unobstructed
   // from there to the stack's close at 0.8, about 1.26 viewport-heights. A slower fade, over 0.2, lets Home's
   // cards and chart line print through the code.
   const proofDim = smoothRamp(proof, 0, 0.1) * (1 - relit)
@@ -444,7 +444,7 @@ export function poseAt(input: RigInput): Pose {
 
   // The dolly is a chain of wide lerps, each act's easing out of the one before, so the distance never steps. The
   // day camera settles at DAY_PUSH of its framing distance while the phone moves to its station and then holds, so
-  // only the cards move while each screen has its moment. The row keeps about a 6% margin each side at 1.33 and 1.6.
+  // only the cards move while each screen is featured. The row keeps about a 6% margin each side at 1.33 and 1.6.
   let dist = narrow ? 2.6 : 2.05
   dist = lerp(dist, narrow ? 2.25 : 1.82, rise(arrival, REVEAL_END))
   // At 2.3 the narrow hand phone's top bezel clears the frame's top edge.
@@ -478,7 +478,7 @@ export function poseAt(input: RigInput): Pose {
   // of the width, a little left of the middle of the space right of the copy rail, which keeps the fanned glass
   // inside the right edge. Narrow centres the stack so every layer stays in frame, and its vertical shift eases
   // down by 0.1 as proof focuses, so the stack settles lower and its glass top clears the menu pill. The quiet act
-  // has no copy, so the wide shift halves as the phone turns edge-on (quietHold) and the silent phone holds near
+  // has no copy, so the wide shift halves as the phone turns edge-on (quietHold) and the phone holds near
   // x 0.56 of the frame instead of beside an empty rail. It returns as the glass act turns the phone and its
   // callouts arrive.
   const stackOut = rise(glass) * (1 - rise(proof))

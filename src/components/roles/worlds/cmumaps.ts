@@ -664,7 +664,8 @@ const scene: IslandFactory = (ctx) => {
     layerSeat = new Float32Array(layers).fill(1)
     layerLean = new Float32Array(layers * 2)
 
-    // Buildings: one card per floor on the footprint. Each card is set down a little out of true, as a hand lays it.
+    // Buildings: one card per floor on the footprint. Each card has a small random turn and offset, so the stack
+    // looks hand-laid.
     const shell = createShell()
     let layer = 0
     let far = -Infinity
