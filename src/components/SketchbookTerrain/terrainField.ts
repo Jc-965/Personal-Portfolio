@@ -66,12 +66,11 @@ export function sampleGrid(data: Float32Array, x: number, z: number, channel = 0
   return data[i + STRIDE + 4] * (dx + dz - 1) + data[i + 4] * (1 - dz) + data[i + STRIDE] * (1 - dx)
 }
 
-// Rise over run from central differences.
-function sampleTerrainSlope(x: number, z: number, grid?: Float32Array): number {
+// Rise over run from central differences. With `outer`, a point outside the square reads the rings.
+function sampleTerrainSlope(x: number, z: number, grid?: Float32Array, outer?: OuterTerrain): number {
   const epsilon = 1.3
-  const dx = getTerrainHeight(x + epsilon, z, grid) - getTerrainHeight(x - epsilon, z, grid)
-  const dz = getTerrainHeight(x, z + epsilon, grid) - getTerrainHeight(x, z - epsilon, grid)
-  return Math.hypot(dx, dz) / (epsilon * 2)
+  const at = (px: number, pz: number) => (outer && outerHeight(outer, px, pz)) ?? getTerrainHeight(px, pz, grid)
+  return Math.hypot(at(x + epsilon, z) - at(x - epsilon, z), at(x, z + epsilon) - at(x, z - epsilon)) / (epsilon * 2)
 }
 
 /** Height from a baked grid. Without a grid, the shape of the default world is evaluated directly. */
@@ -79,10 +78,18 @@ export function getTerrainHeight(x: number, z: number, grid?: Float32Array): num
   return grid ? sampleGrid(grid, x, z) : sampleDefault(x, z)[0]
 }
 
-/** Height plus the surface attributes that decide where plants, rocks, and animals are placed. */
-export function getTerrainSample(x: number, z: number, grid?: Float32Array): TerrainSample {
+/**
+ * Height plus the surface attributes that decide where plants, rocks, and animals are placed. With `outer`, a point
+ * outside the square is read from the rings around it. Without it, such a point takes the values at the edge.
+ */
+export function getTerrainSample(x: number, z: number, grid?: Float32Array, outer?: OuterTerrain): TerrainSample {
   let height: number, moisture: number, drainage: number, meadow: number
-  if (grid) {
+  if (outer && outerCell(x, z)) {
+    height = cellValue(outer.positions, 3, 1)
+    moisture = cellValue(outer.field, 4, 1)
+    drainage = cellValue(outer.field, 4, 2)
+    meadow = cellValue(outer.field, 4, 3)
+  } else if (grid) {
     height = sampleGrid(grid, x, z)
     moisture = sampleGrid(grid, x, z, 1)
     drainage = sampleGrid(grid, x, z, 2)
@@ -93,7 +100,7 @@ export function getTerrainSample(x: number, z: number, grid?: Float32Array): Ter
   const water = saturate(
     (1 - smoothstep(-2.2, 0.9, height)) * smoothstep(0.28, 0.64, moisture + drainage * 0.28),
   )
-  const slope = saturate(sampleTerrainSlope(x, z, grid) * 0.94)
+  const slope = saturate(sampleTerrainSlope(x, z, grid, outer) * 0.94)
   const openMeadow = meadow * (1 - water * 0.8)
   const rocky = saturate(slope * 1.16 + smoothstep(5.5, 15.8, height) * 0.42 - moisture * 0.24 - water * 0.26)
   const forest = saturate(
@@ -145,16 +152,27 @@ export interface OuterTerrain {
 const RING_SIZE = 4 * N
 /** How far the last ring is pushed out from the edge of the square. */
 export const OUTER_REACH = 290
+/** How far past the edge of the square a visitor can walk. */
+export const WALK_REACH = 60
+/** Half the side of the square that a visitor can walk in: the playable square and a band of the land around it. */
+export const WALK_HALF_SIZE = TERRAIN_HALF_SIZE + WALK_REACH
+/** Spacing of the rings that carry the walkable band, which is two cells of the grid. */
+export const RING_STEP = STEP * 2
+/** The number of evenly spaced rings. They reach the corners of the walkable square, which lie farthest out. */
+export const BAND_RINGS = Math.ceil(WALK_REACH * Math.SQRT2 / RING_STEP)
 
 /**
- * Distance of each ring from the edge of the square. The first step matches the grid spacing, the steps grow by a
- * sixth each ring, and they level off at about eighteen units so the far peaks keep their shape.
+ * Distance of each ring from the edge of the square. The band that a visitor can walk on has a ring every
+ * RING_STEP units, so the ground there is nearly as fine as the grid. Beyond it the steps grow by a quarter each
+ * ring and level off at about eighteen units, which keeps the shape of the far peaks.
  */
 export const RING_DISTANCES = (() => {
-  const distances = [0]
-  for (let k = 0; distances[k] < OUTER_REACH - 9; k++) distances.push(distances[k] + Math.min(STEP * 1.17 ** k, 18))
-  const scale = OUTER_REACH / distances[distances.length - 1]
-  return distances.map(distance => distance * scale)
+  const band = BAND_RINGS * RING_STEP
+  const distances = Array.from({ length: BAND_RINGS + 1 }, (_, k) => k * RING_STEP)
+  const far: number[] = []
+  for (let k = 1, d = band; d < OUTER_REACH - 9; k++) far.push(d += Math.min(RING_STEP * 1.24 ** k, 18))
+  const scale = (OUTER_REACH - band) / (far[far.length - 1] - band)
+  return distances.concat(far.map(distance => band + (distance - band) * scale))
 })()
 const RINGS = RING_DISTANCES.length
 
@@ -170,10 +188,13 @@ for (let d = 0, k = 0; d <= OUTER_REACH; d++) {
  * perimeter vertex i, and the perimeter runs along the -z edge toward +x, then down the +x edge, back along the
  * +z edge, and up the -x edge. Ring 0 copies the grid's own edge, so the two meshes share those vertices.
  */
-export function bakeOuterTerrain(field: WorldField, grid: Float32Array): OuterTerrain {
+export function bakeOuterTerrain(field: WorldField, grid: Float32Array, horizonStride = 1): OuterTerrain {
   const positions = new Float32Array(RING_SIZE * RINGS * 3)
   const data = new Float32Array(RING_SIZE * RINGS * 4)
-  const indices = new Uint32Array(RING_SIZE * (RINGS - 1) * 6)
+  // Keep every sample for sunlight and height queries. A gentler skyline can connect fewer rings
+  // beyond the farthest walkable corner, with exactly the same shared edge and near terrain.
+  const bands = BAND_RINGS + Math.ceil((RINGS - 1 - BAND_RINGS) / horizonStride)
+  const indices = new Uint32Array(RING_SIZE * bands * 6)
   for (let i = 0; i < RING_SIZE; i++) {
     const j = i % N
     const t = HALF * (2 * j / N - 1)
@@ -191,12 +212,16 @@ export function bakeOuterTerrain(field: WorldField, grid: Float32Array): OuterTe
       positions[v * 3] = x * scale
       positions[v * 3 + 1] = data[v * 4]
       positions[v * 3 + 2] = z * scale
-      if (ring) {
-        const a = v - RING_SIZE
-        const b = a - i + (i + 1) % RING_SIZE
-        indices.set([a, b, a + RING_SIZE, b, b + RING_SIZE, a + RING_SIZE], (a * 6))
-      }
     }
+  }
+  for (let band = 0, ring = 0; band < bands; band++) {
+    const next = Math.min(RINGS - 1, ring + (ring < BAND_RINGS ? 1 : horizonStride))
+    const step = (next - ring) * RING_SIZE
+    for (let i = 0; i < RING_SIZE; i++) {
+      const a = ring * RING_SIZE + i, b = ring * RING_SIZE + (i + 1) % RING_SIZE
+      indices.set([a, b, a + step, b, b + step, a + step], (band * RING_SIZE + i) * 6)
+    }
+    ring = next
   }
   return { positions, field: data, indices, ringSize: RING_SIZE, rings: RINGS, trees: new Float32Array(0) }
 }
@@ -231,12 +256,18 @@ function outerCell(x: number, z: number) {
   return true
 }
 
+// The value at the point that outerCell located. A ring cell is drawn as two triangles that meet along the
+// diagonal from its inner far corner to its outer near corner, and each triangle is interpolated by itself, so the
+// result lies on the drawn surface.
 function cellValue(data: Float32Array, stride: number, offset: number) {
   const near = cellRing * RING_SIZE
   const far = near + RING_SIZE
-  const inner = data[(near + cellA) * stride + offset] * (1 - cellAcross) + data[(near + cellB) * stride + offset] * cellAcross
-  const outer = data[(far + cellA) * stride + offset] * (1 - cellAcross) + data[(far + cellB) * stride + offset] * cellAcross
-  return inner + (outer - inner) * cellOut
+  const a = data[(near + cellA) * stride + offset]
+  const b = data[(near + cellB) * stride + offset]
+  const c = data[(far + cellA) * stride + offset]
+  if (cellAcross + cellOut <= 1) return a + (b - a) * cellAcross + (c - a) * cellOut
+  const d = data[(far + cellB) * stride + offset]
+  return d + (c - d) * (1 - cellAcross) + (b - d) * (1 - cellOut)
 }
 
 /**

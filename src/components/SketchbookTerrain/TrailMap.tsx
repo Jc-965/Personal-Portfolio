@@ -2,7 +2,9 @@ import { useEffect, useRef, type RefObject } from 'react'
 import type { TerrainHeightSampler } from './sketchbookCamera.ts'
 import { activeWorld, worldLayout, type SiteKind } from './terrainCache.ts'
 import { RIDGE_Z } from './terrainDeformation.ts'
-import { TERRAIN_HALF_SIZE as HALF, TERRAIN_WORLD_SIZE as SIZE } from './terrainField.ts'
+import { TERRAIN_HALF_SIZE, TERRAIN_WORLD_SIZE, WALK_HALF_SIZE as HALF } from './terrainField.ts'
+import { campusFor } from './campus/gate.ts'
+import '../../styles/sketchbook-world.css'
 
 interface MapProps {
   marker: RefObject<SVGGElement | null>
@@ -17,13 +19,17 @@ const INKS = [
   { water: '#77afbb', land: ['#d4d89c', '#99b17b', '#cdaf7b', '#eddec1'], bands: [2, 7, 13], contour: 3, line: '#827b545e' },
   { water: '#6ea7b2', land: ['#ecd2a0', '#dfa06c', '#c6744b', '#a8543a'], bands: [2.6, 7, 11], contour: 4, line: '#6b2f1c66' },
   { water: '#6c9cc4', land: ['#9db3ac', '#c3d2d6', '#dfe8ee', '#f6f9fb'], bands: [2, 6, 12], contour: 3, line: '#5c75895e' },
+  // The campus draws a plan of its own over the sheet, so its paper is one plain colour with no contours.
+  { water: '#9cc3cf', land: ['#efe8d6', '#efe8d6', '#efe8d6', '#efe8d6'], bands: [2, 7, 13], contour: 99, line: '#efe8d6' },
 ]
 
-/** Pixels along each side of the inked sheet. One pixel covers a square of the valley this many units wide. */
-const SHEET = 144
+/** Side of the mapped land, which is everything a visitor can walk on: the sculpted square and the band around it. */
+const SIZE = HALF * 2
+/** Pixels along each side of the inked sheet. One pixel covers a square of the land this many units wide. */
+const SHEET = 172
 const CELL = SIZE / SHEET
 /** World units per unit of the drawings below, which keeps them the same size on the sheet at any world size. */
-const DRAWN = SIZE / 144
+const DRAWN = SIZE / 200
 
 // One pen drawing per kind of landmark, in a box that runs from -6 to 6: a signpost, a jetty over a wave, a cairn
 // with its pennant, a tent, a bench, a standing stone with a smaller one, a hut, and a boat. The last marks the
@@ -43,7 +49,7 @@ const GLYPHS: Record<SiteKind | 'ridge', string> = {
 // The sheet is inset by five pixels on every side of the foldout, and a button has to sit on its glyph.
 const across = (at: number) => `calc(5px + (100% - 10px) * ${((at + HALF) / SIZE).toFixed(4)})`
 
-// Ink a contour map of the actual edited valley on entry. Only the direction arrow moves.
+// Ink a contour map of the land as the visitor has edited it, on entry. Only the direction arrow moves.
 export default function TrailMap({ marker, sample, onVisit, summit }: MapProps) {
   const paper = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
@@ -64,11 +70,22 @@ export default function TrailMap({ marker, sample, onVisit, summit }: MapProps) 
   const dots: { label: string; x: number; z: number; glyph: string }[] = worldLayout().sites
     .map(site => ({ label: site.label, x: site.x, z: site.z, glyph: GLYPHS[site.kind] }))
   if (summit !== null) dots.push({ label: 'your ridge', x: summit, z: RIDGE_Z, glyph: GLYPHS.ridge })
+  // A story place is a small cross with no button. The visitor finds it on foot.
+  const marks = (worldLayout().features ?? []).filter(feature => feature.mapped)
+  const campus = campusFor(activeWorld())
   return (
     <div className="trail-map sketch-ui-surface" role="group" aria-label="Trail map">
       <canvas ref={paper} width={SHEET} height={SHEET} aria-hidden="true"/>
+      {campus && <campus.MapSheet/>}
       <svg viewBox={`${-HALF} ${-HALF} ${SIZE} ${SIZE}`} aria-hidden="true">
-        <path transform={`scale(${DRAWN})`} d="M-53-45v-10l-3 5m3-5 3 5" stroke="#304537" fill="none" strokeWidth="1.5" />
+        <path transform={`scale(${DRAWN})`} d="M-84-74v-10l-3 5m3-5 3 5" stroke="#304537" fill="none" strokeWidth="1.5" />
+        {/* The dashed square is the valley that the brushes can sculpt. */}
+        <rect x={-TERRAIN_HALF_SIZE} y={-TERRAIN_HALF_SIZE} width={TERRAIN_WORLD_SIZE} height={TERRAIN_WORLD_SIZE}
+          stroke="#30453766" strokeDasharray={`${DRAWN * 2.4} ${DRAWN * 2.4}`} strokeWidth={DRAWN * .7} fill="none"/>
+        {marks.map(mark => (
+          <path key={mark.x + ' ' + mark.z} transform={`translate(${mark.x} ${mark.z}) scale(${DRAWN})`}
+            d="M-2-2 2 2M-2 2 2-2" stroke="#8a3a1f" strokeWidth="1.1" strokeLinecap="round" fill="none"/>
+        ))}
         {summit !== null && <path d="M-35-27H35" stroke="#693929" strokeDasharray="4.5 3" strokeWidth={DRAWN} fill="none"/>}
         {dots.map(dot => (
           <g key={dot.label} transform={`translate(${dot.x} ${dot.z}) scale(${DRAWN * .96})`}>

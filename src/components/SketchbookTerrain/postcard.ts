@@ -1,3 +1,5 @@
+import { MAX_PITCH } from '../ridgeProfile'
+
 // Print the selected photograph on a second canvas. The original stays available for Save and Copy.
 export function postcard(photo: HTMLImageElement, place: string, ridge: number[] | null) {
   const print = document.createElement('canvas')
@@ -27,7 +29,7 @@ export function postcard(photo: HTMLImageElement, place: string, ridge: number[]
     ctx.strokeStyle = '#ae5b29'
     ctx.lineWidth = 3
     ctx.beginPath()
-    ridge.forEach((pitch, i) => ctx.lineTo(603 + i * 378 / (ridge.length - 1), 106 - pitch * 5))
+    ridge.forEach((pitch, i) => ctx.lineTo(603 + i * 378 / (ridge.length - 1), 106 - pitch * 70 / MAX_PITCH))
     ctx.stroke()
     ridge.forEach((pitch, i) => {
       ctx.beginPath()

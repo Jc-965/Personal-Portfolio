@@ -20,6 +20,7 @@ const marks = {
   move: 'M12 2v20M8 6l4-4 4 4M8 18l4 4 4-4M2 12h20M6 8l-4 4 4 4m12-8 4 4-4 4',
   time: 'M5 3h14M5 21h14M7 3C7 14 17 10 17 21M17 3C17 14 7 10 7 21M9 7h6m-5 11h4',
   hand: 'M6 14V7q1-3 3 0v4-7q2-3 3 0v7-6q2-3 3 0v6-4q2-2 3 .3V15q-1 9-9 6l-6-7q-1-4 3 0Z',
+  tap: 'M9 13V6q1.5-2.6 3 0v6l5.4 1q2 .6 1.8 3l-.9 5H10l-4.6-6q.2-2.6 3.6-.5ZM6 6q-1.6-3 1-5.2M15 6q1.6-3-1-5.2',
 }
 
 export type Mark = keyof typeof marks

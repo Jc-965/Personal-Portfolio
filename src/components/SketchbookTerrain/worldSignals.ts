@@ -2,7 +2,7 @@
 //
 // The frame loop writes these fields and the other systems read them on their own clocks. Everything here is plain
 // mutable data. Times are seconds from performance.now() / 1000.
-import type { AnimalType } from './animals/animalDefinitions.ts'
+import type { Creature } from './animals/animalDefinitions.ts'
 import type { Action } from './animals/behaviour.ts'
 
 /** What is under the walker's feet, or under the camera's focus in sculpt mode. */
@@ -12,7 +12,7 @@ export type Surface = 'grass' | 'forest' | 'rock' | 'snow' | 'sand' | 'water'
 export type CallMood = 'idle' | 'song' | 'alarm' | 'greet' | 'splash'
 
 export interface AnimalCall {
-  type: AnimalType
+  type: Creature
   mood: CallMood
   x: number
   y: number
@@ -22,7 +22,7 @@ export interface AnimalCall {
 
 /** What the soundscape hears of one animal: what it is doing, where, and how its body is moving. */
 export interface HeardAnimal {
-  type: AnimalType
+  type: Creature
   action: Action
   x: number
   y: number
@@ -37,6 +37,22 @@ export interface HeardAnimal {
   /** Standing or floating in water. */
   wet: boolean
   flying: boolean
+}
+
+/** What the visitor can throw. */
+export type ThrownKind = 'stone' | 'stick'
+
+/** The sounds of the things a visitor uses: a skipping stone, the campfire, the canoe, the cairn's flag. */
+export type CueKind = 'skip' | 'plop' | 'thud' | 'kindle' | 'douse' | 'paddle' | 'hull' | 'flag' | 'paper' | 'creak'
+
+export interface SoundCue {
+  kind: CueKind
+  x: number
+  y: number
+  z: number
+  /** Loudness from 0 to 1 before distance is applied. */
+  level: number
+  time: number
 }
 
 /** The most animals the soundscape follows. A world holds fewer. */
@@ -76,14 +92,37 @@ export const signals = {
   flock: { x: 0, y: 0, z: 0, count: 0 },
   /** When the visitor last took a photo. Zero until the first one. */
   shutterAt: 0,
+  /**
+   * The campfire: the middle of its ring of stones, and whether it burns. `present` is false in a world without a
+   * camp. `fire` above holds the same position while the fire burns and is null while it is out.
+   */
+  campfire: { x: 0, y: 0, z: 0, present: false, lit: false },
+  /** True while the visitor sits on a bench or on the log by the fire. The camera is at the seated eye. */
+  seated: false,
+  /** True while the visitor is in the canoe. The camera rides in it, and `walkSpeed` is the speed of the boat. */
+  boating: false,
+  /**
+   * The last thing the visitor threw. `count` goes up by one with every throw. The position follows the object
+   * while `flying` is true and then stays where it came to rest. `landedAt` is zero while it is in the air, and
+   * `wet` says whether it ended in water.
+   */
+  thrown: { kind: 'stone' as ThrownKind, x: 0, y: 0, z: 0, flying: false, wet: false, count: 0, landedAt: 0 },
+  /** Short sounds that the visitor's actions ask for, oldest first. The soundscape drains the list. */
+  cues: [] as SoundCue[],
 }
 
 const now = () => performance.now() / 1000
 
 /** Report that an animal made a sound at a world position. The list keeps only the most recent calls. */
-export function emitCall(type: AnimalType, mood: CallMood, x: number, y: number, z: number) {
+export function emitCall(type: Creature, mood: CallMood, x: number, y: number, z: number) {
   signals.calls.push({ type, mood, x, y, z, time: now() })
   if (signals.calls.length > 24) signals.calls.shift()
+}
+
+/** Ask for a short sound at a world position. The list keeps only the most recent cues. */
+export function cue(kind: CueKind, x: number, y: number, z: number, level = 1) {
+  signals.cues.push({ kind, x, y, z, level, time: now() })
+  if (signals.cues.length > 16) signals.cues.shift()
 }
 
 export function whistle() {

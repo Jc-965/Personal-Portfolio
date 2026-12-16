@@ -27,7 +27,7 @@ export function bakeWorld(world: World): BakedWorld {
   outer.trees = scatterFarTrees(world, outer)
   const occlusion = bakeOcclusion(outer, grid, sun)
   const shade = bakeShade((x, z) => sampleGrid(grid, x, z), sun, occlusion)
-  return { grid, shade, occlusion, outer, layout: planLayout(world, field, grid, sun) }
+  return { grid, shade, occlusion, outer, layout: planLayout(world, field, grid, sun, outer) }
 }
 
 /** The buffers of a baked world, for a worker to hand over without copying. */

@@ -8,11 +8,13 @@ import type { AnimalInteractionKind, SketchCursorState } from './animals/AnimalI
 import { postcard } from './postcard'
 import { Pen } from './FieldArt'
 import WorldAtlas from './WorldAtlas'
+import { CAMPUS } from './campus/gate.ts'
 import { activeWorld } from './terrainCache'
 import { WORLDS, type World } from './worlds'
 import SketchCounter from './SketchCounter'
 import SketchbookTutorial from './SketchbookTutorial'
 import SoundAsk from './SoundAsk'
+import { onPaint } from './useAction.ts'
 import { soundAsked } from './soundChoice.ts'
 import { shutter } from './worldSignals.ts'
 import useTouchDevice from '../../hooks/useTouchDevice'
@@ -235,6 +237,13 @@ export default function SketchbookScene({
     }
   }, [captureState])
 
+  // Painting at the easel in the world takes the same photos as the Photo button.
+  useEffect(() => onPaint(() => {
+    if (captureState !== 'idle' || !canvasRef.current) return false
+    void onCaptureRequest()
+    return true
+  }), [captureState, onCaptureRequest])
+
   const saveCapture = useCallback((variant: CaptureVariant, framed = false) => {
     if (!captures) return
 
@@ -284,15 +293,16 @@ export default function SketchbookScene({
   const uiToggleLabel = uiHidden ? 'Show tools' : 'Hide tools'
   // The help line names the controls of the current mode for the pointer in use. An entry is a key or gesture
   // with what it does, or a short sentence.
+  const campus = activeWorld().kind === CAMPUS
   const helpItems: ([string, string] | string)[] = interactionMode === 'explore'
-    ? (touchInput ? ['Hold to walk', 'Drag to steer', 'Tap Jump to hop']
+    ? (touchInput ? ['Hold to walk', 'Drag to steer', 'Tap Jump to hop', 'Tap the prompt to use things']
       : explorePointerLocked
-        ? [['WASD', 'walk'], ['Shift', 'run'], ['Space', 'jump'], ['F', 'whistle'], ['Esc', 'release']]
-        : [['Click', 'look'], ['WASD', 'walk'], ['Shift', 'run'], ['Space', 'jump'], ['F', 'whistle'], ['M', 'switch']])
+        ? [['WASD', 'walk'], ['Shift', 'run'], ['Space', 'jump'], ['E', 'use'], ['F', 'whistle'], ['Esc', 'release']]
+        : [['Click', 'look'], ['WASD', 'walk'], ['Shift', 'run'], ['Space', 'jump'], ['E', 'use'], ['F', 'whistle'], ['M', 'switch']])
     : touchInput
-      ? (sculptEnabled ? ['Drag to sculpt', 'Two fingers to turn and zoom'] : ['Drag to look', 'Pinch to zoom'])
+      ? (sculptEnabled ? [campus ? 'Drag on a lawn' : 'Drag to sculpt', 'Two fingers to turn and zoom'] : ['Drag to look', 'Pinch to zoom'])
       : sculptEnabled
-        ? [['Drag', 'sculpt'], ['1 to 5', 'brush'], ['Right drag', 'turn'], ['Scroll', 'zoom'], ['WASD', 'move']]
+        ? [['Drag', campus ? 'shape lawns' : 'sculpt'], ['1 to 5', 'brush'], ['Right drag', 'turn'], ['Scroll', 'zoom'], ['WASD', 'move']]
         : [['Drag', 'turn'], ['Scroll', 'zoom'], ['WASD', 'move'], ['R / C', 'height'], ['M', 'switch']]
 
   return (
@@ -422,12 +432,13 @@ export default function SketchbookScene({
         </div>
       )}
 
+
       {entered && soundAsk && (
         <SoundAsk onAnswer={closeSoundAsk} />
       )}
 
       {entered && tutorialOpen && !soundAsk && (
-        <SketchbookTutorial onClose={closeTutorial} />
+        <SketchbookTutorial campus={campus} onClose={closeTutorial} />
       )}
 
       {inkSplats.map(s => (

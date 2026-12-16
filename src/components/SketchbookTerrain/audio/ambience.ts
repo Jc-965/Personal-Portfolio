@@ -36,6 +36,9 @@ const AIR = [
   // over the ridges carries its character.
   { wind: .11, tone: 460, band: false, leaves: .026, leafTone: 6400, birds: .35,
     insects: 0, insectTone: 6000, pulse: 40 },
+  // Carnegie Mellon: a quiet campus between classes. A light wind in the lawn trees, songbirds, and few insects.
+  { wind: .13, tone: 440, band: false, leaves: .08, leafTone: 3400, birds: .8,
+    insects: .035, insectTone: 6400, pulse: 44 },
 ]
 // Seconds between bird phrases at each hour, before the world's own bird count is applied.
 const BIRD_GAP: Record<Mood, [number, number]> = { morning: [1.1, 3.4], golden: [3, 8], dusk: [7, 15] }

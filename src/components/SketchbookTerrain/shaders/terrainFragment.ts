@@ -9,6 +9,9 @@ precision highp float;
 varying vec3 vWorldPosition;
 varying vec3 vNormal;
 varying vec4 vField;
+#ifdef CAMPUS
+varying float vEdit;
+#endif
 
 uniform vec3 uShore;
 uniform vec3 uGrass;
@@ -25,6 +28,9 @@ uniform vec3 uDeep;
 uniform vec3 uLines;
 #ifndef OUTER
 uniform vec3 uBrush;
+#ifdef CAMPUS
+uniform sampler2D uLawn;
+#endif
 uniform sampler2D uShadows;
 uniform float uWorldSize;
 #endif
@@ -50,9 +56,17 @@ void main() {
   vec3 albedo = mix(uFloor, uGrass, smoothstep(.1, .46, meadow + (1. - wet) * .24 + wobble * .05));
   albedo = mix(albedo, uMeadow, smoothstep(.48, .8, meadow + wobble * .06));
   albedo = mix(albedo, uMarsh, wet * (1. - smoothstep(.6, 4.2, h)));
+#ifdef CAMPUS
+  // The mower follows the campus grid, alternating directions on each pass.
+  float pass = dot(p, vec2(.966, .259)) * 1.4;
+  albedo *= 1. + .044 * sin(pass) * meadow * (1. - smoothstep(.65, 2., fwidth(pass)));
+#else
   albedo = mix(albedo, uDry, smoothstep(3.5, 9.5, h + wobble) * (1. - wet) * .62);
+#endif
   // Sunnier and cooler patches break up large fields of one colour.
   albedo *= mix(vec3(.86, .9, .96), vec3(1.1, 1.06, .9), smoothstep(.3, .7, patches.g * .6 + patches.b * .4));
+  // A gust front flattens the grass as it passes, which shows as a pale band that sweeps across the open ground.
+  albedo *= 1. + .11 * gustFront(p) * smoothstep(.15, .6, meadow) * (1. - wet);
 
   // Bare rock on steep faces and above the rock line. Desert rock shows its strata.
   float rock = max(smoothstep(.19, .29, steep + wobble * .03), .85 * smoothstep(uLines.y, uLines.y + 5., h + drift * 2.2));
@@ -64,6 +78,17 @@ void main() {
   // Snow settles on the gentler ground above the snow line.
   float snow = smoothstep(uLines.x - 1., uLines.x + 1.6, h + drift * 1.8 - steep * 14.);
   albedo = mix(albedo, uSnow, snow);
+
+#ifdef CAMPUS
+  // Mounds catch the light, hollows deepen to green. Fine grade lines appear only in a changed patch.
+  float change = abs(vEdit);
+  float edited = smoothstep(.015, .23, change);
+  float steps = change * 2.4;
+  float pen = 1. - smoothstep(.012, .025 + fwidth(steps), abs(fract(steps) - .5));
+  albedo *= 1. + edited * (.46 * dot(n.xz, normalize(uSun.xz)) + .13 * vEdit);
+  albedo = mix(albedo, albedo * vec3(.56, .85, .78), edited * step(vEdit, 0.) * (1. - snow));
+  albedo *= 1. - .22 * pen * edited;
+#endif
 
   float lap = .045 * sin(uTime * 1.25 + p.x * .9 + p.y * .7);
   float depth = WATER - h;
@@ -90,7 +115,13 @@ void main() {
     float edge = length(p - uBrush.xy) - uBrush.z;
     float width = max(.05, fwidth(edge));
     float ring = 1. - smoothstep(width, width * 2., abs(edge));
-    colour = mix(colour, vec3(1., .62, .2), .12 * (1. - smoothstep(-width, width, edge)));
+    float fill = .12;
+#ifdef CAMPUS
+    float turf = texture2D(uLawn, p * vec2(1., -1.) / uWorldSize + .5).r;
+    ring *= smoothstep(.02, .35, turf);
+    fill = .28 * turf;
+#endif
+    colour = mix(colour, vec3(1., .62, .2), fill * (1. - smoothstep(-width, width, edge)));
     colour = mix(colour, vec3(1., .86, .56), ring * .94);
   }
 #endif

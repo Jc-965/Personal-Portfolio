@@ -49,6 +49,11 @@ export interface WorldField {
   overlook: { x: number; z: number }
   /** Three more places, in the order that worldLayout.ts lists the landmarks of the kind. */
   places: Place[]
+  /**
+   * Where a causeway crosses a stream, for a bridge to stand on: the middle of the crossing, the azimuth it runs
+   * along, and its length from bank to bank.
+   */
+  crossings?: { x: number; z: number; heading: number; length: number }[]
 }
 
 // Seeded offsets that give every noise layer of a world its own region of the lattice.
@@ -164,6 +169,23 @@ function channelPoint(c: Channel, along: number): Waypoint {
   }
 }
 
+/** A stream crossing: a short causeway across the water for a bridge to stand on. */
+interface Crossing { x: number; z: number; heading: number; length: number; ux: number; uz: number }
+
+// A crossing at a point of a stream, at right angles to the flow. `width` is the half-width of the water there.
+function crossing(at: Waypoint, width: number): Crossing {
+  const heading = at.heading + Math.PI / 2
+  return { x: at.x, z: at.z, heading, length: (width + 2.3) * 2, ux: Math.sin(heading), uz: -Math.cos(heading) }
+}
+
+// Distance from a point to the deck of a crossing, negative on it. The deck is 3 units wide.
+function crossingDistance(c: Crossing, x: number, z: number) {
+  const dx = x - c.x
+  const dz = z - c.z
+  const along = clamp(dx * c.ux + dz * c.uz, -c.length / 2, c.length / 2)
+  return Math.hypot(dx - c.ux * along, dz - c.uz * along) - 1.5
+}
+
 // The first waypoint that lies well inside the square, or the last one when none does. The cameras that follow a
 // channel need a reach of it that the visitor can see.
 function firstInside(waypoints: Waypoint[]) {
@@ -203,7 +225,7 @@ function createRanges(sunAzimuth: number, rng: () => number, passes: number) {
 // creek that comes down from a pond in the hills, and an outlet that leaves through the sun gap. A stone rise and
 // a bald knoll stand over two glades. Forested hills rise toward the edge of the square and become mountains
 // beyond it.
-function cedarLake(sunAzimuth: number, rng: () => number): WorldField {
+function cedarLake(sunAzimuth: number, rng: () => number, extra: () => number): WorldField {
   const o = offsets(rng, 34)
   const ranges = createRanges(sunAzimuth, rng, 1)
   // The melody ridge is raised along the line z = -27, between x = -47 and x = 47.
@@ -230,6 +252,16 @@ function cedarLake(sunAzimuth: number, rng: () => number): WorldField {
     const reach = lobes[0].a * (.75 + rng() * .5)
     lobes.push(ellipse(lakeX + Math.cos(side) * reach, lakeZ + Math.sin(side) * reach,
       8 + rng() * 9, 6 + rng() * 6, rng() * Math.PI))
+  }
+  // Some lakes are long: their lobes are strung out in a chain that runs south from the first one.
+  if (extra() < .4) {
+    const along = turn + (Math.sin(turn) < 0 ? Math.PI : 0)
+    for (let i = 1; i < lobes.length; i++) {
+      const from = lobes[i - 1]
+      const bend = along + (extra() - .5) * .9
+      lobes[i].x = from.x + Math.cos(bend) * (from.a * .8 + lobes[i].a * .55)
+      lobes[i].z = from.z + Math.sin(bend) * (from.a * .8 + lobes[i].a * .55)
+    }
   }
   const rimNoise = (x: number, z: number) =>
     noise2(x * .043 + o[0], z * .043 + o[1]) * 4.2 + noise2(x * .105 + o[2], z * .105 + o[3]) * 1.3
@@ -374,10 +406,59 @@ function cedarLake(sunAzimuth: number, rng: () => number): WorldField {
     glades.push({ x: gladeX, z: gladeZ, radius: 15 + rng() * 5 })
   }
 
+  // The rest of the shape comes from the second sequence of random numbers, so it varies between seeds without
+  // moving the lake, the heights, or the glades.
+  // How bold the relief is: some valleys are nearly level and others roll.
+  const relief = lerp(.72, 1.38, extra())
+
+  // Kettle ponds: up to three small round pools left in the lowland, clear of everything else that was placed.
+  const kettles: { x: number; z: number; radius: number }[] = []
+  for (let k = extra() < .7 ? 1 + Math.floor(extra() * 3) : 0, tries = 0; k > 0 && tries < 40; tries++) {
+    const x = (extra() - .5) * 2 * (HALF - 26)
+    const z = (extra() - .5) * 2 * (HALF - 26)
+    const radius = 3.2 + extra() * 2.4
+    if (waterDistance(x, z) < 17 || onRidge(x, z) || nearStream(x, z, 11)
+      || Math.hypot(x - hillX, z - hillZ) < hill.a + 9 || Math.hypot(x - knollX, z - knollZ) < knollRadius + 8
+      || glades.some(glade => Math.hypot(x - glade.x, z - glade.z) < glade.radius + 7)
+      || kettles.some(other => Math.hypot(x - other.x, z - other.z) < 22)) continue
+    kettles.push({ x, z, radius })
+    k--
+  }
+
+  // An esker: a winding ridge of gravel that crosses the lowland to one side of the lake.
+  const eskerSide = extra() * TAU
+  const eskerAway = lakeReach + 20 + extra() * 22
+  const esker = extra() < .6 ? channel(lakeX + Math.sin(eskerSide) * eskerAway, lakeZ - Math.cos(eskerSide) * eskerAway,
+    eskerSide + Math.PI / 2 + (extra() - .5), extra, [5, 10], [55, 90]) : undefined
+  const eskerHeight = 2.2 + extra() * 1.4
+  const eskerLength = 46 + extra() * 34
+
+  // A bluff of rock stands across the ravine above the heron pond, so the pond lies under a cliff.
+  const pondFlow = channelPoint(creek, pondAlong + pond.a + 8)
+  const bluff = extra() < .72
+    ? ellipse(pondFlow.x, pondFlow.z, 12 + extra() * 4, 6.5 + extra() * 2, Math.atan2(pond.sin, pond.cos) + Math.PI / 2)
+    : undefined
+  const bluffHeight = 6.5 + extra() * 2.6
+
+  // A hidden lake lies in a bowl of the hills outside the square, on a side away from the sun gap.
+  const tarnAzimuth = ranges.gap + Math.PI + (extra() - .5) * 2.4
+  const tarnOut = HALF / Math.max(Math.abs(Math.sin(tarnAzimuth)), Math.abs(Math.cos(tarnAzimuth))) + 27 + extra() * 14
+  const tarn = extra() < .75
+    ? ellipse(Math.sin(tarnAzimuth) * tarnOut, -Math.cos(tarnAzimuth) * tarnOut, 9 + extra() * 5, 6.5 + extra() * 3, extra() * Math.PI)
+    : undefined
+
+  // A causeway carries a bridge over the creek between the lake and the pond, or over the outlet when the
+  // creek is too short.
+  const between = pondAlong - pond.a - lakeReach
+  const ford = between > 24
+    ? crossing(channelPoint(creek, lakeReach + 11 + extra() * (between - 22)), 1.5)
+    : crossing(channelPoint(outlet, lakeReach + 14), 1.9)
+
   return {
     gap: ranges.gap,
     water: { x: lakeX, z: lakeZ },
     landmark: { x: crownX, z: crownZ },
+    crossings: [ford],
     channel: firstInside([
       ...[14, 6, -2].map(past => channelPoint(creek, lakeReach + past)),
       channelPoint(outlet, lakeReach + 8),
@@ -405,11 +486,10 @@ function cedarLake(sunAzimuth: number, rng: () => number): WorldField {
       const upland = smoothstep(-.05, .6, regional + (r - 88) * .0095) * lerp(1, gain, smoothstep(90, 150, r))
       const crest = 1 - Math.abs(noise2(wx * .027 + o[10], wz * .027 + o[11]))
       let land = 1.7
-        + noise2(wx * .017 + o[12], wz * .017 + o[13]) * 2.4
-        + noise2(wx * .039 + o[14], wz * .039 + o[15]) * 1.1
+        + (noise2(wx * .017 + o[12], wz * .017 + o[13]) * 2.4 + noise2(wx * .039 + o[14], wz * .039 + o[15]) * 1.1) * relief
         + noise2(x * .09 + o[16], z * .09 + o[17]) * .65
         + noise2(x * .21 + o[30], z * .21 + o[31]) * .22
-        + upland * (1.6 + crest * crest * 6.2)
+        + upland * (1.6 + crest * crest * 6.2) * (.6 + .4 * relief)
 
       // The stone rise: steep sides, a level table on top, and a rocky crown at its far end.
       const rise = Math.abs(x - hillX) < hill.a + 3 && Math.abs(z - hillZ) < hill.a + 3
@@ -422,6 +502,11 @@ function cedarLake(sunAzimuth: number, rng: () => number): WorldField {
       // The bald knoll: a dome with a level top and sides that a walker can climb from any direction.
       const dome = 1 - smoothstep(.2, 1, Math.hypot(x - knollX, z - knollZ) / knollRadius)
       if (dome > 0) land = lerp(land, 2 + (land - 2) * .35, dome) + knollHeight * dome
+      // The esker: a narrow ridge with rounded flanks that tapers out at both ends.
+      if (esker && channelNear(esker, x, z, 8) && Math.abs(channelAlong) < eskerLength) {
+        const across = channelDistance(esker, x, z)
+        land += eskerHeight * (1 - smoothstep(1.2, 6.8, across)) * (1 - smoothstep(eskerLength - 16, eskerLength, Math.abs(channelAlong)))
+      }
 
       // Foothills and mountains beyond the square, lowered through the gap and the pass. Both envelopes are still
       // zero at the radius where this branch starts.
@@ -444,6 +529,15 @@ function cedarLake(sunAzimuth: number, rng: () => number): WorldField {
         valley = (1 - smoothstep(width * .22, width, creekAcross)) * smoothstep(4, 30, creekAlong)
         const floor = .25 + Math.max(0, creekAlong - creekWet + 8) * .055
         if (land > floor) land -= (land - floor) * valley
+      }
+      // The bluff rises after the ravine is cut, so its face stands whole over the pond.
+      let cliff = 0
+      if (bluff && Math.abs(x - bluff.x) < bluff.a + 4 && Math.abs(z - bluff.z) < bluff.a + 4) {
+        const wall = ellipseDistance(bluff, x, z) + (crest - .6) * 1.6
+        if (wall < 0) {
+          cliff = smoothstep(0, .34, -wall / bluff.b)
+          land += bluffHeight * cliff * (.86 + .2 * crest)
+        }
       }
 
       // Signed distance to the waterline: the lake, less the island and the peninsula, plus the pond and the two
@@ -481,6 +575,22 @@ function cedarLake(sunAzimuth: number, rng: () => number): WorldField {
         const reach = creekAlong < 0 ? Math.hypot(creekAlong, creekAcross) : creekAcross
         water = smoothMin(water, reach - 1.5 + 3.2 * smoothstep(creekWet - 20, creekWet + 10, creekAlong), 3)
       }
+      for (let k = 0; k < kettles.length; k++) {
+        const kettle = kettles[k]
+        if (Math.abs(x - kettle.x) > 26 || Math.abs(z - kettle.z) > 26) continue
+        water = smoothMin(water, Math.hypot(x - kettle.x, z - kettle.z) - kettle.radius + rimNoise(x, z) * .22, 3)
+      }
+      if (tarn && Math.abs(x - tarn.x) < tarn.a + 34 && Math.abs(z - tarn.z) < tarn.a + 34) {
+        water = smoothMin(water, ellipseDistance(tarn, x, z) + rimNoise(x, z) * .4, 3)
+      }
+      // The causeway is land again where the stream ran, wide enough for the deck of a bridge.
+      if (Math.abs(x - ford.x) < 12 && Math.abs(z - ford.z) < 12) {
+        const deck = crossingDistance(ford, x, z)
+        if (deck < 4) {
+          water = smoothMax(water, -deck, 1.2)
+          mound = Math.max(mound, 1.05 * smoothstep(-.3, 1.3, -deck))
+        }
+      }
 
       // The marsh is a wide, nearly level bank with hummocks that dip to the waterline.
       let marsh = 0
@@ -500,7 +610,8 @@ function cedarLake(sunAzimuth: number, rng: () => number): WorldField {
 
       // The island and the peninsula rise from their own waterline. Where a stream cuts across one of them the
       // bed is left alone, so no ground comes to rest at the level of the water.
-      const band = 9 + 7 * saturate(.5 + bendX)
+      // The beach is narrow under the bluff, so the cliff comes down to the water.
+      const band = lerp(9 + 7 * saturate(.5 + bendX), 2.4, cliff)
       let height = shoreline(land, water, band, 4.2)
       if (mound > 0 && water > 0) height = Math.max(height, WATER_LEVEL + mound * saturate(water * .6))
 
@@ -535,7 +646,7 @@ function terrace(potential: number) {
 // Copper Bend: a winding river in a stepped canyon, an oasis pool in an alcove off the canyon floor, a slot
 // canyon that ends in a plunge pool, and flat-topped mesas on the red flats above. Tablelands and far escarpments
 // continue the same strata outside.
-function copperBend(sunAzimuth: number, rng: () => number): WorldField {
+function copperBend(sunAzimuth: number, rng: () => number, extra: () => number): WorldField {
   const o = offsets(rng, 28)
   const ranges = createRanges(sunAzimuth, rng, 2)
   const inside = (point: { x: number; z: number }, margin: number) =>
@@ -545,7 +656,9 @@ function copperBend(sunAzimuth: number, rng: () => number): WorldField {
   const axis = rng() * TAU
   const shift = (rng() - .5) * 46 * SPREAD
   const river = channel(Math.cos(axis) * shift, Math.sin(axis) * shift, axis, rng, [16, 26], [100, 145])
-  const canyonWidth = (x: number, z: number) => 15 + 5.5 * noise2(x * .028 + o[0], z * .028 + o[1])
+  // Some rivers run in a tight gorge and others in a broad valley.
+  const gorge = lerp(.8, 1.32, extra())
+  const canyonWidth = (x: number, z: number) => (15 + 5.5 * noise2(x * .028 + o[0], z * .028 + o[1])) * gorge
 
   // The oasis sits beside the river, a little way along it from the middle of the map.
   const oasisRadius = 7 + rng() * 2.6
@@ -590,30 +703,57 @@ function copperBend(sunAzimuth: number, rng: () => number): WorldField {
     if (score > best) { best = score; landing = point }
   }
 
+  // An oxbow: a crescent pond in an old loop of the river, open to the canyon floor like the oasis. It lies on
+  // the bank across from the oasis, along the river from both the oasis and the mouth of the slot.
+  let oxbow: { x: number; z: number; radius: number; width: number; facing: number } | undefined
+  if (extra() < .6) {
+    const radius = 8.5 + extra() * 3.5
+    for (let tries = 0; tries < 12 && !oxbow; tries++) {
+      const along = (extra() - .5) * 150
+      const bank = channelPoint(river, along)
+      const side = -oasisSide
+      const x = bank.x + Math.cos(bank.heading) * side * (radius + 1.5)
+      const z = bank.z + Math.sin(bank.heading) * side * (radius + 1.5)
+      if (!inside({ x, z }, 34) || Math.hypot(x - oasisX, z - oasisZ) < 44 || Math.hypot(x - slotMouth.x, z - slotMouth.z) < 40
+        || Math.hypot(x - plunge.x, z - plunge.z) < 36) continue
+      // The crescent faces away from the river, and its two horns reach back toward it.
+      oxbow = { x, z, radius, width: 1.7 + extra() * .7, facing: Math.atan2(z - bank.z, x - bank.x) }
+    }
+  }
+  const oxbowDistance = (x: number, z: number) => {
+    if (!oxbow) return 99
+    const dx = x - oxbow.x
+    const dz = z - oxbow.z
+    const off = Math.abs(wrapAngle(Math.atan2(dz, dx) - oxbow.facing)) - 2.05
+    return smoothMax(Math.abs(Math.hypot(dx, dz) - oxbow.radius) - oxbow.width, off * oxbow.radius, 1.5)
+  }
+
   // Mesas and one tall butte stand on the flats, clear of the canyons, the pools, and each other.
   // `sheer` steepens the wall above the second stratum, which turns the top of a butte into one tall cliff.
-  interface Mesa { shape: Ellipse; bench: number; cap: number; reach: number; fray: number; sheer: number }
+  // A crater is placed like a mesa and shaped as a ring: `crater` is the width of its rim wall.
+  interface Mesa { shape: Ellipse; bench: number; cap: number; reach: number; fray: number; sheer: number; crater?: number }
   const mesas: Mesa[] = []
   const place = (levels: number, bench: number, radius: [number, number], bound: number, sheer = 1,
-    prefer?: (x: number, z: number) => number) => {
+    prefer?: (x: number, z: number) => number, draw = rng) => {
     let found: Mesa | undefined
     best = -Infinity
     for (let tries = 0; tries < 30; tries++) {
-      const x = (rng() - .5) * 2 * bound
-      const z = (rng() - .5) * 2 * bound
-      const a = lerp(radius[0], radius[1], rng())
-      const b = a * (.68 + rng() * .32)
+      const x = (draw() - .5) * 2 * bound
+      const z = (draw() - .5) * 2 * bound
+      const a = lerp(radius[0], radius[1], draw())
+      const b = a * (.68 + draw() * .32)
       const clear = Math.min(
-        channelDistance(river, x, z) - 21 - a,
+        channelDistance(river, x, z) - 21 * gorge - a,
         Math.hypot(x - oasisX, z - oasisZ) - oasisRadius - 21 - a,
         slotDistance(x, z) - 13 - a,
         Math.hypot(x - plunge.x, z - plunge.z) - plungeRadius - 17 - a,
+        oxbow ? Math.hypot(x - oxbow.x, z - oxbow.z) - oxbow.radius - 15 - a : 99,
         ...mesas.map(m => Math.hypot(x - m.shape.x, z - m.shape.z) - m.reach - a - 7),
       )
-      const score = Math.min(clear, 6) + (clear > 0 && prefer ? prefer(x, z) : 0) + rng() * 3
+      const score = Math.min(clear, 6) + (clear > 0 && prefer ? prefer(x, z) : 0) + draw() * 3
       if (score > best) {
         best = score
-        found = { shape: ellipse(x, z, a, b, rng() * Math.PI), bench, cap: levels - .05, reach: a, fray: bench / 6, sheer }
+        found = { shape: ellipse(x, z, a, b, draw() * Math.PI), bench, cap: levels - .05, reach: a, fray: bench / 6, sheer }
       }
     }
     if (found && best > 0) mesas.push(found)
@@ -632,10 +772,43 @@ function copperBend(sunAzimuth: number, rng: () => number): WorldField {
     place(levels, 5 + rng() * 2, levels === 2 ? [15, 20] : [10, 17], 66 * SPREAD)
   }
 
+  // A crater on the flats: a ring wall one stratum high around a sunken floor.
+  if (extra() < .5) {
+    const crater = place(1, 5, [15, 19], 60 * SPREAD, 1, undefined, extra)
+    if (crater) crater.crater = 4.6 + extra() * 1.4
+  }
+  // Rock fins: two or three thin walls that stand side by side, two strata high.
+  if (extra() < .55) {
+    const first = place(2, 1.9, [17, 21], 62 * SPREAD, 1, undefined, extra)
+    if (first) {
+      const turn = Math.atan2(first.shape.sin, first.shape.cos)
+      const count = 2 + Math.floor(extra() * 2)
+      const length = first.reach * .92
+      for (let k = 0; k < count; k++) {
+        const off = (k - (count - 1) / 2) * 8.4
+        const fin = ellipse(first.shape.x - Math.sin(turn) * off, first.shape.z + Math.cos(turn) * off, length * (.75 + extra() * .25), 2.9 + extra() * .8, turn)
+        if (k === 0) first.shape = fin
+        else mesas.push({ ...first, shape: fin })
+      }
+    }
+  }
+
+  // Dunes cover one part of the flats. Their crests run across the wind and their steep faces look downwind.
+  const dunes = extra() < .62 ? {
+    x: (extra() - .5) * 2 * (HALF + 20), z: (extra() - .5) * 2 * (HALF + 20), radius: 52 + extra() * 30,
+    height: 1.1 + extra() * .8, length: 11 + extra() * 5, turn: extra() * TAU,
+  } : undefined
+  const duneX = dunes ? Math.cos(dunes.turn) : 0
+  const duneZ = dunes ? Math.sin(dunes.turn) : 0
+
+  // A causeway carries a bridge over the stream of the slot canyon, part of the way up it.
+  const ford = crossing(channelPoint(slot, slotLength * (.32 + extra() * .3)), 1.1)
+
   return {
     gap: ranges.gap,
     water: channelPoint(river, 0),
     landmark: { x: butte.shape.x, z: butte.shape.z },
+    crossings: [ford],
     channel: firstInside([-oasisAlong * .6, 0, oasisAlong, -oasisAlong, 30, -30].map(along => channelPoint(river, along))),
     shore: { x: oasisX, z: oasisZ },
     overlook: { x: table.shape.x, z: table.shape.z },
@@ -658,16 +831,31 @@ function copperBend(sunAzimuth: number, rng: () => number): WorldField {
       const oasis = Math.hypot(x - oasisX, z - oasisZ) + fray * .5
       const slotAcross = slotDistance(x, z)
       const pool = Math.hypot(x - plunge.x, z - plunge.z) + fray * .4
-      const water = smoothMin(smoothMin(riverAcross - riverWidth, oasis - oasisRadius, 2),
+      let water = smoothMin(smoothMin(riverAcross - riverWidth, oasis - oasisRadius, 2),
         Math.min(slotAcross - 1.1, pool - plungeRadius), 2)
-      const canyon = smoothMin(smoothMin(riverAcross - canyonWidth(x, z), oasis - oasisRadius - 19, 6),
+      let canyon = smoothMin(smoothMin(riverAcross - canyonWidth(x, z), oasis - oasisRadius - 19, 6),
         Math.min(slotAcross - 6.5, pool - plungeRadius - 10), 5) + fray * .4
+      if (oxbow && Math.abs(x - oxbow.x) < oxbow.radius + 30 && Math.abs(z - oxbow.z) < oxbow.radius + 30) {
+        const loop = oxbowDistance(x, z)
+        water = smoothMin(water, loop + fray * .12, 2)
+        canyon = smoothMin(canyon, Math.hypot(x - oxbow.x, z - oxbow.z) - oxbow.radius - 11 + fray * .4, 6)
+      }
+      // The causeway is land again where the slot stream ran.
+      const deck = Math.abs(x - ford.x) < 12 && Math.abs(z - ford.z) < 12 ? crossingDistance(ford, x, z) : 9
+      if (deck < 4) water = smoothMax(water, -deck, 1.2)
 
       // The potential in strata: one step up to the flats, more for each mesa, and the tablelands outside.
       let potential = 1.25
       for (let m = 0; m < mesas.length; m++) {
         const mesa = mesas[m]
         if (Math.abs(x - mesa.shape.x) > mesa.reach + 8 || Math.abs(z - mesa.shape.z) > mesa.reach + 8) continue
+        if (mesa.crater) {
+          // The wall peaks one width inside the rim, and the floor beyond it drops to the level of the canyon.
+          const inward = -(ellipseDistance(mesa.shape, x, z) + fray * .6)
+          potential += .96 * (1 - smoothstep(0, 1, Math.abs(inward / mesa.crater - 1)))
+            - .82 * smoothstep(1.7, 2.5, inward / mesa.crater)
+          continue
+        }
         const climb = -(ellipseDistance(mesa.shape, x, z) + fray * mesa.fray) / mesa.bench + .33
         potential += clamp(climb > 2.05 ? 2.05 + (climb - 2.05) * mesa.sheer : climb, 0, mesa.cap)
       }
@@ -688,9 +876,21 @@ function copperBend(sunAzimuth: number, rng: () => number): WorldField {
         + noise2(wx * .02 + o[16], wz * .02 + o[17]) * .3
       const flats = saturate(level) * (1 - smoothstep(1.3, 1.6, level))
       const wash = (1 - smoothstep(.015, .09, Math.abs(noise2(wx * .017 + o[18], wz * .017 + o[19])))) * flats
-      const land = floor * (1 - .55 * saturate(level)) - wash * .7
+      let land = floor * (1 - .55 * saturate(level)) - wash * .7
         + STRATUM * level * (1 + .035 * Math.max(0, level - 5))
-      const height = shoreline(land, water, 5.5, 2.6)
+      if (dunes && flats > 0) {
+        const reach = Math.hypot(x - dunes.x, z - dunes.z) / dunes.radius
+        if (reach < 1) {
+          // A dune climbs gently on its windward side and drops at the angle of loose sand on the other.
+          const wave = ((x * duneX + z * duneZ + fray * 1.6 + 7 * noise2(wx * .018 + o[24], wz * .018 + o[25])) / dunes.length) % 1
+          const part = wave < 0 ? wave + 1 : wave
+          land += dunes.height * (part < .74 ? part / .74 : (1 - part) / .26) * flats * (1 - smoothstep(.55, 1, reach))
+            * smoothstep(.1, .45, .35 + noise2(wx * .012 + o[26], wz * .012 + o[27]))
+        }
+      }
+      let height = shoreline(land, water, 5.5, 2.6)
+      // The deck of the causeway stands clear of the stream.
+      if (deck < 4 && water > 0) height = Math.max(height, WATER_LEVEL + 1.05 * smoothstep(-.3, 1.3, -deck) * saturate(water * .6))
 
       const bank = 1 - smoothstep(0, 10, water)
       const drainage = saturate(Math.max(1 - smoothstep(-1, 3.5, water), wash * .7))
@@ -710,7 +910,7 @@ function copperBend(sunAzimuth: number, rng: () => number): WorldField {
 // Glacier Pass: a U-shaped trough between two massifs. An inlet fills the lower trough and runs out through the
 // sun gap to the horizon. Up the valley an outwash plain with a tarn and a whaleback of bare rock climbs to a high
 // saddle outside the square, and a cirque with its own lake opens in the wall across from the horn.
-function glacierPass(sunAzimuth: number, rng: () => number): WorldField {
+function glacierPass(sunAzimuth: number, rng: () => number, extra: () => number): WorldField {
   const o = offsets(rng, 28)
   const ranges = createRanges(sunAzimuth, rng, 1)
 
@@ -724,7 +924,8 @@ function glacierPass(sunAzimuth: number, rng: () => number): WorldField {
   const swingRate = TAU / (170 + rng() * 70)
   const swingPhase = rng() * TAU
   const widthPhase = rng() * TAU
-  const head = (-24 + rng() * 30) * SPREAD
+  // The head of the inlet. Some inlets stop short and others reach well up the valley as a fjord.
+  const head = clamp((-24 + rng() * 30) * SPREAD + (extra() - .5) * 26, -42, 18)
   const saddle = 23 + rng() * 7
   const along = (x: number, z: number) => (x - originX) * ux + (z - originZ) * uz
   const across = (x: number, z: number, t: number) =>
@@ -802,10 +1003,25 @@ function glacierPass(sunAzimuth: number, rng: () => number): WorldField {
 
   const inletMiddle = head + 30
 
+  // The glacier: a tongue of ice that fills the upper valley and ends in a wall just above the tarn. Strips of
+  // bare ground are left along both walls of the trough, and crevasses cross the ice behind the snout.
+  const glacier = extra() < .68 ? {
+    snout: head - tarnT + tarnRadius + 3 + extra() * 5, thick: 3.4 + extra() * 1.6,
+    half: troughHalf * (.6 + extra() * .2), lean: (extra() - .5) * troughHalf * .24,
+  } : undefined
+  // The meltwater runs as one stream, or braids into two or three across the outwash plain.
+  const braids = extra() < .55 ? [0, 3.4 + extra() * 2.2, -3 - extra() * 2.4].slice(0, 2 + Math.floor(extra() * 2)) : [0]
+  // A causeway carries a bridge over the meltwater, near the tarn where the braids have not yet parted.
+  const fordT = lerp(tarnT, head + 6, braids.length > 1 ? .13 : .5)
+  const fordReach = saturate((fordT - tarnT) / (head + 6 - tarnT))
+  const fordAt = point(fordT, tarnW * (1 - fordReach) + streamSway * Math.sin(fordT * .13 + streamPhase) * Math.sin(fordReach * Math.PI))
+  const ford = crossing({ ...fordAt, heading: ranges.gap }, 1.35)
+
   return {
     gap: ranges.gap,
     water: point(inletMiddle, 0),
     landmark: { x: horn.x, z: horn.z },
+    crossings: [ford],
     channel: firstInside([-12, -4, 8, 20].map(past => ({ ...point(head + past, 0), heading: ranges.gap }))),
     shore: point(inletMiddle, 0),
     overlook: (() => {
@@ -847,6 +1063,18 @@ function glacierPass(sunAzimuth: number, rng: () => number): WorldField {
       const hump = ellipseDistance(whale, x, z)
       if (hump < 0) land += whaleHeight * smoothstep(0, .62, -hump / whale.b) * (.9 + .1 * moraine)
       land = smoothMax(land, .3, 1)
+      // The ice: a rounded cross-section that thickens up the valley from a steep snout, cut by crevasses.
+      let ice = 0
+      if (glacier && upValley > glacier.snout) {
+        const up = upValley - glacier.snout
+        const body = 1 - Math.pow(Math.min(1, Math.abs(w - glacier.lean) / glacier.half), 2.6)
+        if (body > 0) {
+          ice = (glacier.thick * (1 - Math.exp(-up / 5.5)) + up * .012) * Math.pow(body, .55)
+          const crack = Math.sin(up * .52 + w * w * .0035 + moraine * 1.6)
+          ice -= .5 * Math.pow(Math.max(0, crack), 6) * saturate(ice) * (1 - smoothstep(30, 64, up))
+          land += ice
+        }
+      }
 
       // The massifs: a foot that tops out near the edge of the square, then jagged peaks close outside it.
       const rough = 1 - Math.abs(noise2(wx * .023 + o[8], wz * .023 + o[9]))
@@ -898,7 +1126,21 @@ function glacierPass(sunAzimuth: number, rng: () => number): WorldField {
         const reach = saturate((t - tarnT) / (head + 6 - tarnT))
         const course = tarnW * (1 - reach) + streamSway * Math.sin(t * .13 + streamPhase) * Math.sin(reach * Math.PI)
         const end = Math.max(tarnT - t, t - head - 6, 0)
-        water = smoothMin(water, smoothMin(tarn, Math.hypot(end, w - course) - 1.35, 2), 2)
+        // Each braid leaves the main course below the tarn and returns to it at the head of the inlet.
+        const spread = Math.sin(reach * Math.PI)
+        let stream = Math.hypot(end, w - course) - 1.35
+        for (let k = 1; k < braids.length; k++) {
+          stream = Math.min(stream, Math.hypot(end, w - course - braids[k] * spread * (1 + .25 * Math.sin(t * .21 + k))) - 1.05)
+        }
+        water = smoothMin(water, smoothMin(tarn, stream, 2), 2)
+      }
+      // The causeway is land again where the meltwater ran.
+      if (Math.abs(x - ford.x) < 12 && Math.abs(z - ford.z) < 12) {
+        const deck = crossingDistance(ford, x, z)
+        if (deck < 4) {
+          water = smoothMax(water, -deck, 1.2)
+          mound = Math.max(mound, 1.05 * smoothstep(-.3, 1.3, -deck))
+        }
       }
       if (bay < 12) {
         water = smoothMin(water, Math.hypot(x - cirqueLake.x, z - cirqueLake.z) - cirqueLakeRadius + moraine * 1.2, 2)
@@ -913,8 +1155,9 @@ function glacierPass(sunAzimuth: number, rng: () => number): WorldField {
       const moisture = saturate(.24 + .2 * remapNoise(noise2(wx * .024 + o[16], wz * .024 + o[17]))
         + (1 - smoothstep(0, 20, water)) * .45 - saturate((height - 3) / 18) * .2)
       const snowfield = smoothstep(-.15, .4, noise2(wx * .02 + o[18], wz * .02 + o[19]) + upValley * .005)
-      const meadow = saturate(floorMask * snowfield * (1 - drainage) * (1 - smoothstep(0, 16, 14 - water) * .5)
-        * smoothstep(-.5, -.1, hump / whale.b))
+      // The ice counts as open snow, which keeps the pines off it.
+      const meadow = Math.max(saturate(ice * .9), saturate(floorMask * snowfield * (1 - drainage)
+        * (1 - smoothstep(0, 16, 14 - water) * .5) * smoothstep(-.5, -.1, hump / whale.b)))
 
       out[i] = height
       out[i + 1] = moisture
@@ -933,7 +1176,10 @@ export function createWorldField(world: World): WorldField {
   const sun = atmosphereFor(world).sun
   const sunAzimuth = Math.atan2(sun[0], -sun[2])
   const rng = mulberry32(Math.imul(world.seed | 0, 0x9e3779b1) ^ Math.imul(world.kind + 1, 0x85ebca6b))
-  return world.kind === 1 ? copperBend(sunAzimuth, rng)
-    : world.kind === 2 ? glacierPass(sunAzimuth, rng)
-    : cedarLake(sunAzimuth, rng)
+  // A second sequence draws the landforms that only some worlds have, so they come and go between seeds without
+  // moving the places that the first sequence lays out.
+  const extra = mulberry32(Math.imul(world.seed | 0, 0x7f4a7c15) ^ Math.imul(world.kind + 5, 0x94d049bb))
+  return world.kind === 1 ? copperBend(sunAzimuth, rng, extra)
+    : world.kind === 2 ? glacierPass(sunAzimuth, rng, extra)
+    : cedarLake(sunAzimuth, rng, extra)
 }

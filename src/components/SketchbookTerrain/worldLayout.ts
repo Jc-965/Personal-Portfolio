@@ -5,10 +5,11 @@
 // Angles in the result are in degrees, with heading 0 facing -z and positive headings turning toward +x.
 import { EXPLORE_EYE_HEIGHT, frameView } from './sketchbookCamera.ts'
 import {
-  TERRAIN_HALF_SIZE as HALF, TERRAIN_SEGMENTS as N, TERRAIN_WORLD_SIZE, clamp, forestDensity, getTerrainSample,
-  sampleGrid,
+  TERRAIN_HALF_SIZE as HALF, TERRAIN_SEGMENTS as N, TERRAIN_WORLD_SIZE, WALK_HALF_SIZE, clamp, forestDensity,
+  getTerrainSample, outerHeight, sampleGrid, type OuterTerrain,
 } from './terrainField.ts'
 import { smoothstep } from './terrainNoise.ts'
+import { planFeatures, type Feature } from './worldFeatures.ts'
 import type { Place, WorldField } from './worldShape.ts'
 import { WATER_LEVEL, type World } from './worlds.ts'
 
@@ -27,6 +28,8 @@ export interface Site {
   z: number
   /** The way a visitor faces on arrival. The landmark is set out along it: a dock runs out along the heading. */
   heading: number
+  /** Optional setback and sidestep for places with a clear view past the landmark. */
+  approach?: readonly [number, number]
   /** Camera tilt on arrival. */
   tilt: number
 }
@@ -45,6 +48,8 @@ export interface WorldLayout {
   water: { x: number; z: number } | null
   /** The signature high point inside the square. */
   landmark: { x: number; y: number; z: number }
+  /** The story places of the world, in the square and in the walkable band around it. */
+  features?: Feature[]
 }
 
 // The landmarks and view names of each kind. The first four sites are found among trees, on the main shore, on
@@ -106,8 +111,8 @@ const round = (value: number) => Math.round(value * 100) / 100
 /** Where a visitor arrives at a site: back along the heading and a little to the left. */
 export function perchOf(site: Site): Perch {
   const heading = site.heading / DEGREES
-  const back = STANDOFF[site.kind]
-  const left = back * SIDESTEP
+  const back = site.approach?.[0] ?? STANDOFF[site.kind]
+  const left = site.approach?.[1] ?? back * SIDESTEP
   return {
     label: site.label,
     x: round(site.x - Math.sin(heading) * back - Math.cos(heading) * left),
@@ -142,9 +147,12 @@ export function footings(site: Site): Footing[] {
   ]
 }
 
-/** Plan the landmarks, the survey views, and the photo frames of a world from its baked grid. */
+/**
+ * Plan the landmarks, the survey views, and the photo frames of a world from its baked grid. With the outer
+ * terrain, the story places can also stand in the walkable band around the square.
+ */
 export function planLayout(
-  world: World, field: WorldField, grid: Float32Array, sun: readonly [number, number, number],
+  world: World, field: WorldField, grid: Float32Array, sun: readonly [number, number, number], outer?: OuterTerrain,
 ): WorldLayout {
   const places = PLACES[world.kind] ?? PLACES[0]
   const height = (x: number, z: number) => sampleGrid(grid, x, z)
@@ -624,7 +632,20 @@ export function planLayout(
   scenic.push(frame(best(reach.concat(sunward, around), [...views, ...scenic], 20), 10, -13, 27))
   for (const shots of subjects) scenic.push(frame(best(shots, [...views, ...scenic], 20), 8, -11, 27))
 
-  return { sites: ordered, perches, views, scenic, water, landmark }
+  // The story places stand clear of the landmarks, in the square and in the band around it.
+  const features = planFeatures({
+    kind: world.kind, seed: world.seed, water: WATER_LEVEL, half: HALF, reach: outer ? WALK_HALF_SIZE : HALF,
+    sample: (x, z) => getTerrainSample(x, z, grid, outer),
+    height: (x, z) => (outer && outerHeight(outer, x, z)) ?? height(x, z),
+    sites: ordered.map((site, k) => ({
+      kind: site.kind, x: site.x, z: site.z, px: perches[k].x, pz: perches[k].z, heading: site.heading / DEGREES,
+    })),
+    pools: field.places.filter(place => place.role === 'pool'),
+    crossings: field.crossings ?? [],
+    focus,
+  })
+
+  return { sites: ordered, perches, views, scenic, water, landmark, features }
 }
 
 function wrapDegrees(angle: number) {

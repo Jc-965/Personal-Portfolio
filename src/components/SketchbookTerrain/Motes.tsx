@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { LOOK_GLSL, look } from './look.ts'
+import { snowbound } from './campus/season.ts'
 
 /** Side of the cube of air around the camera that holds the motes, in world units. */
 const BOX = 44
@@ -10,6 +11,8 @@ const BOX = 44
 export default function Motes({ isMobile }: { isMobile: boolean }) {
   const { world, atmosphere } = look()
   const count = isMobile ? 110 : 300
+  // Snow falls on the glacier, and on the campus in winter.
+  const snowing = world.kind === 2 || snowbound(world)
   const geometry = useMemo(() => {
     const cloud = new THREE.BufferGeometry()
     const seeds = new Float32Array(count * 3)
@@ -22,7 +25,7 @@ export default function Motes({ isMobile }: { isMobile: boolean }) {
     uniforms: {
       ...look().uniforms,
       // Fall speed, point size in world units, and how strongly the motes glow by themselves.
-      uMote: { value: new THREE.Vector3(world.kind === 2 ? 1.5 : .1, world.kind === 2 ? .11 : .07, atmosphere.mood === 'dusk' && world.kind !== 2 ? 1 : 0) },
+      uMote: { value: new THREE.Vector3(snowing ? 1.5 : .1, snowing ? .11 : .07, atmosphere.mood === 'dusk' && !snowing ? 1 : 0) },
     },
     transparent: true,
     depthWrite: false,
@@ -56,7 +59,7 @@ export default function Motes({ isMobile }: { isMobile: boolean }) {
         gl_FragColor = vec4(mix(lit, firefly, uMote.z), disc * vFade * mix(.55, smoothstep(.4, 1., vBlink), uMote.z));
       }
     `,
-  }), [world, atmosphere])
+  }), [atmosphere, snowing])
   useEffect(() => () => {
     geometry.dispose()
     material.dispose()

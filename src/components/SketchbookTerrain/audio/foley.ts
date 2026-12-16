@@ -1,5 +1,6 @@
-// The sounds of bodies in motion: feet, wings, mouths, and wet fur, plus the camera shutter and the cue for a
-// change of view. Each is a short placed one-shot built from the primitives in voices.ts and one of its own.
+// The sounds of bodies in motion: feet, wings, mouths, and wet fur, plus the camera shutter, the cue for a change
+// of view, and the things a visitor uses. Each is a short placed one-shot built from the primitives in voices.ts
+// and one of its own.
 import type { AnimalType } from '../animals/animalDefinitions.ts'
 import { rand, type Engine, type NoiseColour, type Placement } from './engine.ts'
 import type { Voices } from './voices.ts'
@@ -8,7 +9,7 @@ export type Foley = ReturnType<typeof createFoley>
 
 export function createFoley(engine: Engine, voices: Voices) {
   const { ctx } = engine
-  const { sing, growl, puff, thump } = voices
+  const { sing, growl, puff, thump, splash } = voices
 
   /**
    * Several pulses of filtered noise cut from one source, so a flurry of wing beats or a bout of panting costs one
@@ -167,6 +168,61 @@ export function createFoley(engine: Engine, voices: Voices) {
     /** A soft rush of air as the view rises into the sky or sinks to the ground. */
     whoosh(t: number, where: Placement, rising: boolean) {
       puff(t, where, .09, 'pink', 'bandpass', rising ? 320 : 1100, .8, .16, .55, rising ? 1100 : 320)
+    },
+
+    /** A flat stone glancing off the water: a bright tick and one drop. Later skips pass a lower `level`. */
+    skip(t: number, where: Placement, level: number) {
+      puff(t, where, .1 * level, 'white', 'bandpass', 3400, 1.3, .001, .05)
+      sing(t + .01, where, .045 * level, [[0, .035, 880, 1500, 1]])
+    },
+
+    /** A stone going under: a falling gulp, then the water closing over it. */
+    plop(t: number, where: Placement, level: number) {
+      sing(t, where, .11 * level, [[0, .1, 430, 170, 1]], true)
+      splash(t + .03, where, .09 * level, .25)
+    },
+
+    /** A stone that lands on the ground. */
+    stoneThud(t: number, where: Placement, level: number) {
+      thump(t, where, .12 * level, 170, 90, .06)
+      puff(t, where, .05 * level, 'white', 'bandpass', 2100, 1.2, .002, .04, undefined, false)
+    },
+
+    /** A fire catching: a rush of air that brightens, and the first few pops. */
+    kindle(t: number, where: Placement, level: number) {
+      puff(t, where, .15 * level, 'pink', 'lowpass', 320, .7, .12, .8, 1500)
+      for (let i = 0; i < 3; i++) {
+        puff(t + rand(.2, .9), where, .1 * level, 'white', 'bandpass', rand(1500, 3800), 1.5, .001, rand(.02, .05),
+          undefined, false)
+      }
+    },
+
+    /** Water on a fire: a hiss of steam that thins out. */
+    douse(t: number, where: Placement, level: number) {
+      puff(t, where, .15 * level, 'white', 'highpass', 2300, .5, .03, 1.4, 5200)
+      puff(t + .02, where, .08 * level, 'pink', 'lowpass', 900, .6, .02, .5, 300)
+    },
+
+    /** One stroke of a canoe paddle: the blade pulling through the water, then drops falling from it. */
+    stroke(t: number, where: Placement, level: number) {
+      puff(t, where, .075 * level, 'white', 'lowpass', 1900, .7, .06, .38, 520)
+      sing(t + .46, where, .028 * level, [[0, .03, 760, 1250, 1], [.08, .03, 840, 1400, .7]])
+    },
+
+    /** A wooden hull knocked: stepping into the canoe, or its bow meeting the bank. */
+    knock(t: number, where: Placement, level: number) {
+      thump(t, where, .15 * level, 215, 120, .09)
+      thump(t + .07, where, .08 * level, 165, 100, .08)
+    },
+
+    /** A pennant run up or down its stick: a few snaps of cloth. */
+    flag: (t: number, where: Placement, level: number) =>
+      pulses(t, where, .09 * level, 'pink', 'bandpass', 950, .8, 4, .1, .07, .35),
+
+    /** A paper boat set on the water. */
+    paperBoat(t: number, where: Placement, level: number) {
+      puff(t, where, .05 * level, 'white', 'bandpass', 2700, 1, .004, .06, undefined, false)
+      sing(t + .05, where, .03 * level, [[0, .03, 700, 1150, 1]])
     },
   }
 }

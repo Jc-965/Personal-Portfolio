@@ -1,10 +1,10 @@
 // What the visitor does, made audible: footsteps, the landing after a jump, the whistle, the brush working the
-// ground, the camera shutter, and the change between the view from above and the walk.
+// ground, the camera shutter, the change between the view from above and the walk, and the things they use.
 import type { RefObject } from 'react'
 import type { Camera } from 'three'
 import { RUN_SPEED, WALK_SPEED, classifySurface } from '../controls.ts'
 import type { TerrainHeightSampler } from '../sketchbookCamera.ts'
-import { signals, type Surface } from '../worldSignals.ts'
+import { signals, type CueKind, type Surface } from '../worldSignals.ts'
 import { clamp, rand, type Engine, type Placement } from './engine.ts'
 import type { Foley } from './foley.ts'
 import type { Voices } from './voices.ts'
@@ -18,6 +18,7 @@ const STROKES: Record<string, { rumble: number; tone: number; q: number; grit: n
   smooth: { rumble: .05, tone: 130, q: .7, grit: .03 },
   noise: { rumble: .1, tone: 170, q: 2, grit: .24 },
 }
+STROKES.restore = STROKES.smooth
 STROKES.dig = STROKES.lower
 STROKES.roughen = STROKES.noise
 // What the ground under the brush adds: how much of the rumble and grit it keeps, and a band of scraping noise.
@@ -56,6 +57,20 @@ export function createVisitor(engine: Engine, voices: Voices, foley: Foley, kind
   const hiss = bed(white, 'highpass', 3600, .5)
   const scrape = bed(white, 'bandpass', 2000, 1)
   const beds = [rumble, grit, hiss, scrape]
+
+  // The sound of each thing a visitor uses, and the distance at which it falls to half loudness.
+  const cues: Record<CueKind, [play: (t: number, where: Placement, level: number) => void, reach: number]> = {
+    skip: [foley.skip, 16],
+    plop: [foley.plop, 16],
+    thud: [foley.stoneThud, 12],
+    kindle: [foley.kindle, 8],
+    douse: [foley.douse, 8],
+    paddle: [foley.stroke, 6],
+    hull: [foley.knock, 6],
+    flag: [foley.flag, 8],
+    paper: [foley.paperBoat, 5],
+    creak: [(t, where) => foley.creak(t, where), 5],
+  }
 
   // A sound at the listener's own feet.
   const near: Placement = { pan: 0, gain: .5, cutoff: 14000, send: .06, distance: 0 }
@@ -186,6 +201,13 @@ export function createVisitor(engine: Engine, voices: Voices, foley: Foley, kind
         near.pan = 0
         near.cutoff = 14000
         if (audible && now() - snapped < 1.5) foley.shutter(t + .02, near)
+      }
+      // The things the visitor used since the last tick. A cue that waited while the sound was off is dropped.
+      while (signals.cues.length) {
+        const asked = signals.cues.shift()!
+        if (!audible || now() - asked.time > 1.5) continue
+        const [play, reach] = cues[asked.kind]
+        play(t + .02, engine.place(camera.current, asked.x, asked.y, asked.z, reach), asked.level)
       }
       // The view rises into the sky for sculpting and sinks to the ground for the walk.
       if (signals.mode !== mode) {

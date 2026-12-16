@@ -2,7 +2,9 @@ import { EXPLORE_PERCHES, createExploreState } from './sketchbookCamera.ts'
 import { activeWorld, terrainGrid, worldLayout } from './terrainCache.ts'
 import * as THREE from 'three'
 import { forestDensity, getTerrainSample, TERRAIN_HALF_SIZE, TERRAIN_WORLD_SIZE, type TerrainSample } from './terrainField.ts'
+import { clearings, inside } from './region.ts'
 import { footings } from './worldLayout.ts'
+import { campusFor } from './campus/gate.ts'
 
 export { forestDensity }
 
@@ -86,8 +88,12 @@ export function createPlacements({
 // Keep the pines off the walk in front of every perch of the current world and clear of every landmark. A phone
 // gets under a third of the trees.
 export function placePines(isMobile: boolean) {
+  // The trees of the campus stand where the map puts them.
+  const campus = campusFor(activeWorld())
+  if (campus) return campus.trees(isMobile)
   const trails = EXPLORE_PERCHES.map((_, i) => createExploreState(i))
   const solid = worldLayout().sites.flatMap(footings)
+  const open = clearings()
   const desert = activeWorld().kind === 1
   return createPlacements({
     count: desert ? (isMobile ? 22 : 86) : (isMobile ? 48 : 160),
@@ -104,6 +110,7 @@ export function placePines(isMobile: boolean) {
         return Math.hypot(dx - along*Math.sin(trail.yaw), dz + along*Math.cos(trail.yaw)) > 2.7
       }) &&
       solid.every(footing => Math.hypot(x - footing.x, z - footing.z) > footing.radius + 2.4) &&
+      !inside(open, x, z) &&
       sample.height < 11.2 &&
       sample.slope < 0.82 &&
       sample.meadow < 0.84 &&

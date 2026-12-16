@@ -2,6 +2,7 @@ import { memo, useMemo, type CSSProperties } from 'react'
 import { Banks, Canoe, Foothills, Headlands } from './RidgeShore'
 import { SHORE, ripples, rockCuts, skyline, spacing, xAt, yAt } from './ridgeGeometry'
 import { duration, isRest, type Score } from './rhythm'
+import { MAX_PITCH } from '../ridgeProfile'
 import '../../styles/ridgeline.css'
 
 const Sky = memo(function Sky() {
@@ -95,7 +96,7 @@ function PhraseMarks({ score, active }: { score: Score; active: number }) {
     </svg>
     {notes.map((pitch, i) => isRest(rhythm[i]) ? null : (
       <svg key={i} className="ridge-rings" viewBox="-86 -15 172 30" data-sounding={active >= i || undefined}
-        style={{ left: xAt(notes, i) / 12 + '%', top: 73 + pitch * .57 + '%',
+        style={{ left: xAt(notes, i) / 12 + '%', top: 73 + pitch * 8 / MAX_PITCH + '%',
           '--decay': .95 + duration(rhythm[i], tempo) * .6 + 's' } as CSSProperties}>
         <path d="M-8-8C86-8 106 5 17 8-64 10-109-5-20-8M28-10C85-9 99 1 78 5"/>
         <path d="M-80 1C-83-8 54-12 80-2M79 2C62 10-64 11-79 3"/>

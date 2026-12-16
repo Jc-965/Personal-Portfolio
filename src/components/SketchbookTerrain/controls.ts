@@ -3,9 +3,10 @@
 // Distances are in world units, speeds in world units per second, and angles in radians. An "ease" value is the
 // rate of an exponential approach in 1/seconds: a value of 10 covers about 63% of the remaining distance in 0.1 s.
 import { clamp, getTerrainSample } from './terrainField.ts'
-import { terrainGrid } from './terrainCache.ts'
+import { activeWorld, terrainGrid } from './terrainCache.ts'
 import { WATER_LEVEL } from './worlds.ts'
 import type { Surface } from './worldSignals.ts'
+import { CAMPUS, campusFor } from './campus/gate.ts'
 
 // Walking in explore mode.
 export const WALK_SPEED = 7.6
@@ -194,6 +195,9 @@ const BIOME_GROUND = [
  */
 export function classifySurface(x: number, z: number, ground: number, kind: number): Surface {
   if (ground <= WATER_LEVEL + WADE_DEPTH) return 'water'
+  // The campus knows its own pavement, lawns, and woods.
+  const campus = kind === CAMPUS ? campusFor(activeWorld()) : undefined
+  if (campus) return campus.surface(x, z)
   const biome = BIOME_GROUND[kind] ?? BIOME_GROUND[0]
   const sample = getTerrainSample(x, z, terrainGrid())
   // Snow settles on gentle ground above the snow line. A steep face stays bare.

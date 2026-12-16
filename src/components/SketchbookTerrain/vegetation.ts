@@ -94,9 +94,10 @@ export function pine(snow = false, sides = 10) {
   return merge(parts, 5.6)
 }
 
-/** A two-tier conifer with no trunk, for the forest on the far slopes. */
+/** A two-tier conifer for the forest on the slopes outside the valley, with a short trunk for a visitor among them. */
 export function farPine(snow = false) {
   const parts: Part[] = [
+    { geometry: post(.13, .09, .8, 4), tone: '#6b4a34' },
     { geometry: skirt(1.5, 3, .5, 6), tone: '#b9c9ac', leaf: true },
     { geometry: skirt(.95, 2.6, 2.6, 6), tone: '#e2ecc9', leaf: true },
   ]
@@ -116,6 +117,27 @@ export function broadleaf() {
     { geometry: blob(1.02, .85, 3.75, .3, .9), tone: '#e9f0cd', leaf: true },
     { geometry: blob(.9, -.75, 2.75, -.45, .85), tone: '#a9b99a', leaf: true },
   ], 4.6)
+}
+
+/** The maples on campus. Sink the root flare into the slope and fork the trunk inside the crown. */
+export function campusTree(distant = false) {
+  const bark = '#674733'
+  const parts: Part[] = [
+    { geometry: post(.24, .105, 3.35, distant ? 4 : 6, -.6), tone: bark },
+    { geometry: blob(1.49, 0, 3.24, 0, .94, distant ? 0 : 1), tone: '#c9d6b4', leaf: true },
+  ]
+  if (!distant) {
+    parts.push(
+      { geometry: post(.39, .19, .63, 6, -.19), tone: '#573e32' },
+      { geometry: blob(1.02, .86, 3.78, .3, .91, 0), tone: '#e9f0cd', leaf: true },
+      { geometry: blob(.96, -.82, 2.88, -.43, .85, 0), tone: '#a9b99a', leaf: true },
+    )
+    for (let i = 0; i < 3; i++) {
+      const limb = post(.12, .06, 1.55, 4).rotateZ(.71).rotateY(2.1 * i - .4).translate(0, 1.22 + .24 * i, 0)
+      parts.push({ geometry: limb, tone: bark })
+    }
+  }
+  return merge(parts, 4.7)
 }
 
 /** A flat-topped desert tree about 3.4 units tall. */
@@ -446,9 +468,10 @@ export function plantMaterial(swayAmount: number, doubleSided = false, partAmoun
         tint = instanceColor;
       #endif
         vec4 world = model * vec4(position, 1.);
-        // A lean that follows the gusts, and a faster flutter that travels across the valley.
+        // A lean that follows the gusts, a faster flutter that travels across the valley, and a deeper bow as a
+        // gust front passes the plant.
         float phase = dot(model[3].xz, vec2(.31, .23));
-        float gust = uWind.z + uWind.w * (.55 + .45 * sin(uTime * .9 - phase * .4));
+        float gust = uWind.z + uWind.w * (.55 + .45 * sin(uTime * .9 - phase * .4)) + gustFront(model[3].xz) * .9;
         float bend = sway * uSway * gust * (.62 + .38 * sin(uTime * 1.9 + phase + world.y * .6));
         world.xz += uWind.xy * bend;
         // Low plants lean away from the walker's feet.
@@ -487,6 +510,8 @@ export function speciesOf(tree: PlacedObject, kind: number): Species {
   const roll = tree.rotation / (Math.PI * 2)
   if (kind === 1) return roll < .42 || tree.sample.moisture < .3 ? 'cactus' : 'acacia'
   if (kind === 2) return 'pine'
+  // Every tree of the campus is a broadleaf.
+  if (kind === 3) return 'broadleaf'
   return roll < .24 && tree.sample.height < 6 && tree.sample.moisture > .35 ? 'broadleaf' : 'pine'
 }
 const HEIGHTS: Record<Species, [number, number]> = { pine: [5.6, 1.5], broadleaf: [4.6, 1.5], acacia: [3.4, 1.7], cactus: [3.6, .5] }
@@ -535,6 +560,18 @@ export function castShadows(trees: PlacedObject[], kind: number, rocks: PlacedOb
       if (species !== 'cactus') ctx.ellipse(length * .72, 0, length * .3, width, 0, 0, Math.PI * 2)
     }
     ctx.fill()
+  }
+  if (kind === 3) {
+    // Contact shade at the root and a continuous narrow shadow out to the crown.
+    ctx.filter = 'none'
+    ctx.fillStyle = '#c00'
+    for (const tree of trees) {
+      const size = treeSize(tree)
+      begin(tree.position.x, tree.position.z)
+      ctx.ellipse(0, 0, .47 * size, .39 * size, 0, 0, Math.PI * 2)
+      ctx.rect(0, -.11, 2.85 * size * stretch, .22)
+      ctx.fill()
+    }
   }
   for (const rock of rocks) {
     begin(rock.position.x, rock.position.z)
