@@ -21,9 +21,9 @@ import { JOURNEYS, ROLE_JOURNEYS, journeyAt } from './components/stage/route'
 
 type SketchbookOverlayComponent = typeof import('./components/SketchbookTerrain/SketchbookOverlay').default
 const loadSketchbook = () => import('./components/SketchbookTerrain/SketchbookOverlay')
-// Fetch the overlay's chunk and build its opening's GPU pipelines when the pointer or the focus reaches the
-// entrance, so a click opens it at once and the drawing runs without a stall.
-const warmSketchbook = () => { loadSketchbook().then(module => module.primeOpening(), () => {}) }
+// Fetch the overlay's chunk when the pointer or the focus reaches the entrance, so a click opens it at once. The
+// chunk builds its opening's GPU pipelines as soon as it loads, so the drawing then runs without a stall.
+const warmSketchbook = () => { loadSketchbook().catch(() => {}) }
 // The chunk carries GSAP (about 30 KB gzip). DeferredTargetCursor decides when it is requested.
 const TargetCursor = lazy(() => import('./components/TargetCursor'))
 // Lenis smooth scrolling and the page's scroll signal. Lazy, so Lenis stays out
