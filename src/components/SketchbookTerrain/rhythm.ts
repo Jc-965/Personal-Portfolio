@@ -1,8 +1,11 @@
 import { storageGet, storageSet } from '../../utils/safeStorage.ts'
 import { FIRST_RIDGE } from '../ridgeProfile.ts'
 
-export const PITCHES = ['A2','B2','D3','E3','F♯3','A3','B3','D4','E4','F♯4','A4','B4','D5','E5','F♯5']
-export const MIDI = [45,47,50,52,54,57,59,62,64,66,69,71,74,76,78]
+// The ridge's pitches from low to high: the D major scale from A2 to F♯5.
+export const PITCHES = [
+  'A2', 'B2', 'C♯3', 'D3', 'E3', 'F♯3', 'G3', 'A3', 'B3', 'C♯4', 'D4', 'E4', 'F♯4', 'G4', 'A4', 'B4', 'C♯5', 'D5', 'E5', 'F♯5',
+]
+export const MIDI = [45, 47, 49, 50, 52, 54, 55, 57, 59, 61, 62, 64, 66, 67, 69, 71, 73, 74, 76, 78]
 
 interface Length {
   label: string
