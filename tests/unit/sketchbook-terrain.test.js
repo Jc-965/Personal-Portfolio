@@ -31,6 +31,9 @@ import {
   FAR_TREE_LIMIT,
   OUTER_REACH,
   RING_DISTANCES,
+  RING_STEP,
+  BAND_RINGS,
+  WALK_HALF_SIZE,
   bakeShade,
   bakeTerrain,
   outerHeight,
@@ -154,8 +157,8 @@ test('sculpting and animal drops intersect the edited ground and ignore the sky'
 test('terrain heights match the recorded field', () => {
   near(getTerrainHeight(0, 0), -4.3384887267311525)
   near(getTerrainHeight(12.5, -7.25), -2.251970120673121)
-  near(getTerrainHeight(-30, 41), 0.16156926294994367)
-  near(getTerrainHeight(-61.9, -3.3), 1.1087802217951477)
+  near(getTerrainHeight(-30, 41), 0.15901364739514035)
+  near(getTerrainHeight(-61.9, -3.3), 1.1051667929084592)
 })
 
 test('a bake without a world is Cedar Lake with seed 0, and every seed bakes its own repeatable land', () => {
@@ -533,12 +536,18 @@ test('the outer terrain starts on the edge of the grid and carries the same fiel
   const count = 4 * TERRAIN_SEGMENTS
   assert.equal(outer.ringSize, count)
   assert.equal(outer.rings, RING_DISTANCES.length)
-  assert.ok(outer.rings >= 24 && outer.rings <= 32)
+  assert.ok(outer.rings >= 40 && outer.rings <= 48)
   assert.equal(outer.positions.length, count * outer.rings * 3)
   assert.equal(outer.field.length, count * outer.rings * 4)
   assert.equal(outer.indices.length, count * (outer.rings - 1) * 6)
   assert.ok(outer.indices.every(index => index < count * outer.rings))
-  near(RING_DISTANCES[1], STEP, .15)
+  // The rings of the walkable band are evenly spaced and reach its corners. Past them the rings spread out.
+  near(RING_STEP, 2 * STEP)
+  for (let ring = 0; ring <= BAND_RINGS; ring++) near(RING_DISTANCES[ring], ring * RING_STEP)
+  assert.ok(RING_DISTANCES[BAND_RINGS] >= (WALK_HALF_SIZE - TERRAIN_HALF_SIZE) * Math.SQRT2)
+  for (let ring = BAND_RINGS + 1; ring < outer.rings; ring++) {
+    assert.ok(RING_DISTANCES[ring] - RING_DISTANCES[ring - 1] > RING_STEP)
+  }
   near(RING_DISTANCES.at(-1), OUTER_REACH, 1e-9)
 
   for (let i = 0; i < count; i++) {
@@ -664,13 +673,21 @@ test('the walkable ridge follows each pitch and tapers to untouched terrain', ()
   assert.equal(Math.abs(ridgeOffset(notes, -51, RIDGE_Z, 8)), 0)
 })
 
-test('the baked valley has all six animals at both densities', async () => {
+test('the baked valley has a varied herd at both densities', async () => {
   await prepareTerrain()
   const { sites } = worldLayout()
   for (const mobile of [false, true]) {
     const animals = placeAnimals(mobile)
-    assert.equal(new Set(animals.map(a => a.type)).size, 6)
-    assert.equal(animals.length, mobile ? 8 : 20)
+    // A phone holds exactly eight animals. A larger screen holds the mix that the seed drew, up to thirty.
+    assert.ok(new Set(animals.map(a => a.type)).size >= (mobile ? 4 : 6))
+    if (mobile) assert.equal(animals.length, 8)
+    else assert.ok(animals.length >= 12 && animals.length <= 30)
+    // Every young animal starts beside a parent of its own species.
+    for (const animal of animals) {
+      if (animal.variant !== 'young') continue
+      assert.equal(animals[animal.parent].type, animal.type)
+      assert.ok(animal.position.distanceTo(animals[animal.parent].position) < 8)
+    }
     // No animal starts on the walk from a perch to its landmark, or inside the landmark.
     for (const { position } of animals) {
       for (const site of sites) {

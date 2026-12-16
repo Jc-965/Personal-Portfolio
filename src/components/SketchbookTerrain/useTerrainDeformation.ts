@@ -1,6 +1,6 @@
 import { useRef, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import * as THREE from 'three'
-import { groundHeight } from './terrainCache.ts'
+import { activeWorld, groundHeight } from './terrainCache.ts'
 import { clamp } from './terrainField.ts'
 import {
   DEFORM_SIZE,
@@ -13,6 +13,7 @@ import {
   DEFORM_WORLD_STRENGTH,
   type BrushMode,
 } from './terrainDeformation.ts'
+import { campusFor } from './campus/gate.ts'
 
 export const DEFAULT_DECAY_AMOUNT = 0.5
 /** Decay waits this long after the last brush stamp, so a stroke does not fade while it is drawn. */
@@ -35,6 +36,8 @@ export function useTerrainDeformation({ decayEnabled, decayAmount, ridge }: Terr
   const data = useMemo(() => createDeformationGrid(), [])
   const combined = useMemo(() => createDeformationGrid(), [])
   const melody = useMemo(() => createDeformationGrid(), [])
+  // On the campus only the lawns can be sculpted. The mask is 1 on a lawn and 0 under buildings and paving.
+  const mask = useMemo(() => campusFor(activeWorld())?.sculptMask(), [])
   const revision = useRef(0)
   const history = useRef({ undo: [] as Float32Array[], redo: [] as Float32Array[], drawing: false })
   const [available, setAvailable] = useState({ undo: false, redo: false })
@@ -97,25 +100,26 @@ export function useTerrainDeformation({ decayEnabled, decayAmount, ridge }: Terr
   const endStroke = useCallback(() => { history.current.drawing = false }, [])
 
   const applyBrush = useCallback((u: number, v: number, mode: BrushMode, strengthMul: number, radius: number) => {
-    const stacks = history.current
-    if (!stacks.drawing) {
-      stacks.drawing = true
-      stacks.undo.push(data.slice())
-      if (stacks.undo.length > 24) stacks.undo.shift()
-      stacks.redo.length = 0
-      setAvailable({ undo: true, redo: false })
-    }
     if (!baseHeightsRef.current) {
       const heights = createBaseHeights(groundHeight)
       for (let i = 0; i < heights.length; i++) heights[i] += melody[i] * DEFORM_WORLD_STRENGTH
       baseHeightsRef.current = heights
     }
-    stampBrush(data, scratch, baseHeightsRef.current, u, v, mode, strengthMul, radius)
+    // Scratch still holds the pre-stroke grid. A blocked or unchanged stamp costs no history or upload.
+    if (!stampBrush(data, scratch, baseHeightsRef.current, u, v, mode, strengthMul, radius, mask)) return
+    const stacks = history.current
+    if (!stacks.drawing) {
+      stacks.drawing = true
+      stacks.undo.push(scratch.slice())
+      if (stacks.undo.length > 24) stacks.undo.shift()
+      stacks.redo.length = 0
+      setAvailable({ undo: true, redo: false })
+    }
     needsUploadRef.current = true
     hasActiveData.current = true
     lastDeformTime.current = performance.now()
     decayTime.current = 0
-  }, [data, melody, scratch])
+  }, [data, melody, scratch, mask])
 
   /** Runs once per frame: decays the grid and uploads it when it changed. */
   const update = useCallback((delta: number) => {
@@ -149,8 +153,8 @@ export function useTerrainDeformation({ decayEnabled, decayAmount, ridge }: Terr
   }, [])
 
   const deformation = useMemo(
-    () => ({ getTexture, applyBrush, endStroke, update, getDeformOffset, revision }),
-    [getTexture, applyBrush, endStroke, update, getDeformOffset],
+    () => ({ getTexture, applyBrush, endStroke, update, getDeformOffset, revision, mask }),
+    [getTexture, applyBrush, endStroke, update, getDeformOffset, mask],
   )
   return { deformation, available, restore }
 }

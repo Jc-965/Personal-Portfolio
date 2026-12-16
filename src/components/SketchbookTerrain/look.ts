@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { atmosphereFor, type Atmosphere, type Rgb } from './atmosphere.ts'
 import { activeWorld } from './terrainCache.ts'
 import { WATER_LEVEL, type World } from './worlds.ts'
+import { campusFor } from './campus/gate.ts'
 
 /** Ground colours of one biome, as sRGB hex. */
 interface Ground {
@@ -87,7 +88,8 @@ export function look(): Look {
   if (current?.world === world) return current
   current?.noise.dispose()
   const atmosphere = atmosphereFor(world)
-  const ground = GROUND[world.kind] ?? GROUND[0]
+  // The campus has a palette for each season, which its own chunk keeps.
+  const ground = campusFor(world)?.ground(world.seed) ?? GROUND[world.kind] ?? GROUND[0]
   // Every seed shifts the hues a little, so two valleys of the same biome are not the same colours.
   const hue = (hash(world.seed) - .5) * .05
   const rich = (hash(world.seed + 5) - .5) * .12
@@ -108,14 +110,15 @@ export function look(): Look {
       uZenith: { value: linear(atmosphere.zenith) },
       uHorizon: { value: linear(atmosphere.horizon) },
       uGlow: { value: linear(atmosphere.glow) },
+      uAirDensity: { value: world.kind === 3 ? .0033 : .0046 },
       uHaze: { value: linear(atmosphere.haze) },
       uMist: { value: atmosphere.mist },
       uStars: { value: atmosphere.stars },
       // How much of the sky the cloud layer covers, 0 to 1.
-      uClouds: { value: .25 + hash(world.seed + 13) * .55 },
+      uClouds: { value: atmosphere.clouds },
       uTime: { value: 0 },
       // Direction on the ground plane, steady strength, and the current gust.
-      uWind: { value: new THREE.Vector4(Math.cos(wind), Math.sin(wind), .35, 0) },
+      uWind: { value: new THREE.Vector4(Math.cos(wind), Math.sin(wind), atmosphere.wind, 0) },
       // The campfire's position and brightness. Zero brightness until a campsite is placed.
       uFire: { value: new THREE.Vector4() },
       uShore: { value: paint(ground.shore, .4) },
@@ -146,6 +149,7 @@ uniform vec3 uSkyLight;
 uniform vec3 uZenith;
 uniform vec3 uHorizon;
 uniform vec3 uGlow;
+uniform float uAirDensity;
 uniform vec3 uHaze;
 uniform float uMist;
 uniform float uTime;
@@ -169,6 +173,17 @@ float cloudShade(vec2 p) {
   float c = sin(q.x * 1.7 + sin(q.y * 1.3 + 1.7)) + sin(q.y * 2.1 - q.x * .6 + sin(q.x * .9 + .4));
   return 1. - .3 * smoothstep(.5, 1.6, c);
 }
+
+// A gust front is a band of stronger wind that sweeps downwind across the land, bowed by the ground it crosses.
+// Returns 0 in calm air and up to 1 on the crest. The time is a parameter, so a leaf in the air can ask what
+// the wind did at the moment it left its tree.
+float gustAt(vec2 p, float time) {
+  float along = dot(p, uWind.xy) - time * 11.;
+  float across = dot(p, vec2(-uWind.y, uWind.x));
+  float bow = 14. * sin(across * .021 + time * .05) + 5. * sin(across * .063 - time * .13);
+  return smoothstep(.62, 1., sin((along + bow) * .048)) * (.45 + .55 * uWind.w);
+}
+float gustFront(vec2 p) { return gustAt(p, uTime); }
 
 // Sky light on every face, and direct sun on the faces that see it.
 vec3 sunlit(vec3 albedo, vec3 n, float sunVisible) {
@@ -195,7 +210,7 @@ vec3 aerial(vec3 colour, vec3 point) {
   vec3 ray = point - cameraPosition;
   float range = length(ray);
   vec3 dir = ray / max(range, .001);
-  float air = 1. - exp(-pow(range * .0046, 1.3));
+  float air = 1. - exp(-pow(range * uAirDensity, 1.3));
   float low = exp(-max(0., point.y - (${WATER})) * .15);
   air = clamp(air * (.85 + .35 * uMist * low) + uMist * low * smoothstep(25., 140., range) * .1, 0., 1.);
   // The sky is brightest around the sun, and that much glow would wash out dark trees in front of it. Hold the

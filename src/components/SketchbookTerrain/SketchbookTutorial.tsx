@@ -12,45 +12,48 @@ interface Page {
   tips: [Mark, ReactNode][]
 }
 
-function guidePages(touch: boolean): Page[] {
+function guidePages(touch: boolean, campus: boolean): Page[] {
   // The key names printed on the visitor's keyboard.
   const apple = isApplePlatform()
   const undo = apple ? 'Cmd Z' : 'Ctrl Z'
   return [
     {
-      title: 'Shape the hills',
-      caption: 'The valley, just before dusk',
-      text: 'You found my sketchbook. Start above the pines and try drawing a ridge by the lake.',
+      title: campus ? 'Shape the lawns' : 'Shape the hills',
+      caption: campus ? 'From the Cut to the Mall' : 'The valley, just before dusk',
+      text: campus ? 'Drag over a lawn to shape it. The brush follows the grass and stops at the paths. Restore brings back the original slope.'
+        : 'Welcome to my sketchbook. Use the sculpting tools to shape the hills and explore the valley.',
       tab: 'pencil',
       tips: touch ? [
         ['hand', 'Drag to paint. Move two fingers to turn the view. Pinch to zoom.'],
         ['swap', 'Tap the view name to change angles.'],
         ['pencil', 'Tap a brush to pick it. Choose Look to turn the camera with one finger.'],
-        ['time', 'Undo a stroke or turn on decay to let the hills settle.'],
+        ['time', 'Undo your last stroke, or turn on decay to gradually restore the terrain.'],
       ] : [
-        ['mouse', <>Drag to sculpt. Right drag turns the camera, and so does <kbd>Space</kbd> with a drag. Scroll to zoom.</>],
+        ['mouse', <>Drag to sculpt. To turn the camera, right-drag or hold <kbd>Space</kbd> and drag. Scroll to zoom.</>],
         ['swap', <>Pan with <kbd>W A S D</kbd>, turn with <kbd>Q E</kbd>, and rise or sink with <kbd>R C</kbd>. Click the view name for another angle.</>],
-        ['pencil', <>Pick a brush, or press <kbd>1</kbd> to <kbd>5</kbd>. Smooth softens sharp edges, and Dig lowers the land.</>],
-        ['time', <><kbd>[</kbd> and <kbd>]</kbd> resize the brush. Undo with <kbd>{undo}</kbd>, or turn on decay to let the hills settle.</>],
+        ['pencil', campus ? 'Use 1 to 5 for Mound, Hollow, Level, Smooth and Restore. Hold the brush in place to build up a slope.' : <>Pick a brush, or press <kbd>1</kbd> to <kbd>5</kbd>. Smooth softens sharp edges, and Dig lowers the land.</>],
+        ['time', <><kbd>[</kbd> and <kbd>]</kbd> resize the brush. Undo with <kbd>{undo}</kbd>, or turn on decay to gradually restore the terrain.</>],
       ],
     },
     {
       title: 'Take a walk',
-      caption: 'Spotted near the pines',
+      caption: campus ? 'A walk across campus' : 'Spotted near the pines',
       text: touch
-        ? 'Choose Explore to head down to the trail. Keep an eye out for deer along the water.'
-        : 'Press M to switch modes. In Explore, click the valley to look around with the mouse. Press Esc to free it.',
+        ? campus ? 'Choose Explore to walk across campus. Tap the map to visit a landmark.' : 'Choose Explore to head down to the trail. Keep an eye out for deer along the water.'
+        : 'Press M to switch modes. In Explore, click the scene to control the camera with your mouse. Press Esc to release the cursor.',
       tab: 'compass',
       tips: touch ? [
         ['move', 'Press and hold the walk button to move forward. Lift your finger to stop.'],
-        ['hand', 'Drag across the valley to look around. Use your other thumb to steer as you walk.'],
-        ['sound', 'Tap Jump to hop. Tap the whistle, and the animals can hear you.'],
-        ['swap', 'Tap a map dot to jump to a different trail.'],
+        ['hand', 'Drag across the scene to look around. Use your other thumb to steer as you walk.'],
+        ['sound', 'Tap Jump to hop, or tap the whistle. The animals react when they hear it.'],
+        ['swap', 'Tap a map dot to visit another place.'],
+        ['tap', campus ? 'Tap the prompt at the Fence to paint it, or try a bench for a new view.' : 'Tap the prompt to use what it names: sit on a bench, light the campfire, skip a stone, or take the canoe out.'],
       ] : [
-        ['move', <><kbd>W S</kbd> walk forward or back. <kbd>A D</kbd> step sideways. Hold <kbd>Shift</kbd> to run.</>],
-        ['compass', <>Turn with <kbd>Q E</kbd> or <kbd>← →</kbd>. Use <kbd>↑ ↓</kbd> to look up or down.</>],
-        ['sound', <><kbd>Space</kbd> jumps. <kbd>F</kbd> whistles, and the animals can hear you.</>],
-        ['swap', 'Click a map dot to jump to a different trail.'],
+        ['move', <>Walk forward or back with <kbd>W S</kbd>, and step sideways with <kbd>A D</kbd>. Hold <kbd>Shift</kbd> to run.</>],
+        ['compass', <>Turn with <kbd>← →</kbd>. Use <kbd>↑ ↓</kbd> to look up or down.</>],
+        ['sound', <>Press <kbd>Space</kbd> to jump and <kbd>F</kbd> to whistle. The animals react when they hear it.</>],
+        ['swap', 'Click a map dot to visit another place.'],
+        ['tap', campus ? <>Walk up to the Fence and press <kbd>E</kbd> to paint it. You can also sit on a bench or pet a terrier.</> : <>Press <kbd>E</kbd> to use what the prompt names: sit on a bench, light the campfire, skip a stone, or take the canoe out.</>],
       ],
     },
     {
@@ -63,27 +66,27 @@ function guidePages(touch: boolean): Page[] {
         ['music', touch
           ? 'Open Rhythm to pick a pattern, add notes, or set the tempo. Tap a beat for the next length, and hold it to go back.'
           : 'Open Rhythm to pick a pattern, add notes, or set the tempo. Click a beat for the next length, and right click to go back.'],
-        ['compass', 'Walk ridge takes you to your highest note. Your tune stays in this browser.'],
+        ['compass', 'Select Walk ridge to visit the highest peak in your melody. Your melody is saved in this browser.'],
       ],
     },
     {
       title: 'Keep a picture',
       caption: 'Two prints from one walk',
-      text: 'In Sculpt or Explore, press Photo to keep your view. I’ll frame a second shot from another spot in the valley.',
+      text: 'Select Photo in Sculpt or Explore to capture your current view and an alternate angle of the valley.',
       tab: 'camera',
       tips: [
-        ['hand', 'Want a deer in the shot? With the brush active, tap one to pick it up. Tap again to set it down.'],
+        ['hand', 'With a brush selected, tap an animal to pet it. Hold one to pick it up, then tap to place it.'],
         ['save', 'Save a clean photo or select one and save it as a postcard.'],
-        ['show', 'Photos leave out the tools. Tap the eye to hide them while you explore.'],
+        ['show', 'Photos exclude the interface. Select the eye icon to hide the tools while exploring.'],
       ],
     },
   ]
 }
 
-export default function SketchbookTutorial({ onClose }: { onClose: () => void }) {
+export default function SketchbookTutorial({ onClose, campus }: { campus: boolean; onClose: () => void }) {
   const dialogRef = useRef<HTMLElement>(null)
   const [index, setIndex] = useState(0)
-  const pages = guidePages(useTouchDevice())
+  const pages = guidePages(useTouchDevice(), campus)
   const page = pages[index]
   const last = index === pages.length - 1
   useDialogFocus(dialogRef, onClose)

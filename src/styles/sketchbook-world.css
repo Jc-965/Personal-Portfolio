@@ -1,0 +1,9 @@
+/* The trail map covers the sculpted valley and the walkable land around it, so the foldout is wider than the
+   base sheet in sketchbook.css. */
+.sketchbook-scene .trail-map { width: 196px; }
+@media (max-width: 740px) {
+  .sketchbook-scene .trail-map { width: 138px; }
+}
+@media (max-height: 540px) {
+  .sketchbook-scene .trail-map { width: 116px; }
+}

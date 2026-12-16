@@ -5,6 +5,7 @@
 // the uv layout of the terrain plane, so the grid uploads to the vertex shader as a texture without a flip.
 import { MathUtils } from 'three'
 import { TERRAIN_HALF_SIZE, TERRAIN_WORLD_SIZE, clamp, cnoise, getTerrainHeight } from './terrainField.ts'
+import { MAX_PITCH } from '../ridgeProfile.ts'
 
 /** Cells along each side of the grid. One cell covers one cell of the terrain mesh. */
 export const DEFORM_SIZE = 144
@@ -17,7 +18,7 @@ export const DEFORM_WORLD_STRENGTH = 5.0
 /** Fraction of each value that a 60 Hz frame removes at full decay. */
 const MAX_DECAY_STEP = 0.01
 
-export type BrushMode = 'raise' | 'lower' | 'flatten' | 'smooth' | 'noise'
+export type BrushMode = 'raise' | 'lower' | 'flatten' | 'smooth' | 'noise' | 'restore'
 
 /** The order the brush button cycles through. */
 export const BRUSH_MODES: BrushMode[] = ['raise', 'lower', 'flatten', 'smooth', 'noise']
@@ -30,6 +31,7 @@ const BRUSH_CONFIGS: Record<BrushMode, { radius: number; strength: number }> = {
   flatten: { radius: 12, strength: 0.42 },
   smooth: { radius: 14, strength: 0.16 },
   noise: { radius: 12, strength: 0.18 },
+  restore: { radius: 6, strength: 0.7 },
 }
 
 const cellWorldX = (px: number) => ((px + 0.5) / DEFORM_SIZE) * TERRAIN_WORLD_SIZE - TERRAIN_HALF_SIZE
@@ -105,6 +107,7 @@ export function applyBrush(
   mode: BrushMode,
   strengthMul: number,
   radius = BRUSH_CONFIGS[mode].radius,
+  lawn?: Float32Array,
 ) {
   const cfg = BRUSH_CONFIGS[mode]
   // The radius can fall between two cells, so the loop covers the next whole cell.
@@ -113,8 +116,12 @@ export function applyBrush(
   const source = scratch
   source.set(data)
 
-  const cx = clamp(Math.floor(u * (DEFORM_SIZE - 1)), 0, DEFORM_SIZE - 1)
-  const cy = clamp(Math.floor(v * (DEFORM_SIZE - 1)), 0, DEFORM_SIZE - 1)
+  // A small campus brush tracks the exact pointer between cell centres.
+  const x = lawn ? u * DEFORM_SIZE - .5 : Math.floor(u * (DEFORM_SIZE - 1))
+  const y = lawn ? v * DEFORM_SIZE - .5 : Math.floor(v * (DEFORM_SIZE - 1))
+  const cx = clamp(Math.round(x), 0, DEFORM_SIZE - 1)
+  const cy = clamp(Math.round(y), 0, DEFORM_SIZE - 1)
+  let changed = false
   const centerIdx = cy * DEFORM_SIZE + cx
   const centerWorldHeight = baseHeights[centerIdx] + source[centerIdx] * DEFORM_WORLD_STRENGTH
 
@@ -124,19 +131,24 @@ export function applyBrush(
       const py = cy + dy
       if (px < 0 || px >= DEFORM_SIZE || py < 0 || py >= DEFORM_SIZE) continue
 
-      const dist = Math.sqrt(dx * dx + dy * dy)
+      const idx = py * DEFORM_SIZE + px
+      if (lawn && !lawn[idx]) continue
+      const dist = Math.hypot(px - x, py - y)
       if (dist > radius) continue
 
       // Smoothstep falloff: 1 at the brush centre, 0 at the rim, flat at both ends.
       const radiusNorm = dist / radius
       const falloff = 1.0 - dist / radius
       const weight = falloff * falloff * (3.0 - 2.0 * falloff)
-      const idx = py * DEFORM_SIZE + px
 
       switch (mode) {
+        case 'restore':
+          data[idx] = source[idx] * Math.max(0, 1 - effectiveStrength * weight)
+          if (Math.abs(data[idx]) < .001) data[idx] = 0
+          break
         case 'raise':
         case 'lower':
-          data[idx] = source[idx] + effectiveStrength * weight
+          data[idx] = source[idx] + effectiveStrength * weight * (lawn ? .36 : 1)
           break
         case 'flatten': {
           // Pull the deformed surface toward the world height under the brush centre.
@@ -146,9 +158,8 @@ export function applyBrush(
           break
         }
         case 'smooth': {
-          const nearbyAverageDeform = averageAround(source, px, py, 3)
-          const widerAverageDeform = averageAround(source, px, py, 6)
-          const targetDeform = MathUtils.lerp(nearbyAverageDeform, widerAverageDeform, 0.22)
+          const targetDeform = lawn ? averageAround(source, px, py, 1)
+            : MathUtils.lerp(averageAround(source, px, py, 3), averageAround(source, px, py, 6), .22)
           const blend = clamp(weight * (0.08 + Math.abs(effectiveStrength) * 2.15), 0, 1)
           data[idx] = MathUtils.lerp(source[idx], targetDeform, blend)
           break
@@ -168,8 +179,16 @@ export function applyBrush(
           break
         }
       }
+      if (lawn) {
+        // Keep the grade low and taper to the original elevation at every verge.
+        const limit = 1.65 * lawn[idx]
+        data[idx] = clamp(data[idx], -Math.min(limit, Math.max(0, baseHeights[idx] - .12)) / DEFORM_WORLD_STRENGTH,
+          limit / DEFORM_WORLD_STRENGTH)
+      }
+      if (data[idx] !== source[idx]) changed = true
     }
   }
+  return changed
 }
 
 /**
@@ -211,7 +230,8 @@ export function sampleDeformation(data: Float32Array, worldX: number, worldZ: nu
 // Blend the shoulders back into the untouched landscape on all four sides.
 export const RIDGE_Z = -27
 export const summitX = (notes: number[]) => notes.indexOf(Math.max(...notes)) * 70 / (notes.length - 1) - 35
-export const summitY = (pitch: number) => 9 + pitch * .95
+/** Height of the walkable ridge at a pitch, in world units. The scale spans 13.3 units above the lowest pitch. */
+export const summitY = (pitch: number) => 9 + pitch * 13.3 / MAX_PITCH
 export function ridgeOffset(notes: number[], x: number, z: number, ground: number) {
   const along = MathUtils.smoothstep(47 - Math.abs(x), 0, 12)
   const across = MathUtils.smoothstep(15 - Math.abs(z - RIDGE_Z), 0, 15)

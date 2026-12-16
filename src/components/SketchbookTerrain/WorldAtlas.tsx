@@ -3,6 +3,8 @@ import { activeWorld } from './terrainCache'
 import { WORLDS, newWorld, type World } from './worlds'
 import { Pen } from './FieldArt'
 import useDialogFocus from '../../hooks/useDialogFocus'
+import CampusCard from './campus/card'
+import { CAMPUS } from './campus/season'
 
 export default function WorldAtlas({ onWorld, close }: { onWorld: (world: World) => void; close: () => void }) {
   const sheet = useRef<HTMLElement>(null)
@@ -15,7 +17,7 @@ export default function WorldAtlas({ onWorld, close }: { onWorld: (world: World)
           <h2>World atlas</h2>
           <button className="sketch-btn" aria-label="Close atlas" onClick={close}><Pen name="close"/></button>
         </header>
-        <p>Choose a fresh landscape. Your tune travels with you. Brush strokes stay behind.</p>
+        <p>Choose a new landscape. Your melody is preserved, but terrain edits do not carry over.</p>
         <div>
           {WORLDS.map((land, kind) => (
             <button key={land.name} onClick={() => onWorld(newWorld(kind))}>
@@ -28,6 +30,8 @@ export default function WorldAtlas({ onWorld, close }: { onWorld: (world: World)
                 <path fill={land.trees} d="M3 60Q45 85 96 68T177 65L176 104 3 107Z"/>
                 <path fill="#80b5bd" d="M12 85 133 75 96 92 148 102 35 105 75 93Z"/>
                 <path d="M26 92 37 61 47 90ZM43 96 54 49 68 94ZM144 88 154 55 168 91Z" fill={kind === 2 ? '#e2edef' : land.trees}/>
+                {/* The campus card has a drawing of its own, which covers the mountains. */}
+                {kind === CAMPUS && <CampusCard/>}
               </svg>
               <strong>{land.name}</strong>
               <span>{land.description}</span>

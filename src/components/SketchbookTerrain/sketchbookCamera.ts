@@ -3,7 +3,7 @@
 // World axes: x and z span the ground and y is up. Yaw is measured around y, with yaw 0 facing -z and positive yaw
 // turning toward +x. Pitch is positive upward. Both are in radians, and distances are in world units.
 import type * as THREE from "three"
-import { TERRAIN_HALF_SIZE, clamp } from "./terrainField.ts"
+import { WALK_HALF_SIZE, clamp } from "./terrainField.ts"
 
 export type SketchbookInteractionMode = 'explore' | 'sculpt' | 'ridge'
 
@@ -79,7 +79,7 @@ export function wheelZoom(zoom: number, delta: number, mode: number, pinch: bool
   return clampZoom(zoom * Math.exp(-step))
 }
 
-/** Distance the walker keeps from the terrain edge. */
+/** Distance the walker keeps from the edge of the walkable land. */
 export const EXPLORE_MARGIN = 7
 export const EXPLORE_EYE_HEIGHT = 2.45
 /** Tallest ground step the walker climbs or drops in one frame. Steeper ground blocks the move. */
@@ -94,10 +94,11 @@ export const SURVEY_DRAG_PITCH_SENSITIVITY = 0.0025
 export const SURVEY_ROTATE_SPEED = 2.05
 export const clampSurveyPitch = (value: number) => clamp(value, -1.28, 1.05)
 
+/** Keep one coordinate inside the walkable land, which reaches past the sculpted square on every side. */
 export const clampTerrainBounds = (value: number, margin = EXPLORE_MARGIN) => clamp(
   value,
-  -TERRAIN_HALF_SIZE + margin,
-  TERRAIN_HALF_SIZE - margin,
+  -WALK_HALF_SIZE + margin,
+  WALK_HALF_SIZE - margin,
 )
 
 export const clampExplorePitch = (value: number) => clamp(value, -1.24, 0.7)

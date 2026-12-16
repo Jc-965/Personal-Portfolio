@@ -16,6 +16,9 @@ varying vec3 vWorldPosition;
 varying vec3 vNormal;
 // Wetness, meadow, how much sun reaches the vertex, and the height of the surface.
 varying vec4 vField;
+#ifdef CAMPUS
+varying float vEdit;
+#endif
 ${LOOK_GLSL}
 
 // Ground that rests within a few centimetres of the water level has the same depth as the water sheet, and the
@@ -52,6 +55,9 @@ void main() {
     mix(texelFetch(uDeformationMap, a + ivec2(0, 1), 0).r, texelFetch(uDeformationMap, a + 1, 0).r, w.x), w.y);
   // Feather edits at the outermost strip so the perimeter shared with the outer land never opens a crack.
   h = mix(h, field.x, smoothstep(uWorldSize*.5-6., uWorldSize*.5, max(abs(position.x), abs(position.y))));
+#ifdef CAMPUS
+  vEdit = h - field.x;
+#endif
   h = clearOfWater(h);
   vec4 world = modelMatrix * vec4(position.xy, h, 1.);
   float sunVisible = shade;

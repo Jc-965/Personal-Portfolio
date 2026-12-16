@@ -4,7 +4,7 @@
 //
 // Like behaviour.ts this is plain arithmetic with no rendering types. Nothing here allocates.
 import { POSE, type Postures } from './animalRig.ts'
-import { bearing, call, clamp, passable, postureOf, wrap, type Agent, type World } from './behaviour.ts'
+import { PET, bearing, call, clamp, passable, postureOf, wrap, type Agent, type World } from './behaviour.ts'
 
 const TAU = Math.PI * 2
 const GRAVITY = 16
@@ -184,14 +184,17 @@ function walk(a: Agent, w: World, dt: number) {
   if (!a.hasGoal && a.facing) course = bearing(a, a.faceX, a.faceZ)
 
   const error = wrap(course - a.heading)
-  const leaps = t.hops || (a.type === 'deer' && a.action === 'flee')
+  // The animals whose bodies follow the arc of a jump: the hoppers, a deer or a goat in flight, and a fox that
+  // pounces.
+  const bounds = (a.type === 'deer' || a.type === 'goat') && a.action === 'flee'
+  const leaps = t.hops || bounds || a.action === 'pounce'
   // A hopping animal turns while its feet are on the ground.
   if (!(t.hops && a.airborne)) {
     const turn = t.turn * (a.speed < .4 ? 1.7 : 1) * dt
     a.heading += clamp(error, -turn, turn)
   }
   if (Math.abs(error) > 1.1) want *= .3
-  if (a.wet) want = Math.min(want, a.swimming ? (t.swims ? 1.9 : t.walk * 1.2) : t.trot)
+  if (a.wet) want = Math.min(want, a.swimming ? (t.swims ? t.swim : t.walk * 1.2) : Math.max(t.trot, t.swim))
 
   if (t.hops && !a.afloat) {
     // Hops are ballistic: a push, an arc, and a pause on landing. The arc's speed makes up for the pause.
@@ -214,8 +217,8 @@ function walk(a: Agent, w: World, dt: number) {
     }
   } else {
     a.speed += clamp(want - a.speed, -t.accel * 2 * dt, t.accel * dt)
-    // A deer in flight bounds: it leaves the ground with every stride.
-    if (leaps && !a.airborne && !a.wet && a.speed > t.trot) {
+    // A deer or a goat in flight bounds: it leaves the ground with every stride.
+    if (bounds && !a.airborne && !a.wet && a.speed > t.trot) {
       a.airborne = true
       a.vy = 4.2
     }
@@ -303,8 +306,9 @@ function walk(a: Agent, w: World, dt: number) {
   if (floating) a.gait += dt * (a.speed > .2 ? 7 : 2.5)
 }
 
-/** Move one animal for one frame. */
+/** Move one animal for one frame. One that is out of sight in its refuge stays where it went in. */
 export function move(a: Agent, w: World, dt: number) {
+  if (a.hidden) return
   if (a.flying) fly(a, w, dt)
   else if (a.perched) roost(a, w, dt)
   else walk(a, w, dt)
@@ -348,7 +352,7 @@ export function animate(a: Agent, w: World, dt: number, pose: Float32Array, post
   a.gazePitch += (nod - a.gazePitch) * turn
 
   // Gait. In a hop the legs follow the arc: stretched at the push and gathered for the landing.
-  const hopping = a.airborne && (t.hops || a.type === 'deer')
+  const hopping = a.airborne && (t.hops || a.type === 'deer' || a.type === 'goat' || a.type === 'fox')
   let stride = a.speed > .05 ? .3 + .42 * Math.min(1, a.speed / t.trot) : 0
   if (hopping) {
     stride = .8
@@ -363,19 +367,28 @@ export function animate(a: Agent, w: World, dt: number, pose: Float32Array, post
     a.twitch = 1
     a.twitchAt = w.now + (1.2 + w.random() * 5) * (1 - .5 * w.wind.gust)
   }
-  // The terrier's tail says how it feels about the visitor.
+  // The terrier's tail says how it feels about the visitor. Other tails flick now and then, and any animal that
+  // enjoys a hand on its back shows it.
+  const enjoying = a.action === 'petted' && a.role === PET.enjoyed
   let wag = 0, wagRate = 8
   if (a.type === 'scotty') {
-    const pleased = a.action === 'greet' || a.action === 'sit' || a.action === 'heel' || a.action === 'play'
-    wag = pleased ? .75 : a.action === 'approach' || a.action === 'sniff' ? .4 : a.action === 'sleep' ? 0 : .12
+    const pleased = a.action === 'greet' || a.action === 'sit' || a.action === 'heel' || a.action === 'play' ||
+      a.action === 'petted' || a.action === 'fetch' || a.action === 'lead'
+    wag = pleased ? .75 : a.action === 'approach' || a.action === 'sniff' || a.action === 'inspect' ? .4
+      : a.action === 'sleep' ? 0 : .12
     wagRate = pleased ? 17 : 9
-  } else if (a.type === 'deer' || a.type === 'tasmanianDevil') wag = a.twitch * .7
+  } else if (enjoying && a.type !== 'tortoise') {
+    wag = .35
+    wagRate = 11
+  } else if (a.type === 'deer' || a.type === 'tasmanianDevil' || a.type === 'goat' || a.type === 'fox' ||
+    a.type === 'squirrel') wag = a.twitch * .7
   a.wag += (wag - a.wag) * ease(6, dt)
 
-  // Breathing, panting after a run, and the squash of a landing.
+  // Breathing, panting after a run, the squash of a landing, and the give of a body under a stroking hand.
   const asleep = name === 'sleep', winded = a.action === 'stare' || (a.action === 'chase' && a.phase === 1)
   const breath = Math.sin(w.now * (asleep ? 1.7 : winded ? 9 : 2.8) + a.index * 1.7) * (asleep ? .022 : winded ? .016 : .008)
-  a.squash += (((hopping ? .07 : 0) + breath) - a.squash) * ease(12, dt)
+  const stroked = a.action === 'petted' ? -.035 * (.5 + .5 * Math.sin((w.now - a.since) * 7)) : 0
+  a.squash += (((hopping ? .07 : 0) + breath + stroked) - a.squash) * ease(12, dt)
 
   // The movements of the action itself: pecking, tearing at grass, lapping water, singing.
   let neck = held[0], head = held[1] + a.gazePitch, body = held[3], tail = held[4], ear = held[2]
@@ -390,11 +403,17 @@ export function animate(a: Agent, w: World, dt: number, pose: Float32Array, post
   }
   if (a.stride > .02 && !hopping) neck += Math.sin(a.gait * 2) * .05 * a.stride
   if (a.type === 'deer') tail += a.twitch * .6
+  else if (a.type === 'squirrel') tail += a.twitch * .5
+  // Ears flick, and long ears lie back in a gust.
   ear -= a.twitch * (a.type === 'scotty' ? .15 : .45)
+  if (a.type === 'rabbit' || a.type === 'deer') ear += w.wind.gust * .3
+  if (a.action === 'petted') head += Math.sin((w.now - a.since) * 7) * .04
 
-  // Shaking dry, or shaking off a fright: the body rolls and the head whips from side to side.
+  // Shaking dry, or shaking off a fright: the body rolls and the head whips from side to side. A penguin
+  // rocks from foot to foot as it walks.
   const shaking = w.now < a.shakeUntil
-  a.lean = shaking ? Math.sin(w.now * 38) * .2 : 0
+  a.lean = shaking ? Math.sin(w.now * 38) * .2
+    : a.type === 'penguin' && !floating && name !== 'fly' ? Math.sin(a.gait) * .32 * a.stride : 0
   if (shaking) ear += .4
 
   // Wings beat when climbing and in bursts, and are held in a shallow V on a glide.
@@ -402,9 +421,18 @@ export function animate(a: Agent, w: World, dt: number, pose: Float32Array, post
   if (a.flying) {
     const beating = w.now < a.flapUntil || a.vy > .6
     a.wingBeat += ((beating ? 1 : 0) - a.wingBeat) * ease(8, dt)
-    a.flap += dt * (a.action === 'flee' ? 26 : 18)
+    a.flap += dt * t.wing * (a.action === 'flee' ? 1.45 : 1)
     flap = a.wingBeat * .85 * Math.sin(a.flap) + (1 - a.wingBeat) * .2
-  } else a.wingBeat = 0
+  } else {
+    a.wingBeat = 0
+    if (a.type === 'penguin') {
+      // Flippers hang at the sides. They lift a little with each step, paddle in the water, and flap when the
+      // penguin is pleased or alarmed.
+      a.flap += dt * 13
+      const lively = enjoying || a.action === 'greet' || a.action === 'stare' ? .5 : floating ? .35 : 0
+      flap = -1.25 + .25 * a.stride + lively * (.6 + .4 * Math.sin(a.flap))
+    }
+  }
 
   pose[POSE.phase] = a.gait
   pose[POSE.stride] = a.stride
@@ -443,7 +471,7 @@ export function dangle(a: Agent, w: World, dt: number, pose: Float32Array) {
   pose[POSE.squash] = .04
   pose[POSE.front] = 0
   pose[POSE.hind] = 0
-  pose[POSE.flap] = a.traits.flies ? .7 * Math.sin(w.now * 24) : 0
+  pose[POSE.flap] = a.traits.flies ? .7 * Math.sin(w.now * 24) : a.type === 'penguin' ? -.6 + .5 * Math.sin(w.now * 16) : 0
   pose[POSE.fold] = 0
   for (let i = 0; i < a.held.length; i++) a.held[i] = 0
 }

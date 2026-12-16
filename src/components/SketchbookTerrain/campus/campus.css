@@ -1,0 +1,6 @@
+/* The world atlas lays its cards out three to a row. A fourth card would start a row of its own, so an atlas of
+   four gets a wider sheet with four columns. On a narrow screen the atlas already stacks its cards. */
+@media (min-width: 741px) {
+  .atlas:has(> div > button:nth-child(4)) { width: min(940px, 100%); }
+  .atlas > div:has(> button:nth-child(4)) { grid-template-columns: repeat(4, 1fr); }
+}

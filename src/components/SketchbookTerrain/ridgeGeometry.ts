@@ -1,7 +1,10 @@
+import { MAX_PITCH } from '../ridgeProfile'
+
 /** The drawing, note handles and pointer all use the same 1200 × 800 sheet. */
 export const spacing = (notes: number[]) => 1008 / (notes.length - 1)
 export const xAt = (notes: number[], i: number) => 96 + spacing(notes) * i
-export const yAt = (pitch: number) => 448 - 17 * pitch
+/** Height of a pitch on the sheet. The scale spans 238 units, from the lowest pitch at 448. */
+export const yAt = (pitch: number) => 448 - 238 * pitch / MAX_PITCH
 export const range = (n: number) => Array.from({ length: n }, (_, i) => i)
 
 /** Fixed grain so that moving one peak leaves the others undisturbed. */

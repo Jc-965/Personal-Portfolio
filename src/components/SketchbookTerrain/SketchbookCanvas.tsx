@@ -14,11 +14,16 @@ import Backcountry from './Backcountry'
 import SkyDome from './SkyDome'
 import SceneLight from './SceneLight'
 import Motes from './Motes'
+import Environment from './Environment'
 import SketchPostProcessing from './SketchPostProcessing'
 import CameraController from './CameraController'
+import FieldPlay from './FieldPlay'
+import UsePrompt from './UsePrompt'
 import AnimalInteraction, { type AnimalInteractionKind, type SketchCursorState } from './animals/AnimalInteraction'
-import { groundHeight, worldLayout } from './terrainCache.ts'
+import { activeWorld, groundHeight, worldLayout } from './terrainCache.ts'
+import { campusFor } from './campus/gate.ts'
 import { footings } from './worldLayout.ts'
+import { regionObstacles } from './region.ts'
 import useIsPhone from '../../hooks/useIsPhone'
 import useTouchDevice from '../../hooks/useTouchDevice'
 import { useTerrainDeformation, DEFAULT_DECAY_AMOUNT } from './useTerrainDeformation'
@@ -97,6 +102,8 @@ const waitForAnimationFrames = async (count: number) => {
   }
 }
 
+const LAWN_BRUSHES: BrushMode[] = ['raise', 'lower', 'flatten', 'smooth', 'restore']
+
 // The name of each brush in the sculpt panel, and the tooltip that says what it does.
 const BRUSH_LABELS: Record<BrushMode, string> = {
   raise: 'raise',
@@ -104,6 +111,7 @@ const BRUSH_LABELS: Record<BrushMode, string> = {
   flatten: 'flatten',
   smooth: 'smooth',
   noise: 'roughen',
+  restore: 'restore',
 }
 
 const BRUSH_HINTS: Record<BrushMode, string> = {
@@ -112,8 +120,9 @@ const BRUSH_HINTS: Record<BrushMode, string> = {
   flatten: 'Level the land to the height under the brush',
   smooth: 'Soften sharp edges',
   noise: 'Add crags and terraces',
+  restore: 'Brush the lawn back to its original slope',
 }
-
+const LAWN_LABELS = { ...BRUSH_LABELS, raise: 'mound', lower: 'hollow', flatten: 'level' }
 
 function WhistleIcon() {
   return (
@@ -176,23 +185,30 @@ export default function SketchbookCanvas({
     return () => window.removeEventListener('resize', resize)
   }, [isMobile])
   const trees = useMemo(() => placePines(isMobile), [isMobile])
+  // The campus world brings its own scene, walls, and plan. It is undefined in every other world.
+  const campus = campusFor(activeWorld())
   // The walker slides around the trunks and around the solid pieces of every landmark.
   const obstacles = useMemo(() => [
     ...trees,
     ...worldLayout().sites.flatMap(footings).map(({ x, z, radius }) => ({ position: { x, z }, radius })),
-  ], [trees])
+    ...regionObstacles(isMobile),
+    ...(campus?.obstacles(isMobile) ?? []),
+  ], [trees, isMobile, campus])
   const [viewIndex, setViewIndex] = useState(0)
   const [perchIndex, setPerchIndex] = useState(0)
+  const brushes = campus ? LAWN_BRUSHES : BRUSH_MODES
   const [brushMode, setBrushMode] = useState<BrushMode>('raise')
   const [brushStrength, setBrushStrength] = useState(0.2)
   const marker = useRef<SVGGElement>(null)
-  const [radius, setRadius] = useState(DEFAULT_BRUSH_RADIUS)
+  const [radius, setRadius] = useState(campus ? 5 : DEFAULT_BRUSH_RADIUS)
   const [ridge, setRidge] = useState(readRidge)
-  const summit = ridge && summitX(ridge)
+  // The melody is raised as a ridge on the land, except on the campus, where it would run through buildings.
+  const raised = campus ? null : ridge
+  const summit = raised && summitX(raised)
   const [decayEnabled, setDecayEnabled] = useState(false)
   const [decayAmount, setDecayAmount] = useState(DEFAULT_DECAY_AMOUNT * 0.7)
   const { deformation, available, restore } = useTerrainDeformation({
-    decayEnabled, decayAmount, ridge: interactionMode === 'ridge' ? null : ridge,
+    decayEnabled, decayAmount, ridge: interactionMode === 'ridge' ? null : raised,
   })
   // Counts the whistles. The note drawn over the scene is shown while it is above zero.
   const [whistleNote, setWhistleNote] = useState(0)
@@ -221,7 +237,7 @@ export default function SketchbookCanvas({
     interactionBlocked: interactionBlocked || capturing,
     commands: {
       toggleMode: () => onInteractionModeChange(mode => (mode === 'sculpt' ? 'explore' : mode === 'explore' ? 'ridge' : 'sculpt')),
-      pickBrush: index => { if (BRUSH_MODES[index]) setBrushMode(BRUSH_MODES[index]) },
+      pickBrush: index => { if (brushes[index]) setBrushMode(brushes[index]) },
       resizeBrush: steps => setRadius(size => clampBrushRadius(size + steps)),
       undo: () => restore('undo'),
       redo: () => restore('redo'),
@@ -243,6 +259,9 @@ export default function SketchbookCanvas({
     return Math.max(-.55, groundHeight(sampleX, sampleZ) + deformation.getDeformOffset(sampleX, sampleZ))
   }, [deformation])
 
+  // The ground with no floor at the water level, which tells the canoe and the paper boats how deep the water is.
+  const bedHeight = useCallback((x: number, z: number) => groundHeight(x, z) + deformation.getDeformOffset(x, z), [deformation])
+
   const cycleView = useCallback(() => {
     setViewIndex(index => (index + 1) % SURVEY_VIEWS.length)
   }, [])
@@ -258,7 +277,7 @@ export default function SketchbookCanvas({
     setPerchIndex(state.perchIndex)
     onInteractionModeChange('explore')
   }, [exploreStateRef, onInteractionModeChange, summit])
-  const perchCount = EXPLORE_PERCHES.length + Number(!!ridge)
+  const perchCount = EXPLORE_PERCHES.length + Number(!!raised)
   const cyclePerch = useCallback(() => {
     visit((exploreStateRef.current.perchIndex + 1) % perchCount)
   }, [exploreStateRef, perchCount, visit])
@@ -340,6 +359,8 @@ export default function SketchbookCanvas({
         <Backcountry/>
         <Water/>
         <Motes isMobile={isMobile} />
+        <Environment isMobile={isMobile} deformation={deformation} trees={trees} />
+        {campus && <campus.Scene isMobile={isMobile} trees={trees} revision={deformation.revision} getDeformOffset={deformation.getDeformOffset} />}
 
         <CameraController
           gyroRef={input.gyroRef}
@@ -351,6 +372,7 @@ export default function SketchbookCanvas({
           jumpRef={jumpRef}
           trees={obstacles}
           sampleTerrainHeight={sampleTerrainHeight}
+          bedHeight={bedHeight}
           interactionMode={interactionMode}
           isMobile={isMobile}
           viewIndex={viewIndex}
@@ -389,6 +411,8 @@ export default function SketchbookCanvas({
           onCursorChange={onCursorChange}
           onInteraction={onInteraction}
         />
+        <FieldPlay active={interactionMode === 'explore' && !interactionBlocked && !capturing}
+          useAtRef={input.useAtRef} bed={bedHeight} />
 
         <SketchPostProcessing onReady={onReady} photo={photo} paused={interactionBlocked || interactionMode === 'ridge'}
           onScale={setScale} samples={2} />
@@ -489,7 +513,7 @@ export default function SketchbookCanvas({
             {sculptEnabled && (
               <>
                 <div className="sketch-side-panel__section sketch-brushes" role="group" aria-label="Brush">
-                  {BRUSH_MODES.map((mode, index) => (
+                  {brushes.map((mode, index) => (
                     <button
                       key={mode}
                       className={`sketch-btn sketch-brush ${brushMode === mode ? 'sketch-btn--active' : ''}`}
@@ -497,7 +521,7 @@ export default function SketchbookCanvas({
                       title={`${BRUSH_HINTS[mode]} (${index + 1})`}
                       onClick={() => setBrushMode(mode)}
                     >
-                      {BRUSH_LABELS[mode]}
+                      {campus ? LAWN_LABELS[mode] : BRUSH_LABELS[mode]}
                     </button>
                   ))}
                 </div>
@@ -564,6 +588,9 @@ export default function SketchbookCanvas({
           </>
         )}
       </div>}
+      {interactionMode === 'explore' && !uiHidden && (
+        <UsePrompt onUse={() => { input.useAtRef.current = performance.now() }} />
+      )}
       {whistleNote > 0 && (
         <svg key={whistleNote} className="sketch-whistle-note" aria-hidden="true" viewBox="0 0 64 40" fill="none"
           stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
@@ -584,7 +611,7 @@ export default function SketchbookCanvas({
             }
           }
         }}
-        onWalk={notes => {
+        onWalk={campus ? undefined : notes => {
           const x = summitX(notes)
           focus.current = new THREE.Vector3(x, summitY(Math.max(...notes)), RIDGE_Z)
           visit(EXPLORE_PERCHES.length, x)

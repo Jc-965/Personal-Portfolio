@@ -11,12 +11,11 @@ import { castShadows } from './vegetation.ts'
 import { hitTerrain } from './terrainRay.ts'
 import type { TerrainHeightSampler } from './sketchbookCamera.ts'
 import { TERRAIN_WORLD_SIZE, TERRAIN_SEGMENTS, bakeShade, terrainSlopes } from './terrainField.ts'
-import { BRUSH_UNIT, DEFORM_WORLD_STRENGTH, brushCells, type BrushMode } from './terrainDeformation.ts'
+import { BRUSH_UNIT, DEFORM_SIZE, DEFORM_WORLD_STRENGTH, brushCells, type BrushMode } from './terrainDeformation.ts'
 import type { TerrainDeformation } from './useTerrainDeformation'
 import type { PointerState } from './useSketchbookInput'
 import { signals } from './worldSignals.ts'
-
-/** A held key that changes what the brush does for the length of a stroke. */
+import { campusFor } from './campus/gate.ts'
 
 /** Shortest time between two brush stamps, in seconds. */
 const BRUSH_INTERVAL = 0.016
@@ -50,6 +49,17 @@ export default function Terrain({
 }: TerrainProps) {
   const { raycaster, camera } = useThree()
 
+  const campus = campusFor(activeWorld())
+  const lawn = useMemo(() => {
+    if (!deformation.mask) return null
+    const pixels = Uint8Array.from(deformation.mask, value => Math.round(value * 255))
+    const mask = new THREE.DataTexture(pixels, DEFORM_SIZE, DEFORM_SIZE, THREE.RedFormat)
+    mask.minFilter = mask.magFilter = THREE.LinearFilter
+    mask.needsUpdate = true
+    return mask
+  }, [deformation.mask])
+  useEffect(() => () => lawn?.dispose(), [lawn])
+
   const field = terrainGrid()!
   const slope = useMemo(() => terrainSlopes(field), [field])
   // Sunlight per vertex: 0 where a mountain blocks the sun. A fresh copy, because sculpting rewrites it.
@@ -60,18 +70,20 @@ export default function Terrain({
   )
   const uniforms = useMemo(() => ({
     ...look().uniforms,
+    uLawn: { value: lawn },
     uBrush: { value: new THREE.Vector3() },
     uWorldSize: { value: TERRAIN_WORLD_SIZE },
     uDeformationMap: { value: deformation.getTexture() },
     uDeformStrength: { value: DEFORM_WORLD_STRENGTH },
     uShadows: { value: shadows },
-  }), [deformation, shadows])
+  }), [deformation, shadows, lawn])
 
   const material = useMemo(() => new THREE.ShaderMaterial({
+    defines: lawn ? { CAMPUS: 1 } : {},
     vertexShader: terrainVertexShader,
     fragmentShader: terrainFragmentShader,
     uniforms,
-  }), [uniforms])
+  }), [uniforms, lawn])
 
   useEffect(() => {
     return () => { material.dispose() }
@@ -102,22 +114,27 @@ export default function Terrain({
         -(pointerRef.current.y * 2 - 1)
       )
       raycaster.setFromCamera(pointerNdc.current, camera)
-      if (hitTerrain(raycaster.ray, heightAt, hit.current)) {
+      if (hitTerrain(raycaster.ray, heightAt, hit.current, campus?.roofAt)) {
+        const u = .5 + hit.current.x / TERRAIN_WORLD_SIZE, v = .5 - hit.current.z / TERRAIN_WORLD_SIZE
+        const allowed = !deformation.mask || deformation.mask[Math.floor(v * DEFORM_SIZE) * DEFORM_SIZE + Math.floor(u * DEFORM_SIZE)] > 0
         const reach = radius * BRUSH_UNIT
-        uniforms.uBrush.value.set(hit.current.x, hit.current.z, reach)
-        Object.assign(signals.brush, { x: hit.current.x, z: hit.current.z, radius: reach, active: painting, mode: brushMode })
-        if (painting && (first || now - lastStamp.current > BRUSH_INTERVAL)) {
+        if (allowed) uniforms.uBrush.value.set(hit.current.x, hit.current.z, reach)
+        Object.assign(signals.brush, { x: hit.current.x, z: hit.current.z, radius: reach, active: painting && allowed, mode: brushMode })
+        if (allowed && painting && (first || now - lastStamp.current > BRUSH_INTERVAL)) {
           // A stamp carries the time since the last one, so a stroke builds at the same rate at any frame rate.
-          const pace = first ? 1 : Math.min(3, (now - lastStamp.current) * 60)
+          // A short tap should leave a visible mark even with the gentler lawn tools.
+          const pace = first ? (campus ? 5 : 1) : Math.min(3, (now - lastStamp.current) * 60)
           lastStamp.current = now
           if (focus.current instanceof THREE.Vector3) focus.current.copy(hit.current)
           else focus.current = hit.current.clone()
-          deformation.applyBrush(.5 + hit.current.x / TERRAIN_WORLD_SIZE, .5 - hit.current.z / TERRAIN_WORLD_SIZE, brushMode, brushStrength * pace, brushCells(radius))
+          deformation.applyBrush(u, v, brushMode, brushStrength * pace, brushCells(radius))
         }
       }
     }
     deformation.update(delta)
 
+    // The small changes in lawn slope use vertex normals and keep the baked building shadows.
+    if (campus) return
     const state = baked.current
     if (state.revision !== deformation.revision.current) {
       state.revision = deformation.revision.current

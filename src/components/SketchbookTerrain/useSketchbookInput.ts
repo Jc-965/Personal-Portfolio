@@ -28,6 +28,7 @@ import {
   keyName,
 } from './controls.ts'
 import type { SketchCursorState } from './animals/AnimalInteraction'
+import { USE_KEY } from './useAction.ts'
 
 /** Pointer position across the canvas wrapper, 0 to 1 from the top left. `active` is false while it is unused. */
 export interface PointerState {
@@ -80,7 +81,7 @@ interface SketchbookInputOptions {
  *
  * In sculpt mode the primary button paints and every other drag turns the survey camera: the right or middle
  * button, or the primary button while Space is held. In explore a drag turns the walker, with a locked pointer on
- * desktop.
+ * desktop. The use key, and a click while the pointer is locked, use the thing that the prompt names.
  */
 export function useSketchbookInput({
   containerRef,
@@ -101,6 +102,8 @@ export function useSketchbookInput({
   const brushActiveRef = useRef(false)
   /** When the jump key or button was last pressed, from performance.now(). Zero once the walker has used it. */
   const jumpRef = useRef(0)
+  /** When the use key or button was last pressed, from performance.now(). Zero once the press has been acted on. */
+  const useAtRef = useRef(0)
   const cameraDragRef = useRef({ active: false, pointerId: -1, lastX: 0, lastY: 0 })
   const touchStateRef = useRef({
     startX: 0,
@@ -139,6 +142,7 @@ export function useSketchbookInput({
     releasePointer()
     keysRef.current.clear()
     jumpRef.current = 0
+    useAtRef.current = 0
     if (document.pointerLockElement === containerRef.current) {
       document.exitPointerLock()
     }
@@ -220,8 +224,14 @@ export function useSketchbookInput({
           return
         }
       } else {
-        // The walker stays on the ground, so the camera height keys do nothing here.
-        if (name === 'r' || name === 'c') return
+        // The walker stays on the ground, so the camera height keys do nothing here. The arrow keys turn the
+        // walker, which leaves E for using things and its partner Q unused.
+        if (name === 'r' || name === 'c' || name === 'q') return
+        if (name === USE_KEY) {
+          event.preventDefault()
+          if (!event.repeat) useAtRef.current = performance.now()
+          return
+        }
         if (name === 'f') {
           event.preventDefault()
           if (!event.repeat) commandsRef.current.whistle()
@@ -364,8 +374,12 @@ export function useSketchbookInput({
         return
       }
 
-      // Every other press turns the camera, unless the pointer is already locked.
-      if (document.pointerLockElement === element) return
+      // Every other press turns the camera, unless the pointer is already locked. The pointer then looks around
+      // without a button, so a click uses the thing in the prompt.
+      if (document.pointerLockElement === element) {
+        if (interactionMode === 'explore' && primary) useAtRef.current = performance.now()
+        return
+      }
       cameraDragRef.current.active = true
       cameraDragRef.current.pointerId = event.pointerId
       cameraDragRef.current.lastX = event.clientX
@@ -623,6 +637,7 @@ export function useSketchbookInput({
     exploreStateRef,
     brushActiveRef,
     jumpRef,
+    useAtRef,
     releasePointer,
     onSliderPointerDown,
     onSliderPointerEnd,
