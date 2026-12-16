@@ -1,5 +1,5 @@
 /**
- * The Blue Shield world: an Android app and the endpoints behind it, as a clinical fitting in enamel and chrome.
+ * The Blue Shield world: an Android app and the endpoints behind it, modelled as enamel and chrome objects.
  * On a pale tray with a cobalt rim stand a large phone in a dock, a cobalt cabinet of 220 white drawers with a
  * scanner on a rail across its face, and a cobalt safe. The phone is the app, every drawer is an API endpoint, the
  * scanner is the replay engine, the brass key hooked to the phone is the credential, and the safe is the backend.
@@ -787,8 +787,8 @@ const scene: IslandFactory = (ctx) => {
 
   /**
    * Slides the drawers behind the scanner. With the token, every column slides out and back, each drawer a little
-   * after the one above it, its pull lit blue. Without it, a drawer only stirs, except the flawed ones, which come
-   * out red and stay until the fix shuts them one by one and lights their pulls.
+   * after the one above it, its pull lit blue. Without it, a drawer moves only slightly, except the flawed ones,
+   * which come out red and stay until the fix shuts them one by one and lights their pulls.
    */
   const slideDrawers = (work: number, front1: number, front2: number, second: boolean) => {
     let moved = false

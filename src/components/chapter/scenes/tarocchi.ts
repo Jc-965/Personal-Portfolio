@@ -259,8 +259,8 @@ const createScene: SceneFactory = (ctx) => {
   const scene = new THREE.Scene()
   scene.environment = ctx.environment
   const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 60)
-  // A warm candle key from the upper left that follows the pointer across the gilt edges, a violet rim from behind,
-  // and a soft fill, for the reading table's light.
+  // Lighting: a warm key light from the upper left that follows the pointer, a violet rim light from behind, and a
+  // soft fill.
   const key = new THREE.DirectionalLight('#ffd9a0', 1.6)
   const rim = new THREE.DirectionalLight('#b48cff', 1.1)
   rim.position.set(2.5, 1.2, -3)
@@ -471,11 +471,11 @@ const createScene: SceneFactory = (ctx) => {
       flick = Math.max(flick, Math.sin(Math.PI * clamp01(byScroll * 2.2)))
     }
 
-    // The wizard (wizard.ts). On wide stages he assembles below the raised card as the spread begins, conjures it
-    // with his near hand, and flicks each card out of that hand. Over the scenes he raises his staff and the wires
-    // spring from its crystal. At the close he drifts across in front of the card to its right, dipping as he
-    // passes, opens his arms to present the reading, and leaves with the dissolve. Phones bring him in small beside
-    // the deck over the scenes. His head follows the pointer throughout.
+    // The wizard (wizard.ts). On wide stages the figure assembles below the raised card as the spread begins, holds
+    // the card up with its near hand, and flicks each dealt card out of that hand. During the scenes it raises its
+    // staff, and the wires start from the staff's crystal. At the close it crosses in front of the card to the card's
+    // right, dipping as it passes, opens its arms to present the reading, and leaves with the dissolve. On phones it
+    // appears small beside the deck during the scenes. Its head follows the pointer throughout.
     const appear = narrow ? smoother(ramp(b, 0.05, 0.3)) : smoother(ramp(sp, 0.08, 0.32))
     const wizardScale = narrow ? 0.36 + 0.14 * summon : 0.76 - 0.12 * summon
     if (narrow) {
@@ -502,7 +502,7 @@ const createScene: SceneFactory = (ctx) => {
     else burstStart = -1
     voxelUniforms.uBurst.value = burst
     if (voxels) voxels.visible = lift > 0.002
-    // The card's art darkens behind the lifted voxels, so the pixels read as having left it.
+    // The card's art darkens behind the lifted voxels, so the voxels appear to have left the card.
     const left = 1 - 0.88 * ramp(lift, 0, 0.35)
     magicianArt.color.setScalar(left)
     magicianArt.emissiveIntensity = 0.32 * left
@@ -524,7 +524,7 @@ const createScene: SceneFactory = (ctx) => {
       time: f.time,
       light: flare,
     }, camera)) busy = true
-    // Cards leave from the conjuring hand while he is there, and the scenes' wires from the crystal.
+    // Cards start from the conjuring hand while the wizard is shown, and the scenes' wires start from the crystal.
     const guiding = narrow ? 0 : appear
     dealFrom.copy(deckAt)
     if (guiding > 0.002) dealFrom.lerp(wizard.hand(slot), guiding)

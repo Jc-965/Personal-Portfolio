@@ -635,9 +635,9 @@ export function createWizard(ctx: SceneContext): Wizard {
       const staffLean = foreDir.x
       poseArm(holder, upperDir, foreDir)
 
-      // The head follows the pointer, and tips back to watch the card while he conjures.
+      // The head follows the pointer and tips back toward the card during the conjure gesture.
       head.rotation.set(-state.lookY * 0.18 - 0.2 * conjure + Math.sin(t * 0.9) * 0.03, state.lookX * 0.45 - 0.25 * conjure, Math.sin(t * 0.7) * 0.05)
-      // He floats and sways a little about his hem.
+      // The figure bobs and sways slightly about its hem.
       figure.position.y = Math.sin(t * 1.25) * BOB
       figure.rotation.z = Math.sin(t * 0.8) * 0.03
 

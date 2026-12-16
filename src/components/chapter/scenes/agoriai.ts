@@ -1144,7 +1144,7 @@ const createScene: SceneFactory = (ctx) => {
       node.size = node.radius * recede * (1 + 0.3 * node.grow) * lerp(1, 0.2, dive * (1 - gather)) * (narrow ? lerp(1, SPLIT_NODE_NARROW, split * (1 - gather)) : 1)
       node.mesh.position.copy(p)
       node.mesh.scale.setScalar(node.size)
-      // Each solid turns with the scroll, so its facets catch the key light as the page moves.
+      // Each solid rotates with the scroll, so the key light moves across its facets.
       node.mesh.rotation.set(node.spin.x * 0.15 + f.progress * 2.2 * node.spin.z, node.spin.y + f.progress * 3.1, 0)
       const opacity = present * (isIdentity ? 1 : 1 - 0.4 * focusId)
       node.mesh.visible = opacity > 0.01
@@ -1232,7 +1232,8 @@ const createScene: SceneFactory = (ctx) => {
     paneHover = hover
     shardUniforms.uHover.value = paneHover
 
-    // Plates and screens rise in, the ring's tiles light in route order, and the slabs wait for the trip.
+    // Plates and screens rise in, the ring's tiles light in route order, and the slabs stay unlit until a request
+    // reaches them.
     plates.forEach((plate, k) => { plate.uniforms.uOpacity.value = stackIn * smoother(ramp(st, 0.04 + 0.04 * k, 0.26 + 0.04 * k)) })
     const tripGoal = REQUESTS[request]
     const tripClick = tripStart >= 0 ? (clock - tripStart) / TRIP_S : -1
@@ -1283,7 +1284,7 @@ const createScene: SceneFactory = (ctx) => {
     slabs.forEach((slab) => {
       const goal = tripGoal.tables.includes(slab.name) ? reach : 0
       slab.lit = goal
-      // The users and companies slabs flare as the graph lands in them.
+      // The users and companies slabs brighten as the graph nodes reach them.
       const sinkGlow = (slab.name === 'users' || slab.name === 'companies' ? smoother(ramp(st, 0.22, 0.3)) * (1 - smoother(ramp(st, 0.3, 0.4))) : 0)
       slab.material.uniforms.uColor.value.setRGB(lerp(0.078, 1.0, slab.lit), lerp(0.2, 0.42, slab.lit), lerp(1.0, 0.03, slab.lit))
       slab.material.uniforms.uGlow.value = 0.5 * slab.lit + 0.6 * sinkGlow
