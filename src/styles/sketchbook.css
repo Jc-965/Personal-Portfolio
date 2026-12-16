@@ -68,8 +68,10 @@ html.sketchbook-mode, html.sketchbook-mode *, html.sketchbook-mode *::before, ht
   background: radial-gradient(ellipse, #fffbee, #f4ebd5 74%, #e7d6b5);
 }
 .field-study { width: 100%; height: auto; display: block; }
-.sketchbook-scene { opacity: 0; transition: opacity .65s ease-in-out; outline: none; }
-.sketchbook-scene--visible { opacity: 1; }
+/* Until it fades in, the scene is drawn at an opacity too low to see. Fully transparent content is not drawn at
+   all, and its first drawing would then stall the fade. SketchbookScene.tsx lifts the veil. */
+.sketchbook-scene { opacity: .012; transition: opacity .65s ease-in-out; outline: none; }
+.sketchbook-scene--visible:not([data-veiled]) { opacity: 1; }
 .sketchbook-scene[data-reading] :is(.sketch-ui-surface, .sketch-ui-toggle, .sketch-world-help, .sketch-back-btn) {
   visibility: hidden;
 }
@@ -569,6 +571,9 @@ html.sketchbook-mode, html.sketchbook-mode *, html.sketchbook-mode *::before, ht
 @keyframes graphite { 0%, 66% { opacity: .64; } 100% { opacity: 0; } }
 @keyframes study-wash { from { fill-opacity: 0; } to { fill-opacity: 1; } }
 @keyframes study-trace { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+/* A second sheet steps through the drawing out of sight to build its GPU pipelines. See primeOpening in
+   SketchbookOverlay.tsx. */
+.sketchbook-prime { opacity: .012; background: none; pointer-events: none; }
 .sketch-intro-actions {
   position: absolute;
   z-index: 1;

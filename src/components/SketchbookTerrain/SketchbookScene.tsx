@@ -18,6 +18,13 @@ import { shutter } from './worldSignals.ts'
 import useTouchDevice from '../../hooks/useTouchDevice'
 import useDialogFocus from '../../hooks/useDialogFocus'
 
+/** A frame that arrives later than this after the one before, in ms, was held up. */
+const LATE_FRAME_MS = 40
+/** This many frames in a row on time mean the scene can fade in. */
+const SETTLED_FRAMES = 3
+/** Longest time the entered scene stays veiled, in ms. */
+const VEIL_LIMIT_MS = 1500
+
 interface SketchbookSceneProps {
   onWorld: (world: World) => void
   entered: boolean
@@ -69,6 +76,25 @@ export default function SketchbookScene({
   // A visitor with no saved sound choice is asked once, before the field guide opens.
   const [soundAsk, setSoundAsk] = useState(() => !soundAsked())
   const closeSoundAsk = useCallback(() => setSoundAsk(false), [])
+
+  // Entering mounts the first dialog, starts the panels' arrival, and starts the sound, and on a first visit the
+  // GPU builds pipelines for what it has not drawn before. No frame is presented while that happens. The scene
+  // therefore stays veiled, drawn at an opacity too low to see, until frames arrive on time again, and then
+  // fades in.
+  const [veiled, setVeiled] = useState(true)
+  useEffect(() => {
+    if (!entered || !veiled) return
+    const started = performance.now()
+    let last = 0
+    let onTime = 0
+    let request = requestAnimationFrame(function settle(now) {
+      onTime = last && now - last < LATE_FRAME_MS ? onTime + 1 : 0
+      last = now
+      if (onTime >= SETTLED_FRAMES || now - started > VEIL_LIMIT_MS) setVeiled(false)
+      else request = requestAnimationFrame(settle)
+    })
+    return () => cancelAnimationFrame(request)
+  }, [entered, veiled])
   const [inkSplats, setInkSplats] = useState<{ id: number; x: number; y: number; kind: AnimalInteractionKind }[]>([])
   const splatIdRef = useRef(0)
   const [uiHidden, setUiHidden] = useState(false)
@@ -279,6 +305,7 @@ export default function SketchbookScene({
       data-cursor={cursorState}
       data-reading={tutorialOpen || soundAsk || atlas || undefined}
       className={`sketchbook-scene sketchbook-scene--${interactionMode} ${entered ? 'sketchbook-scene--visible' : ''}`}
+      data-veiled={veiled || undefined}
     >
       <SketchbookCanvas
         ref={canvasRef}
