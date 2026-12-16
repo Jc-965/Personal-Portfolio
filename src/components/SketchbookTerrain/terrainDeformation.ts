@@ -6,16 +6,15 @@
 import { MathUtils } from 'three'
 import { TERRAIN_HALF_SIZE, TERRAIN_WORLD_SIZE, clamp, cnoise, getTerrainHeight } from './terrainField.ts'
 
-export const DEFORM_SIZE = 128
+/** Cells along each side of the grid. One cell covers one cell of the terrain mesh. */
+export const DEFORM_SIZE = 144
+/** World units per step of the brush radius that the controls set. A radius of 10 reaches 11.25 units. */
+export const BRUSH_UNIT = 1.125
+/** The brush radius of the controls, in grid cells. */
+export const brushCells = (radius: number) => radius * BRUSH_UNIT * DEFORM_SIZE / TERRAIN_WORLD_SIZE
 /** World units of height per deformation unit. Also the value of the shader's uDeformStrength. */
 export const DEFORM_WORLD_STRENGTH = 5.0
-/**
- * Texture steps per deformation unit. A byte stores value * scale + 128, so the texture holds about -10 to +10
- * units. The vertex shader decodes with the same scale.
- */
-export const DEFORM_ENCODE_SCALE = 12.8
-const DEFORM_ZERO_BYTE = 128
-/** Fraction of each value that one frame removes at full decay. */
+/** Fraction of each value that a 60 Hz frame removes at full decay. */
 const MAX_DECAY_STEP = 0.01
 
 export type BrushMode = 'raise' | 'lower' | 'flatten' | 'smooth' | 'noise'
@@ -23,14 +22,14 @@ export type BrushMode = 'raise' | 'lower' | 'flatten' | 'smooth' | 'noise'
 /** The order the brush button cycles through. */
 export const BRUSH_MODES: BrushMode[] = ['raise', 'lower', 'flatten', 'smooth', 'noise']
 
-// Radius is in grid cells, a little under one world unit each. For raise and lower, strength is the offset added
+// Radius is in grid cells of one and a half world units each. For raise and lower, strength is the offset added
 // at the brush centre per application. For the other modes it scales how far a cell blends toward its target.
 const BRUSH_CONFIGS: Record<BrushMode, { radius: number; strength: number }> = {
-  raise: { radius: 12, strength: 0.06 },
-  lower: { radius: 12, strength: -0.06 },
-  flatten: { radius: 16, strength: 0.42 },
-  smooth: { radius: 18, strength: 0.16 },
-  noise: { radius: 16, strength: 0.18 },
+  raise: { radius: 9, strength: 0.06 },
+  lower: { radius: 9, strength: -0.06 },
+  flatten: { radius: 12, strength: 0.42 },
+  smooth: { radius: 14, strength: 0.16 },
+  noise: { radius: 12, strength: 0.18 },
 }
 
 const cellWorldX = (px: number) => ((px + 0.5) / DEFORM_SIZE) * TERRAIN_WORLD_SIZE - TERRAIN_HALF_SIZE
@@ -41,11 +40,11 @@ export function createDeformationGrid() {
 }
 
 /** The undeformed terrain height at the centre of every grid cell. The flatten brush levels against it. */
-export function createBaseHeights() {
+export function createBaseHeights(heightAt: (x: number, z: number) => number = getTerrainHeight) {
   const heights = createDeformationGrid()
   for (let py = 0; py < DEFORM_SIZE; py++) {
     for (let px = 0; px < DEFORM_SIZE; px++) {
-      heights[py * DEFORM_SIZE + px] = getTerrainHeight(cellWorldX(px), cellWorldZ(py))
+      heights[py * DEFORM_SIZE + px] = heightAt(cellWorldX(px), cellWorldZ(py))
     }
   }
   return heights
@@ -105,8 +104,11 @@ export function applyBrush(
   v: number,
   mode: BrushMode,
   strengthMul: number,
+  radius = BRUSH_CONFIGS[mode].radius,
 ) {
   const cfg = BRUSH_CONFIGS[mode]
+  // The radius can fall between two cells, so the loop covers the next whole cell.
+  const span = Math.ceil(radius)
   const effectiveStrength = cfg.strength * strengthMul
   const source = scratch
   source.set(data)
@@ -116,18 +118,18 @@ export function applyBrush(
   const centerIdx = cy * DEFORM_SIZE + cx
   const centerWorldHeight = baseHeights[centerIdx] + source[centerIdx] * DEFORM_WORLD_STRENGTH
 
-  for (let dy = -cfg.radius; dy <= cfg.radius; dy++) {
-    for (let dx = -cfg.radius; dx <= cfg.radius; dx++) {
+  for (let dy = -span; dy <= span; dy++) {
+    for (let dx = -span; dx <= span; dx++) {
       const px = cx + dx
       const py = cy + dy
       if (px < 0 || px >= DEFORM_SIZE || py < 0 || py >= DEFORM_SIZE) continue
 
       const dist = Math.sqrt(dx * dx + dy * dy)
-      if (dist > cfg.radius) continue
+      if (dist > radius) continue
 
       // Smoothstep falloff: 1 at the brush centre, 0 at the rim, flat at both ends.
-      const radiusNorm = dist / cfg.radius
-      const falloff = 1.0 - dist / cfg.radius
+      const radiusNorm = dist / radius
+      const falloff = 1.0 - dist / radius
       const weight = falloff * falloff * (3.0 - 2.0 * falloff)
       const idx = py * DEFORM_SIZE + px
 
@@ -153,7 +155,7 @@ export function applyBrush(
         }
         case 'noise': {
           const localAverageDeform = averageAround(source, px, py, 3)
-          const pattern = roughPattern(px, py, (px - cx) / cfg.radius, (py - cy) / cfg.radius, radiusNorm)
+          const pattern = roughPattern(px, py, (px - cx) / radius, (py - cy) / radius, radiusNorm)
           const upliftBase = Math.max(source[idx], localAverageDeform)
           const amplitude = (0.18 + Math.abs(effectiveStrength) * 6.4) * MathUtils.lerp(0.4, 1, weight)
           const targetDeform = clamp(
@@ -174,8 +176,8 @@ export function applyBrush(
  * Shrinks every value toward zero by one frame's worth of decay and zeroes values too small to see. `amount` is
  * the decay slider, 0 to 1. Returns whether any deformation is left.
  */
-export function decayDeformation(data: Float32Array, amount: number) {
-  const decayRate = 1 - amount * MAX_DECAY_STEP
+export function decayDeformation(data: Float32Array, amount: number, seconds = 1 / 60) {
+  const decayRate = (1 - amount * MAX_DECAY_STEP) ** (seconds * 60)
   let hasValues = false
   for (let i = 0; i < data.length; i++) {
     if (Math.abs(data[i]) > 0.001) {
@@ -188,23 +190,34 @@ export function decayDeformation(data: Float32Array, amount: number) {
   return hasValues
 }
 
-/** Writes the grid into the bytes of the deformation texture. */
-export function encodeDeformation(data: Float32Array, pixels: Uint8Array) {
-  for (let i = 0; i < data.length; i++) {
-    pixels[i] = Math.max(0, Math.min(255, Math.floor(data[i] * DEFORM_ENCODE_SCALE + DEFORM_ZERO_BYTE)))
-  }
-}
-
-export function createDeformationPixels() {
-  return new Uint8Array(DEFORM_SIZE * DEFORM_SIZE).fill(DEFORM_ZERO_BYTE)
-}
-
 /** The sculpted height offset at a world position, in world units. Zero outside the terrain. */
 export function sampleDeformation(data: Float32Array, worldX: number, worldZ: number) {
   const u = (worldX + TERRAIN_HALF_SIZE) / TERRAIN_WORLD_SIZE
   const v = (-worldZ + TERRAIN_HALF_SIZE) / TERRAIN_WORLD_SIZE
   if (u < 0 || u > 1 || v < 0 || v > 1) return 0
-  const px = Math.floor(u * (DEFORM_SIZE - 1))
-  const py = Math.floor(v * (DEFORM_SIZE - 1))
-  return data[py * DEFORM_SIZE + px] * DEFORM_WORLD_STRENGTH
+  const x = clamp(u * DEFORM_SIZE - .5, 0, DEFORM_SIZE - 1)
+  const y = clamp(v * DEFORM_SIZE - .5, 0, DEFORM_SIZE - 1)
+  const i = Math.min(Math.floor(x), DEFORM_SIZE - 2)
+  const j = Math.min(Math.floor(y), DEFORM_SIZE - 2)
+  const a = j * DEFORM_SIZE + i
+  const b = a + DEFORM_SIZE
+  return MathUtils.lerp(
+    MathUtils.lerp(data[a], data[a + 1], x - i),
+    MathUtils.lerp(data[b], data[b + 1], x - i), y - j,
+  ) * DEFORM_WORLD_STRENGTH
+}
+
+// The summits share the same 70-unit span whatever the length of the melody.
+// Blend the shoulders back into the untouched landscape on all four sides.
+export const RIDGE_Z = -27
+export const summitX = (notes: number[]) => notes.indexOf(Math.max(...notes)) * 70 / (notes.length - 1) - 35
+export const summitY = (pitch: number) => 9 + pitch * .95
+export function ridgeOffset(notes: number[], x: number, z: number, ground: number) {
+  const along = MathUtils.smoothstep(47 - Math.abs(x), 0, 12)
+  const across = MathUtils.smoothstep(15 - Math.abs(z - RIDGE_Z), 0, 15)
+  if (!along || !across) return 0
+  const k = clamp((x + 35) / 70, 0, 1) * (notes.length - 1)
+  const i = Math.min(notes.length - 2, Math.floor(k))
+  const pitch = MathUtils.lerp(notes[i], notes[i + 1], k - i)
+  return (summitY(pitch) - ground) * along * across / DEFORM_WORLD_STRENGTH
 }

@@ -1,58 +1,81 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { LOOK_GLSL, look } from './look.ts'
 
 const skyVertexShader = /* glsl */ `
-varying vec3 vWorldPosition;
+varying vec3 vDirection;
 
 void main() {
-  vec4 worldPosition = modelMatrix * vec4(position, 1.0);
-  vWorldPosition = worldPosition.xyz;
+  vDirection = position;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `
 
+// The gradient and the glow come from the shared look, so the haze on distant land matches the sky behind it.
+// On top of that this stage draws the solar disc, the stars at dusk, and one layer of drifting cloud.
 const skyFragmentShader = /* glsl */ `
 precision highp float;
 
-varying vec3 vWorldPosition;
+varying vec3 vDirection;
+uniform float uStars;
+uniform float uClouds;
+${LOOK_GLSL}
+
+float hash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+float cover(vec2 q) {
+  vec4 broad = texture2D(uNoise, q);
+  vec4 fine = texture2D(uNoise, q * 2.3 + .37);
+  return broad.r * .5 + broad.g * .3 + fine.b * .14 + fine.a * .06;
+}
 
 void main() {
-  vec3 direction = normalize(vWorldPosition);
-  float height = clamp(direction.y * 0.5 + 0.5, 0.0, 1.0);
-  float horizonBand = smoothstep(0.02, 0.24, height) * (1.0 - smoothstep(0.3, 0.62, height));
+  vec3 dir = normalize(vDirection);
+  vec3 sky = skyGradient(dir);
 
-  vec3 zenith = vec3(0.47, 0.59, 0.7);
-  vec3 highSky = vec3(0.66, 0.76, 0.8);
-  vec3 horizon = vec3(0.84, 0.84, 0.79);
-  vec3 lowHaze = vec3(0.73, 0.79, 0.82);
-  vec3 nearAir = vec3(0.79, 0.83, 0.84);
+  if (uStars > 0. && dir.y > .04) {
+    vec2 cell = dir.xz / (dir.y + .4) * 46.;
+    vec2 id = floor(cell);
+    vec2 centre = .5 + (vec2(hash(id + 3.), hash(id + 7.)) - .5) * .6;
+    float star = step(.982, hash(id)) * (1. - smoothstep(.0, .26, length(fract(cell) - centre)));
+    float twinkle = .6 + .4 * sin(uTime * (1. + hash(id) * 2.) + hash(id) * 40.);
+    sky += star * twinkle * uStars * smoothstep(.04, .45, dir.y);
+  }
 
-  vec3 color = mix(horizon, zenith, smoothstep(0.08, 0.92, height));
-  color = mix(color, highSky, smoothstep(0.2, 0.72, height) * 0.46);
-  color = mix(lowHaze, color, smoothstep(0.02, 0.28, height));
-  color = mix(color, nearAir, horizonBand * 0.42);
+  float away = distance(dir, uSun);
+  sky += uGlow * .3 * exp(-away * 8.);
+  sky = mix(sky, uSunLight * 1.2 + .2, 1. - smoothstep(.05, .056, away));
 
-  vec3 sunDirection = normalize(vec3(-0.24, 0.31, -0.92));
-  float sun = max(dot(direction, sunDirection), 0.0);
-  color += vec3(0.16, 0.12, 0.08) * pow(sun, 8.0) * 0.18;
-  color += vec3(0.28, 0.22, 0.15) * pow(sun, 24.0) * 0.12;
+  // One flat layer of cloud overhead, carried by the wind. The edge facing the sun is lit.
+  vec2 q = dir.xz / (max(dir.y, 0.) + .16) * .11 + uWind.xy * uTime * .0024;
+  float amount = cover(q);
+  float edge = mix(.68, .5, uClouds);
+  float body = smoothstep(edge, edge + .07, amount);
+  if (body > 0.) {
+    float sunward = amount - cover(q + normalize(uSun.xz + 1e-4) * .022);
+    float lit = smoothstep(-.02, .09, sunward);
+    vec3 cloud = mix(mix(uSkyLight, uHaze, .55) * 1.08, mix(uSunLight, vec3(1.), .45) * 1.1, .28 + .72 * lit);
+    sky = mix(sky, cloud, body * smoothstep(.015, .2, dir.y) * .92);
+  }
 
-  float coolLift = smoothstep(0.34, 0.9, height);
-  color = mix(color, color * vec3(0.96, 0.99, 1.04), coolLift * 0.12);
-
-  gl_FragColor = vec4(color, 1.0);
+  gl_FragColor = vec4(sky, 1.0);
 }
 `
 
-/** A gradient sky with a soft sun glow, drawn on the inside of a sphere that stays centred on the camera. */
+/** The sky. It follows the camera, so the horizon stays at the same distance wherever the visitor walks. */
 export default function SkyDome({ isMobile }: { isMobile: boolean }) {
   const meshRef = useRef<THREE.Mesh>(null)
   const geometry = useMemo(
-    () => new THREE.SphereGeometry(260, isMobile ? 24 : 32, isMobile ? 16 : 22),
+    () => new THREE.SphereGeometry(410, isMobile ? 24 : 32, isMobile ? 16 : 22),
     [isMobile],
   )
   const material = useMemo(() => new THREE.ShaderMaterial({
+    uniforms: look().uniforms,
     vertexShader: skyVertexShader,
     fragmentShader: skyFragmentShader,
     side: THREE.BackSide,
@@ -72,5 +95,5 @@ export default function SkyDome({ isMobile }: { isMobile: boolean }) {
     meshRef.current.position.copy(camera.position)
   })
 
-  return <mesh ref={meshRef} geometry={geometry} material={material} frustumCulled={false} />
+  return <mesh ref={meshRef} renderOrder={100} geometry={geometry} material={material} frustumCulled={false} />
 }

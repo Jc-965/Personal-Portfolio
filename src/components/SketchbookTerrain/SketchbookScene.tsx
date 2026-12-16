@@ -5,35 +5,35 @@ import SketchbookCanvas, {
 } from './SketchbookCanvas'
 import type { SketchbookInteractionMode } from './sketchbookCamera.ts'
 import type { AnimalInteractionKind, SketchCursorState } from './animals/AnimalInteraction'
+import { postcard } from './postcard'
+import { Pen } from './FieldArt'
+import WorldAtlas from './WorldAtlas'
+import { activeWorld } from './terrainCache'
+import { WORLDS, type World } from './worlds'
+import { isApplePlatform } from './controls.ts'
 import SketchCounter from './SketchCounter'
 import SketchbookTutorial from './SketchbookTutorial'
+import SoundAsk from './SoundAsk'
+import { soundAsked } from './soundChoice.ts'
+import { shutter } from './worldSignals.ts'
 import useTouchDevice from '../../hooks/useTouchDevice'
 import useDialogFocus from '../../hooks/useDialogFocus'
 
 interface SketchbookSceneProps {
+  onWorld: (world: World) => void
+  entered: boolean
+  onReady: () => void
+  leaving: boolean
   onClose: () => void
   showTutorialOnStart?: boolean
 }
 
-type CaptureVariant = keyof SketchbookCanvasCaptureSet
+type CaptureVariant = 'current' | 'recommended'
 
-// The two cards on the contact sheet. `tilt` becomes the card's --card-tilt.
-const PHOTO_VARIANTS: { key: CaptureVariant; label: string; note: string; tag: string; tilt: string }[] = [
-  {
-    key: 'current',
-    label: 'your view',
-    note: 'What you were looking at when you pressed Photo.',
-    tag: 'field note',
-    tilt: '-1.1deg',
-  },
-  {
-    key: 'recommended',
-    label: 'recommended angle',
-    note: 'An angle picked automatically to show off the terrain.',
-    tag: 'curated',
-    tilt: '1.3deg',
-  },
-]
+const PHOTO_VARIANTS = [
+  { key: 'current', label: 'Your view', tilt: '-1.3deg' },
+  { key: 'recommended', label: 'Across the valley', tilt: '1.5deg' },
+] as const
 
 // ClipboardItem takes a Blob, and fetch decodes a data URL into one.
 const dataUrlToBlob = async (dataUrl: string) => {
@@ -51,30 +51,77 @@ const createCaptureFilename = (variant: CaptureVariant) => {
  * capture and the contact sheet, and the tutorial. It owns the state that the canvas and the controls share.
  */
 export default function SketchbookScene({
+  leaving,
+  onWorld,
+  entered,
+  onReady,
   onClose,
   showTutorialOnStart = false,
 }: SketchbookSceneProps) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const selectedPrint = useRef<HTMLImageElement>(null)
   const photoSheetRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<SketchbookCanvasHandle | null>(null)
-  const cursorRef = useRef<HTMLDivElement>(null)
   const [interactionMode, setInteractionMode] = useState<SketchbookInteractionMode>('sculpt')
   const [cursorState, setCursorState] = useState<SketchCursorState>('default')
-  const [cursorClicking, setCursorClicking] = useState(false)
-  const [cursorOverUi, setCursorOverUi] = useState(false)
+  const [atlas, setAtlas] = useState(false)
+  const closeAtlas = useCallback(() => setAtlas(false), [])
   const [tutorialOpen, setTutorialOpen] = useState(showTutorialOnStart)
+  // A visitor with no saved sound choice is asked once, before the field guide opens.
+  const [soundAsk, setSoundAsk] = useState(() => !soundAsked())
+  const closeSoundAsk = useCallback(() => setSoundAsk(false), [])
   const [inkSplats, setInkSplats] = useState<{ id: number; x: number; y: number; kind: AnimalInteractionKind }[]>([])
   const splatIdRef = useRef(0)
-  const clickResetRef = useRef<number | null>(null)
   const [uiHidden, setUiHidden] = useState(false)
   const [captureState, setCaptureState] = useState<'idle' | 'capturing' | 'preview'>('idle')
   const [captures, setCaptures] = useState<SketchbookCanvasCaptureSet | null>(null)
   const [captureStillImage, setCaptureStillImage] = useState<string | null>(null)
   const [selectedCapture, setSelectedCapture] = useState<CaptureVariant>('current')
   const [captureNotice, setCaptureNotice] = useState('')
-  const [sculptEnabled, setSculptEnabled] = useState(false)
+  const [sculptEnabled, setSculptEnabled] = useState(true)
   const [explorePointerLocked, setExplorePointerLocked] = useState(false)
   const isTouchDevice = useTouchDevice()
+  // A laptop with a touch screen counts as a touch device, so the help line follows the pointer last used.
+  const [touchInput, setTouchInput] = useState(isTouchDevice)
+  useEffect(() => {
+    const scene = containerRef.current
+    if (!scene) return undefined
+    let lastWasTouch = isTouchDevice
+    const notePointer = (event: PointerEvent) => {
+      const touch = event.pointerType === 'touch'
+      if (touch === lastWasTouch) return
+      lastWasTouch = touch
+      setTouchInput(touch)
+    }
+    scene.addEventListener('pointerdown', notePointer, true)
+    scene.addEventListener('pointermove', notePointer, true)
+    return () => {
+      scene.removeEventListener('pointerdown', notePointer, true)
+      scene.removeEventListener('pointermove', notePointer, true)
+    }
+  }, [isTouchDevice])
+
+  // A click with a mouse or a finger leaves focus on the button, where Space would press it again instead of
+  // jumping or turning the camera. Focus goes back to the scene. A button pressed from the keyboard keeps it,
+  // and so does a button in a dialog.
+  useEffect(() => {
+    const scene = containerRef.current
+    if (!scene || interactionMode === 'ridge') return undefined
+    const returnFocusToWorld = (event: MouseEvent) => {
+      const target = event.target instanceof Element ? event.target : null
+      if (!event.detail || !target?.closest('button') || target.closest('.sketch-modal')) return
+      scene.focus({ preventScroll: true })
+    }
+    scene.addEventListener('click', returnFocusToWorld)
+    return () => scene.removeEventListener('click', returnFocusToWorld)
+  }, [interactionMode])
+  // Entering explore from the keyboard does the same, so the walker has every key from the first step.
+  useEffect(() => {
+    const scene = containerRef.current
+    const focused = document.activeElement
+    if (interactionMode !== 'explore' || !(focused instanceof HTMLButtonElement)) return
+    if (scene?.contains(focused) && !focused.closest('.sketch-modal')) scene.focus({ preventScroll: true })
+  }, [interactionMode])
 
   const spawnSplat = useCallback((kind: AnimalInteractionKind, x: number, y: number) => {
     const id = splatIdRef.current++
@@ -84,42 +131,12 @@ export default function SketchbookScene({
     }, 900)
   }, [])
 
-  // The drawn cursor follows the pointer through direct style writes, so a mouse move does not re-render the scene.
-  const setCursorPosition = useCallback((clientX: number, clientY: number) => {
-    if (!cursorRef.current) return
-    cursorRef.current.style.left = `${clientX}px`
-    cursorRef.current.style.top = `${clientY}px`
-    cursorRef.current.style.opacity = '1'
-  }, [])
-
-  // Over the controls, the drawn cursor keeps its default shape, even above an animal it could grab.
-  const isSketchCursorUiTarget = useCallback((target: EventTarget | null) => {
-    const element = target instanceof Element ? target : null
-    return Boolean(
-      element?.closest(
-        '.sketch-tutorial, .sketch-tutorial-shell, .sketch-tutorial-backdrop, .sketch-ui-surface, .sketch-back-btn, .sketch-btn, .sketch-photo-sheet, .sketch-photo-sheet-backdrop, .sketch-counter, .sketch-counter__button, .sketch-photo-card__frame, button, input, a, [role="button"]',
-      ),
-    )
-  }, [])
-
-  const onMouseMove = useCallback((e: React.MouseEvent) => {
-    if (isTouchDevice) return
-    setCursorPosition(e.clientX, e.clientY)
-    const nextCursorOverUi = isSketchCursorUiTarget(e.target)
-    setCursorOverUi(current => (current === nextCursorOverUi ? current : nextCursorOverUi))
-  }, [isSketchCursorUiTarget, isTouchDevice, setCursorPosition])
-
-  const onMouseLeave = useCallback(() => {
-    if (isTouchDevice) return
-    if (cursorRef.current) cursorRef.current.style.opacity = '0'
-    setCursorOverUi(false)
-  }, [isTouchDevice])
-
-  // The scene starts transparent and fades in through a CSS transition once it has rendered.
-  const [visible, setVisible] = useState(false)
   useEffect(() => {
-    requestAnimationFrame(() => setVisible(true))
-  }, [])
+    if (entered && !tutorialOpen && !soundAsk && captureState === 'idle'
+      && !containerRef.current?.contains(document.activeElement)) {
+      containerRef.current?.focus({ preventScroll: true })
+    }
+  }, [entered, tutorialOpen, soundAsk, captureState])
 
   useEffect(() => {
     if (!captureNotice) return undefined
@@ -127,26 +144,11 @@ export default function SketchbookScene({
     return () => window.clearTimeout(timeout)
   }, [captureNotice])
 
-  useEffect(() => {
-    return () => {
-      if (clickResetRef.current) {
-        window.clearTimeout(clickResetRef.current)
-      }
-    }
-  }, [])
-
   // Animals can only be grabbed while sculpting is on, so any other mode resets the cursor shape.
   useEffect(() => {
     if (interactionMode === 'sculpt' && sculptEnabled) return
     setCursorState('default')
-    setCursorClicking(false)
   }, [interactionMode, sculptEnabled])
-
-  // A pointer locked for explore mode cannot be over the controls.
-  useEffect(() => {
-    if (isTouchDevice || !explorePointerLocked || interactionMode !== 'explore') return
-    setCursorOverUi(false)
-  }, [explorePointerLocked, interactionMode, isTouchDevice])
 
   // A native drag or text selection would show the system cursor for its duration.
   useEffect(() => {
@@ -187,6 +189,8 @@ export default function SketchbookScene({
     setCaptures(null)
     setCaptureStillImage(null)
     setCaptureState('capturing')
+    // The soundscape plays the click of the shutter.
+    shutter()
 
     try {
       const nextCaptures = await canvasRef.current.capturePhotos({
@@ -206,17 +210,29 @@ export default function SketchbookScene({
     }
   }, [captureState])
 
-  const saveCapture = useCallback((variant: CaptureVariant) => {
+  const saveCapture = useCallback((variant: CaptureVariant, framed = false) => {
     if (!captures) return
 
     setSelectedCapture(variant)
     const link = document.createElement('a')
     link.href = captures[variant]
     link.download = createCaptureFilename(variant)
+    if (framed) {
+      const photo = selectedPrint.current
+      try {
+        if (!photo) throw new Error('Print unavailable')
+        const title = variant === 'recommended' ? 'Across the valley' : captures.place
+        link.href = postcard(photo, title[0].toUpperCase() + title.slice(1), captures.ridge)
+        link.download = link.download.replace(variant, 'postcard')
+      } catch {
+        setCaptureNotice('Couldn’t frame this photo. Try Save instead.')
+        return
+      }
+    }
     document.body.appendChild(link)
     link.click()
     link.remove()
-    setCaptureNotice(`${PHOTO_VARIANTS.find(photo => photo.key === variant)?.label ?? 'photo'} saved`)
+    setCaptureNotice(framed ? 'Postcard saved' : `${PHOTO_VARIANTS.find(photo => photo.key === variant)?.label ?? 'photo'} saved`)
   }, [captures])
 
   const copyCapture = useCallback(async (variant: CaptureVariant) => {
@@ -240,93 +256,75 @@ export default function SketchbookScene({
     }
   }, [captures])
 
-  const triggerCursorClick = useCallback(() => {
-    if (isTouchDevice) return
-    setCursorClicking(true)
-    if (clickResetRef.current) {
-      window.clearTimeout(clickResetRef.current)
-    }
-    clickResetRef.current = window.setTimeout(() => {
-      setCursorClicking(false)
-      clickResetRef.current = null
-    }, 220)
-  }, [isTouchDevice])
-
-  const uiToggleLabel = uiHidden ? 'show ui' : 'hide ui'
-  const allowNativeExploreCursor = interactionMode === 'explore' && !explorePointerLocked
-  const helpText = interactionMode === 'explore'
-    ? (isTouchDevice
-        ? 'drag look · walk the field · tap sculpt to switch modes'
-        : explorePointerLocked
-          ? 'mouse look · wasd walk · q/e turn · r/c up-down · tab switch modes · esc free cursor'
-          : 'click the scene to look · tab switch modes')
-    : sculptEnabled
-      ? (isTouchDevice ? 'drag terrain · pinch zoom · tap explore to switch modes' : 'drag terrain · scroll zoom · q/e turn · r/c up-down · tab switch modes')
-      : (isTouchDevice ? 'drag look · tap sculpt on to edit · tap explore to switch modes' : 'drag look · scroll zoom · q/e turn · r/c up-down · tab switch modes')
+  const uiToggleLabel = uiHidden ? 'Show tools' : 'Hide tools'
+  // The help line names the controls of the current mode for the pointer in use. An entry is a key or gesture
+  // with what it does, or a short sentence.
+  const helpItems: ([string, string] | string)[] = interactionMode === 'explore'
+    ? (touchInput ? ['Hold to walk', 'Drag to steer', 'Tap Jump to hop']
+      : explorePointerLocked
+        ? [['WASD', 'walk'], ['Shift', 'run'], ['Space', 'jump'], ['F', 'whistle'], ['Esc', 'release']]
+        : [['Click', 'look'], ['WASD', 'walk'], ['Shift', 'run'], ['Space', 'jump'], ['F', 'whistle'], ['M', 'switch']])
+    : touchInput
+      ? (sculptEnabled ? ['Drag to sculpt', 'Two fingers to turn and zoom'] : ['Drag to look', 'Pinch to zoom'])
+      : sculptEnabled
+        ? [['Drag', 'sculpt'], ['Shift', 'smooth'], [isApplePlatform() ? 'Option' : 'Alt', 'reverse'],
+            ['Right drag', 'turn'], ['Scroll', 'zoom'], ['WASD', 'move']]
+        : [['Drag', 'turn'], ['Scroll', 'zoom'], ['WASD', 'move'], ['R / C', 'height'], ['M', 'switch']]
 
   return (
     <div
       ref={containerRef}
       role="application"
       aria-label="Interactive 3D sketchbook terrain"
-      tabIndex={0}
-      className={`sketchbook-scene sketchbook-scene--${interactionMode} ${allowNativeExploreCursor ? 'sketchbook-scene--cursor-free' : ''} ${visible ? 'sketchbook-scene--visible' : ''}`}
-      onMouseMove={onMouseMove}
-      onMouseLeave={onMouseLeave}
-      onMouseDown={triggerCursorClick}
+      inert={!entered || leaving}
+      tabIndex={-1}
+      data-cursor={cursorState}
+      data-reading={tutorialOpen || soundAsk || atlas || undefined}
+      className={`sketchbook-scene sketchbook-scene--${interactionMode} ${entered ? 'sketchbook-scene--visible' : ''}`}
     >
       <SketchbookCanvas
         ref={canvasRef}
+        onReady={onReady}
+        entered={entered}
+        leaving={leaving}
         interactionMode={interactionMode}
         onInteractionModeChange={setInteractionMode}
+        capturing={captureState === 'capturing'}
         sculptEnabled={sculptEnabled}
         onSculptEnabledChange={setSculptEnabled}
-        explorePointerLocked={explorePointerLocked}
         onExplorePointerLockChange={setExplorePointerLocked}
         onCursorChange={setCursorState}
         onInteraction={spawnSplat}
         uiHidden={uiHidden}
-        interactionBlocked={tutorialOpen}
+        interactionBlocked={!entered || leaving || atlas || tutorialOpen || soundAsk || captureState === 'preview'}
       />
 
-      <div className="sketch-ui-toggle">
-        <button
-          className="sketch-btn sketch-btn--hide-ui"
-          onClick={() => setUiHidden(hidden => !hidden)}
-          title={uiToggleLabel}
-        >
-          {uiToggleLabel}
-        </button>
-      </div>
-
-      <button className={`sketch-btn sketch-back-btn ${uiHidden ? 'sketch-ui-hidden' : ''}`} onClick={onClose}>
-        &larr; back to portfolio
+      <button className="sketch-btn sketch-ui-surface sketch-atlas" hidden={uiHidden || interactionMode === 'ridge'}
+        aria-label="Worlds" title="Worlds" onClick={() => setAtlas(true)}>
+        <Pen name="map"/> <span>{WORLDS[activeWorld().kind].name}</span>
       </button>
-
-      <div className={`sketch-photo-stack sketch-ui-surface ${uiHidden ? 'sketch-photo-stack--hidden' : ''}`}>
-        <button
-          className="sketch-btn sketch-btn--guide"
-          onClick={openTutorial}
-          disabled={captureState === 'capturing'}
-          title="Open the guide"
-        >
-          guide
+      {atlas && <WorldAtlas close={closeAtlas} onWorld={onWorld}/>}
+      <button className="sketch-btn sketch-ui-toggle" aria-label={uiToggleLabel}
+        onClick={() => setUiHidden(hidden => !hidden)} title={uiToggleLabel}>
+        <Pen name={uiHidden ? 'show' : 'hide'}/>
+      </button>
+      <button className="sketch-btn sketch-back-btn" aria-label="Back to portfolio" hidden={uiHidden} onClick={onClose}>
+        <Pen name="back"/> <span>Portfolio</span>
+      </button>
+      <div className="sketch-photo-stack sketch-ui-surface" hidden={uiHidden}>
+        <button className="sketch-btn" onClick={openTutorial} disabled={captureState === 'capturing'}>
+          <Pen name="book"/> Guide
         </button>
-        <button
-          className="sketch-btn sketch-btn--photo"
-          onClick={onCaptureRequest}
-          disabled={captureState === 'capturing'}
-          title="Take a photo of this view and a recommended angle"
-        >
-          {captureState === 'capturing' ? 'developing' : 'photo'}
+        <button hidden={interactionMode === 'ridge'} className="sketch-btn" onClick={onCaptureRequest} disabled={captureState === 'capturing'}>
+          <Pen name="camera"/> {captureState === 'capturing' ? 'Printing…' : 'Photo'}
         </button>
         <SketchCounter />
       </div>
-
-      <div className={`sketch-world-help sketch-ui-surface ${uiHidden ? 'sketch-world-help--hidden' : ''}`}>
-        <span className="sketch-world-help__title">sketchbook</span>
-        <span className="sketch-world-help__body">{helpText}</span>
-      </div>
+      <p className="sketch-world-help" hidden={uiHidden || interactionMode === 'ridge'}>
+        {helpItems.map(item => typeof item === 'string'
+          ? <span key={item} className="sketch-help-item">{item}</span>
+          : <span key={item[0]} className="sketch-help-item"><b>{item[0]}</b> {item[1]}</span>)}
+      </p>
 
       {captureState !== 'idle' && (
         <div
@@ -347,57 +345,50 @@ export default function SketchbookScene({
       )}
 
       {captureState === 'preview' && captures && (
-        <>
-          <button
-            className="sketch-photo-sheet-backdrop"
-            type="button"
-            aria-label="Close photos"
-            onClick={closePreview}
-          />
-          <div className="sketch-photo-sheet-shell">
-            <div ref={photoSheetRef} tabIndex={-1} className="sketch-photo-sheet" role="dialog" aria-modal="true" aria-labelledby="sketch-photo-title">
-              <div className="sketch-photo-sheet__header">
-                <div className="sketch-photo-sheet__copy">
-                  <span className="sketch-photo-sheet__eyebrow">field photos</span>
-                  <h2 id="sketch-photo-title" className="sketch-photo-sheet__title">Pick a photo to save or copy</h2>
-                  <p className="sketch-photo-sheet__sub">Neither photo includes the on-screen controls.</p>
-                </div>
-                <button className="sketch-btn" type="button" onClick={closePreview}>close</button>
-              </div>
+        <div className="sketch-modal sketch-photo-sheet-shell">
+          <button className="sketch-photo-scrim" type="button" tabIndex={-1} aria-label="Dismiss preview" onClick={closePreview} />
+          <div ref={photoSheetRef} tabIndex={-1} className="sketch-photo-sheet" role="dialog" aria-modal="true" aria-labelledby="sketch-photo-title">
+            <header>
+              <h2 id="sketch-photo-title">Field photos</h2>
+              <button className="sketch-btn sketch-dismiss" type="button" aria-label="Close photos" onClick={closePreview}><Pen name="close"/></button>
+            </header>
 
-              <div className="sketch-photo-grid">
-                {PHOTO_VARIANTS.map(photo => (
-                  <article
-                    key={photo.key}
-                    className={`sketch-photo-card ${selectedCapture === photo.key ? 'sketch-photo-card--selected' : ''}`}
-                    style={{ '--card-tilt': photo.tilt } as React.CSSProperties}
+            <div className="sketch-photo-grid">
+              {PHOTO_VARIANTS.map(photo => (
+                <article
+                  key={photo.key}
+                  className={`sketch-photo-card ${selectedCapture === photo.key ? 'sketch-photo-card--selected' : ''}`}
+                  style={{ '--card-tilt': photo.tilt } as React.CSSProperties}
+                >
+                  <button
+                    type="button"
+                    className="sketch-photo-card__frame"
+                    aria-pressed={selectedCapture === photo.key}
+                    onClick={() => setSelectedCapture(photo.key)}
                   >
-                    <button
-                      type="button"
-                      className="sketch-photo-card__frame"
-                      onClick={() => setSelectedCapture(photo.key)}
-                    >
-                      <img
-                        className="sketch-photo-card__image"
-                        src={captures[photo.key]}
-                        alt={`${photo.label} sketch capture`}
-                      />
-                    </button>
-                    <div className="sketch-photo-card__meta">
-                      <span className="sketch-photo-card__tag">{photo.tag}</span>
-                      <h3 className="sketch-photo-card__title">{photo.label}</h3>
-                      <p className="sketch-photo-card__note">{photo.note}</p>
-                    </div>
-                    <div className="sketch-photo-card__actions">
-                      <button className="sketch-btn" type="button" onClick={() => saveCapture(photo.key)}>save</button>
-                      <button className="sketch-btn" type="button" onClick={() => copyCapture(photo.key)}>copy</button>
-                    </div>
-                  </article>
-                ))}
-              </div>
+                    <img
+                      ref={selectedCapture === photo.key ? selectedPrint : undefined}
+                      className="sketch-photo-card__image"
+                      src={captures[photo.key]}
+                      alt={`${photo.label} sketch capture`}
+                    />
+                  </button>
+                  <div className="sketch-photo-card__meta">
+                    <h3 className="sketch-photo-card__title">{photo.label}</h3>
+                  </div>
+                  <div className="sketch-photo-card__actions">
+                    <button className="sketch-btn" type="button" onClick={() => saveCapture(photo.key)}><Pen name="save"/> Save</button>
+                    <button className="sketch-btn" type="button" onClick={() => copyCapture(photo.key)}><Pen name="copy"/> Copy</button>
+                  </div>
+                </article>
+              ))}
             </div>
+            <button className="sketch-btn sketch-btn--active sketch-postcard" type="button"
+              onClick={() => saveCapture(selectedCapture, true)}>
+              <Pen name="save"/> Save selected as postcard
+            </button>
           </div>
-        </>
+        </div>
       )}
 
       {captureNotice && (
@@ -406,7 +397,11 @@ export default function SketchbookScene({
         </div>
       )}
 
-      {tutorialOpen && (
+      {entered && soundAsk && (
+        <SoundAsk onAnswer={closeSoundAsk} />
+      )}
+
+      {entered && tutorialOpen && !soundAsk && (
         <SketchbookTutorial onClose={closeTutorial} />
       )}
 
@@ -418,16 +413,6 @@ export default function SketchbookScene({
         />
       ))}
 
-      {/* Explore mode has no drawn cursor. It shows the system cursor or locks the pointer. */}
-      {!isTouchDevice && interactionMode !== 'explore' && (
-        <div
-          ref={cursorRef}
-          className={`sketch-cursor sketch-cursor--${cursorOverUi ? 'default' : cursorState} ${cursorClicking ? 'sketch-cursor--clicking' : ''}`}
-          style={{ opacity: 0 }}
-        >
-          <div className="sketch-cursor__shape" />
-        </div>
-      )}
     </div>
   )
 }

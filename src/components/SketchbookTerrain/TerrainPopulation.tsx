@@ -1,382 +1,196 @@
-import { useCallback, useMemo, useRef, useEffect, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { cnoise, remapNoise, type TerrainSample } from './terrainField.ts'
-import { createPlacements, type PlacedObject } from './placement.ts'
+import { activeWorld, outerTerrain } from './terrainCache.ts'
+import { FAR_TREE_LIMIT } from './terrainField.ts'
+import { WORLDS } from './worlds.ts'
+import type { PlacedObject } from './placement.ts'
+import { population } from './population.ts'
+import {
+  acacia, boulder, broadleaf, cactus, farAcacia, farPine, flower, grassTuft, log, pine, plantMaterial, reed, shrub,
+  speciesOf, treeSize, type Species,
+} from './vegetation.ts'
+import { look } from './look.ts'
+import { signals } from './worldSignals.ts'
+import Scatter, { type Ground, type Write } from './Scatter'
+import Landmarks from './Landmarks'
 import Animals from './animals/Animals'
 
 const UP = new THREE.Vector3(0, 1, 0)
 
-// Local density of trees and of open ground: the terrain masks plus one more octave of noise, lower on slopes.
-function forestDensity(sample: TerrainSample, x: number, z: number) {
-  return sample.forest * 0.72 + remapNoise(cnoise(x * 0.045 + 14.0, z * 0.045 - 3.0)) * 0.38 - sample.slope * 0.42
-}
-
-function meadowDensity(sample: TerrainSample, x: number, z: number) {
-  return sample.meadow * 0.68 + remapNoise(cnoise(x * 0.038 - 22.0, z * 0.038 + 9.0)) * 0.24 - sample.slope * 0.35
-}
-
-function useDisposeOnUnmount(geometry: THREE.BufferGeometry) {
-  useEffect(() => {
-    return () => {
-      geometry.dispose()
-    }
-  }, [geometry])
-}
-
-interface InstanceTransform {
-  position: THREE.Vector3
-  quaternion: THREE.Quaternion
-  euler: THREE.Euler
-  scale: THREE.Vector3
-  color: THREE.Color
-}
-
-/**
- * Ref callback for an instanced mesh that never moves. `write` fills the transform of one placement, and its
- * colour when `colored` is set. The matrices are written as the mesh mounts, before its first frame.
- */
-function useStaticInstances(
-  placements: PlacedObject[],
-  write: (item: PlacedObject, out: InstanceTransform) => void,
-  colored = true,
-) {
-  return useCallback((mesh: THREE.InstancedMesh | null) => {
-    if (!mesh) return
-
-    const out: InstanceTransform = {
-      position: new THREE.Vector3(),
-      quaternion: new THREE.Quaternion(),
-      euler: new THREE.Euler(),
-      scale: new THREE.Vector3(),
-      color: new THREE.Color(),
-    }
-    const matrix = new THREE.Matrix4()
-
-    placements.forEach((item, index) => {
-      write(item, out)
-      matrix.compose(out.position, out.quaternion, out.scale)
-      mesh.setMatrixAt(index, matrix)
-      if (colored) mesh.setColorAt(index, out.color)
-    })
-    mesh.instanceMatrix.needsUpdate = true
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-  }, [placements, write, colored])
-}
-
-function PineTrees({ isMobile, getDeformOffset }: { isMobile: boolean; getDeformOffset: (x: number, z: number) => number }) {
-  const count = isMobile ? 18 : 54
-  const trunkGeo = useMemo(() => new THREE.CylinderGeometry(0.05, 0.09, 1, 6), [])
-  const coneGeo = useMemo(() => new THREE.ConeGeometry(1, 1, 7), [])
-  const trunkRef = useRef<THREE.InstancedMesh>(null)
-  const botRef = useRef<THREE.InstancedMesh>(null)
-  const midRef = useRef<THREE.InstancedMesh>(null)
-  const topRef = useRef<THREE.InstancedMesh>(null)
-  const smoothDeform = useRef<Float32Array | null>(null)
-  const matrix = useMemo(() => new THREE.Matrix4(), [])
-  const quaternion = useMemo(() => new THREE.Quaternion(), [])
-  const position = useMemo(() => new THREE.Vector3(), [])
-  const scale = useMemo(() => new THREE.Vector3(), [])
-
-  useDisposeOnUnmount(trunkGeo)
-  useDisposeOnUnmount(coneGeo)
-
-  const treeData = useMemo(() => createPlacements({
-    count,
-    rangeX: 108,
-    rangeZ: 108,
-    minDist: isMobile ? 4.4 : 3.8,
-    seed: 12345,
-    scaleRange: [0.95, 1.7],
-    filter: (sample, x, z) => (
-      sample.height > -1.6 &&
-      sample.height < 11.2 &&
-      sample.slope < 0.82 &&
-      sample.meadow < 0.84 &&
-      forestDensity(sample, x, z) > 0.74
-    ),
-  }), [count, isMobile])
-
-  useEffect(() => {
-    const layers = [botRef.current, midRef.current, topRef.current]
-    if (layers.some(layer => !layer)) return
-
-    layers.forEach((layer, layerIndex) => {
-      if (!layer) return
-      treeData.forEach((tree, index) => {
-        const color = new THREE.Color().setHSL(
-          THREE.MathUtils.lerp(0.25, 0.33, tree.sample.moisture),
-          THREE.MathUtils.lerp(0.32, 0.48, 1 - tree.sample.meadow * 0.7),
-          THREE.MathUtils.lerp(0.18 + layerIndex * 0.02, 0.35 + layerIndex * 0.02, tree.sample.moisture),
-        )
-        layer.setColorAt(index, color)
-      })
-      if (layer.instanceColor) layer.instanceColor.needsUpdate = true
-    })
-  }, [treeData])
-
-  // A tree is a trunk and three stacked cones. The matrices are rebuilt every frame so each tree follows the
-  // sculpted ground under it, eased so it does not jump while the brush is moving.
-  useFrame(() => {
-    if (!trunkRef.current) return
-    if (!smoothDeform.current || smoothDeform.current.length !== treeData.length) {
-      smoothDeform.current = new Float32Array(treeData.length)
-    }
-
-    const deformLerp = 0.04
-    for (let i = 0; i < treeData.length; i += 1) {
-      const tree = treeData[i]
-      const rawDeform = getDeformOffset(tree.position.x, tree.position.z)
-      smoothDeform.current[i] += (rawDeform - smoothDeform.current[i]) * deformLerp
-      const baseY = tree.position.y + smoothDeform.current[i]
-
-      const trunkHeight = 1.7 + tree.scale * 1.25
-      const lowerRadius = 0.92 + tree.scale * 0.52
-      const lowerHeight = 1.55 + tree.scale * 0.7
-      const midRadius = 0.68 + tree.scale * 0.38
-      const midHeight = 1.34 + tree.scale * 0.58
-      const topRadius = 0.42 + tree.scale * 0.24
-      const topHeight = 1.12 + tree.scale * 0.42
-
-      quaternion.setFromAxisAngle(UP, tree.rotation)
-
-      position.set(tree.position.x, baseY + trunkHeight * 0.5, tree.position.z)
-      scale.set(1, trunkHeight, 1)
-      matrix.compose(position, quaternion, scale)
-      trunkRef.current.setMatrixAt(i, matrix)
-
-      if (botRef.current) {
-        position.set(tree.position.x, baseY + trunkHeight + lowerHeight * 0.3, tree.position.z)
-        scale.set(lowerRadius, lowerHeight, lowerRadius)
-        matrix.compose(position, quaternion, scale)
-        botRef.current.setMatrixAt(i, matrix)
-      }
-
-      if (midRef.current) {
-        position.set(tree.position.x, baseY + trunkHeight + lowerHeight * 0.68 + midHeight * 0.3, tree.position.z)
-        scale.set(midRadius, midHeight, midRadius)
-        matrix.compose(position, quaternion, scale)
-        midRef.current.setMatrixAt(i, matrix)
-      }
-
-      if (topRef.current) {
-        position.set(tree.position.x, baseY + trunkHeight + lowerHeight * 0.68 + midHeight * 0.66 + topHeight * 0.3, tree.position.z)
-        scale.set(topRadius, topHeight, topRadius)
-        matrix.compose(position, quaternion, scale)
-        topRef.current.setMatrixAt(i, matrix)
-      }
-    }
-
-    trunkRef.current.instanceMatrix.needsUpdate = true
-    if (botRef.current) botRef.current.instanceMatrix.needsUpdate = true
-    if (midRef.current) midRef.current.instanceMatrix.needsUpdate = true
-    if (topRef.current) topRef.current.instanceMatrix.needsUpdate = true
-  })
-
-  return (
-    <>
-      <instancedMesh ref={trunkRef} args={[trunkGeo, undefined, treeData.length]}>
-        <meshStandardMaterial color="#8f7451" roughness={0.95} />
-      </instancedMesh>
-      <instancedMesh ref={botRef} args={[coneGeo, undefined, treeData.length]}>
-        <meshStandardMaterial vertexColors roughness={0.86} />
-      </instancedMesh>
-      <instancedMesh ref={midRef} args={[coneGeo, undefined, treeData.length]}>
-        <meshStandardMaterial vertexColors roughness={0.84} />
-      </instancedMesh>
-      <instancedMesh ref={topRef} args={[coneGeo, undefined, treeData.length]}>
-        <meshStandardMaterial vertexColors roughness={0.82} />
-      </instancedMesh>
-    </>
-  )
-}
-
-function writeGrassBlade(blade: PlacedObject, out: InstanceTransform) {
-  const bladeScale = 0.8 + blade.scale * 1.4 + blade.sample.moisture * 0.35
-  out.position.set(blade.position.x, blade.position.y, blade.position.z)
-  out.quaternion.setFromAxisAngle(UP, blade.rotation)
-  out.scale.set(bladeScale, bladeScale * (1.15 + blade.sample.moisture * 0.35), bladeScale)
-  out.color.setHSL(
-    THREE.MathUtils.lerp(0.21, 0.3, blade.sample.moisture),
-    THREE.MathUtils.lerp(0.34, 0.5, blade.sample.meadow + blade.sample.moisture * 0.3),
-    THREE.MathUtils.lerp(0.28, 0.5, blade.sample.moisture + blade.sample.meadow * 0.25),
-  )
-}
-
-function Grass({ isMobile }: { isMobile: boolean }) {
-  const grassCount = isMobile ? 170 : 520
-  const bladeGeo = useMemo(() => {
-    const shape = new THREE.Shape()
-    shape.moveTo(0, 0)
-    shape.lineTo(0.05, 0)
-    shape.lineTo(0.025, 0.64)
-    shape.lineTo(0, 0)
-    const geometry = new THREE.ShapeGeometry(shape)
-    geometry.rotateX(-Math.PI * 0.1)
-    return geometry
-  }, [])
-
-  useDisposeOnUnmount(bladeGeo)
-
-  const grassData = useMemo(() => createPlacements({
-    count: grassCount,
-    rangeX: 108,
-    rangeZ: 108,
-    minDist: 0.78,
-    seed: 33333,
-    scaleRange: [0.7, 1.45],
-    maxAttemptsMultiplier: 110,
-    filter: (sample, x, z) => (
-      sample.height > -1.8 &&
-      sample.height < 9.8 &&
-      sample.slope < 0.78 &&
-      (sample.meadow > 0.24 || sample.moisture > 0.42 || meadowDensity(sample, x, z) > 0.62)
-    ),
-  }), [grassCount])
-  const placeInstances = useStaticInstances(grassData, writeGrassBlade)
-
-  return (
-    <instancedMesh args={[bladeGeo, undefined, grassData.length]} ref={placeInstances}>
-      <meshStandardMaterial vertexColors roughness={0.92} side={THREE.DoubleSide} />
-    </instancedMesh>
-  )
-}
-
-function writeShrub(shrub: PlacedObject, out: InstanceTransform) {
-  out.position.set(shrub.position.x, shrub.position.y + 0.45 * shrub.scale, shrub.position.z)
-  out.quaternion.setFromAxisAngle(UP, shrub.rotation)
-  out.scale.set(0.8 + shrub.scale * 0.7, 0.55 + shrub.scale * 0.45, 0.8 + shrub.scale * 0.7)
-  out.color.setHSL(
-    THREE.MathUtils.lerp(0.22, 0.31, shrub.sample.moisture),
-    THREE.MathUtils.lerp(0.26, 0.42, shrub.sample.forest),
-    THREE.MathUtils.lerp(0.2, 0.34, shrub.sample.moisture),
-  )
-}
-
-function Shrubs({ isMobile }: { isMobile: boolean }) {
-  const count = isMobile ? 9 : 28
-  const shrubGeo = useMemo(() => new THREE.IcosahedronGeometry(0.55, 0), [])
-
-  useDisposeOnUnmount(shrubGeo)
-
-  const shrubData = useMemo(() => createPlacements({
-    count,
-    rangeX: 106,
-    rangeZ: 106,
-    minDist: 2.1,
-    seed: 45112,
-    scaleRange: [0.75, 1.35],
-    filter: (sample, x, z) => (
-      sample.height > -1.2 &&
-      sample.height < 9.2 &&
-      sample.slope < 0.72 &&
-      (forestDensity(sample, x, z) > 0.64 || meadowDensity(sample, x, z) > 0.62)
-    ),
-  }), [count])
-  const placeInstances = useStaticInstances(shrubData, writeShrub)
-
-  return (
-    <instancedMesh args={[shrubGeo, undefined, shrubData.length]} ref={placeInstances}>
-      <meshStandardMaterial vertexColors roughness={0.88} />
-    </instancedMesh>
-  )
-}
-
-function writeRock(rock: PlacedObject, out: InstanceTransform) {
-  out.position.set(rock.position.x, rock.position.y + 0.26 * rock.scale, rock.position.z)
-  out.quaternion.setFromEuler(out.euler.set(rock.rotation * 0.18, rock.rotation, 0))
-  out.scale.set(0.6 + rock.scale * 0.58, 0.42 + rock.scale * 0.34, 0.54 + rock.scale * 0.52)
-  out.color.setHSL(0.09, 0.08, THREE.MathUtils.lerp(0.34, 0.54, 1 - rock.sample.moisture * 0.4))
-}
-
-function Rocks({ isMobile }: { isMobile: boolean }) {
-  const count = isMobile ? 6 : 18
-  const rockGeo = useMemo(() => new THREE.DodecahedronGeometry(0.55, 0), [])
-
-  useDisposeOnUnmount(rockGeo)
-
-  const rockData = useMemo(() => createPlacements({
-    count,
-    rangeX: 110,
-    rangeZ: 110,
-    minDist: 2.8,
-    seed: 99881,
-    scaleRange: [0.7, 1.4],
-    filter: sample => (
-      sample.height > -2.2 &&
-      sample.height < 15.0 &&
-      (sample.rocky > 0.46 || (sample.slope > 0.38 && sample.moisture < 0.55))
-    ),
-  }), [count])
-  const placeInstances = useStaticInstances(rockData, writeRock)
-
-  return (
-    <instancedMesh args={[rockGeo, undefined, rockData.length]} ref={placeInstances}>
-      <meshStandardMaterial vertexColors roughness={1} />
-    </instancedMesh>
-  )
-}
-
-function writeLog(log: PlacedObject, out: InstanceTransform) {
-  out.position.set(log.position.x, log.position.y + 0.16, log.position.z)
-  out.quaternion.setFromEuler(out.euler.set(0, log.rotation, THREE.MathUtils.lerp(-0.08, 0.08, log.sample.slope)))
-  out.scale.set(1.4 + log.scale * 1.4, 0.9 + log.scale * 0.18, 0.9 + log.scale * 0.18)
-}
-
-function FallenLogs({ isMobile }: { isMobile: boolean }) {
-  const count = isMobile ? 3 : 7
-  const logGeo = useMemo(() => {
-    const geometry = new THREE.CylinderGeometry(0.09, 0.12, 1, 6)
-    geometry.rotateZ(Math.PI / 2)
-    return geometry
-  }, [])
-
-  useDisposeOnUnmount(logGeo)
-
-  const logData = useMemo(() => createPlacements({
-    count,
-    rangeX: 104,
-    rangeZ: 104,
-    minDist: 7.2,
-    seed: 78231,
-    scaleRange: [0.85, 1.6],
-    filter: (sample, x, z) => (
-      sample.height > -1.0 &&
-      sample.height < 7.4 &&
-      sample.slope < 0.48 &&
-      meadowDensity(sample, x, z) > 0.56 &&
-      sample.moisture > 0.22
-    ),
-  }), [count])
-  const placeInstances = useStaticInstances(logData, writeLog, false)
-
-  return (
-    <instancedMesh args={[logGeo, undefined, logData.length]} ref={placeInstances}>
-      <meshStandardMaterial color="#816342" roughness={0.96} />
-    </instancedMesh>
-  )
-}
-
 interface TerrainPopulationProps {
+  trees: PlacedObject[]
   isMobile: boolean
+  revision: RefObject<number>
   getDeformOffset: (worldX: number, worldZ: number) => number
   animalsRef: RefObject<THREE.Group | null>
   carriedRef: RefObject<THREE.Mesh | null>
 }
+const MODELS: Record<Species, (snow: boolean) => THREE.BufferGeometry> = {
+  pine, broadleaf: () => broadleaf(), acacia: () => acacia(), cactus: () => cactus(),
+}
+const AUTUMN = ['#e08a3c', '#e6c24c', '#8cb552', '#c9623a']
+
+function Trees({ trees, ...ground }: Ground & { trees: PlacedObject[] }) {
+  const { kind } = activeWorld()
+  const groups = useMemo(() => {
+    const bySpecies = new Map<Species, PlacedObject[]>()
+    for (const tree of trees) {
+      const species = speciesOf(tree, kind)
+      bySpecies.set(species, [...(bySpecies.get(species) ?? []), tree])
+    }
+    return [...bySpecies].map(([species, placements]) => ({ species, placements, geometry: MODELS[species](kind === 2) }))
+  }, [trees, kind])
+  const write = useCallback<Write>((tree, out, index) => {
+    const size = treeSize(tree)
+    const species = speciesOf(tree, kind)
+    out.scale.set(size, size * (.9 + .24 * ((index * 7) % 5) / 4), size)
+    if (species === 'broadleaf') out.color.set(AUTUMN[index % AUTUMN.length])
+    else if (species === 'cactus') out.color.set('#6f9a58')
+    else if (species === 'acacia') out.color.set('#8f9a45').offsetHSL(0, 0, (tree.sample.moisture - .5) * .08)
+    else out.color.set(WORLDS[kind].trees).offsetHSL((tree.sample.moisture - .5) * .05, .06, .05 + tree.sample.meadow * .05)
+  }, [kind])
+  return groups.map(group => (
+    <Scatter key={group.species} {...ground} placements={group.placements} geometry={group.geometry}
+      sway={group.species === 'cactus' ? 0 : .34} doubleSided write={write} />
+  ))
+}
+
+const FLOWERS = [
+  ['#fff4dc', '#ffd24a', '#f39ac0', '#b99cf2'],
+  ['#ff9a3d', '#ffd24a', '#e9609e', '#fff0d0'],
+  ['#ffffff', '#a9d0ff', '#c4a9f5', '#ffe58a'],
+]
+
+// The forest on the slopes outside the valley. It never moves, so it is written once. It surrounds the valley, so
+// some of it is always in view and the renderer does not test it against the camera.
+function FarTrees({ isMobile }: { isMobile: boolean }) {
+  const { kind } = activeWorld()
+  const trees = outerTerrain()?.trees
+  const count = Math.min(isMobile ? 260 : FAR_TREE_LIMIT, trees ? trees.length / 4 : 0)
+  const geometry = useMemo(() => {
+    const model = kind === 1 ? farAcacia() : farPine(kind === 2)
+    // The far slopes take the sun as the sky gives it, so every instance is fully lit.
+    model.setAttribute('lit', new THREE.InstancedBufferAttribute(new Float32Array(count).fill(1), 1))
+    return model
+  }, [kind, count])
+  const material = useMemo(() => plantMaterial(.3, true), [])
+  useEffect(() => () => {
+    geometry.dispose()
+    material.dispose()
+  }, [geometry, material])
+  const place = useCallback((instances: THREE.InstancedMesh | null) => {
+    if (!instances || !trees) return
+    const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), quaternion = new THREE.Quaternion()
+    const scale = new THREE.Vector3(), colour = new THREE.Color()
+    for (let i = 0; i < count; i++) {
+      const size = trees[i * 4 + 3]
+      position.set(trees[i * 4], trees[i * 4 + 1] - .2, trees[i * 4 + 2])
+      quaternion.setFromAxisAngle(UP, i * 2.4)
+      scale.set(size, size * (.9 + .3 * ((i * 7) % 5) / 4), size)
+      instances.setMatrixAt(i, matrix.compose(position, quaternion, scale))
+      if (kind === 1) colour.set('#8f9a45')
+      else colour.set(WORLDS[kind].trees).offsetHSL(((i * 13) % 7 - 3) * .006, .05, .04)
+      instances.setColorAt(i, colour)
+    }
+    instances.instanceMatrix.needsUpdate = true
+    if (instances.instanceColor) instances.instanceColor.needsUpdate = true
+  }, [trees, count, kind])
+  if (!count) return null
+  return <instancedMesh ref={place} args={[geometry, material, count]} frustumCulled={false} />
+}
+
+// Advances the shared clock and the gusts, and reports how enclosed by trees the camera is.
+function Weather({ trees }: { trees: PlacedObject[] }) {
+  const { uniforms } = look()
+  const checked = useRef(0)
+  useFrame(({ clock, camera }) => {
+    const time = clock.elapsedTime
+    uniforms.uTime.value = time
+    // Three slow waves of different periods give gusts that never quite repeat.
+    const swell = .5 * Math.sin(time * .23) + .34 * Math.sin(time * .61 + 1.3) + .2 * Math.sin(time * 1.37)
+    const gust = Math.max(0, swell) ** 1.4
+    const wind = uniforms.uWind.value as THREE.Vector4
+    wind.w = gust
+    signals.wind.x = wind.x
+    signals.wind.z = wind.y
+    signals.wind.strength = wind.z
+    signals.wind.gust = gust
+    if (time - checked.current < .4) return
+    checked.current = time
+    let cover = 0
+    for (const tree of trees) {
+      const dx = tree.position.x - camera.position.x, dz = tree.position.z - camera.position.z
+      const near = dx * dx + dz * dz
+      if (near < 144 && camera.position.y - tree.position.y < 9) cover += 1 - near / 144
+    }
+    signals.shelter = Math.min(1, cover / 3.5)
+  })
+  return null
+}
 
 /**
- * Everything that stands on the terrain. Placement is seeded and reads the undeformed terrain, so the world is the
- * same on every visit. Phones get about a third of the objects.
+ * Everything that stands on the terrain. Placement is seeded and reads the undeformed terrain, so a world looks the
+ * same on every visit. Phones get about a quarter of the small plants.
  */
-export default function TerrainPopulation({ isMobile, getDeformOffset, animalsRef, carriedRef }: TerrainPopulationProps) {
+export default function TerrainPopulation({ trees, isMobile, getDeformOffset, revision, animalsRef, carriedRef }: TerrainPopulationProps) {
+  const { kind } = activeWorld()
+  const things = useMemo(() => population(isMobile), [isMobile])
+  const models = useMemo(() => ({
+    grass: grassTuft(), flower: flower(), reed: reed(), shrub: shrub(), rock: boulder(), log: log(),
+  }), [])
+  const paint = useMemo(() => {
+    const { uGrass, uMeadow, uRock, uRockAlt, uFloor } = look().uniforms
+    const tilt = new THREE.Euler()
+    // A tuft takes the colour the ground has under it, a little lighter, so grass reads as the ground's texture.
+    const step = (from: number, to: number, value: number) => THREE.MathUtils.smoothstep(value, from, to)
+    const grass: Write = (blade, out) => {
+      const { meadow, moisture, drainage } = blade.sample
+      const wet = Math.min(1, moisture * .8 + drainage * .54)
+      const size = .75 + .3 * blade.scale
+      out.scale.set(size, size * (.9 + moisture * .5), size)
+      out.color.copy(uFloor.value).lerp(uGrass.value, step(.1, .46, meadow + (1 - wet) * .24))
+        .lerp(uMeadow.value, step(.48, .8, meadow)).offsetHSL(0, .02, .015 + (blade.rotation % 1) * .03)
+    }
+    const flowers: Write = (bloom, out, index) => {
+      out.scale.setScalar(bloom.scale * 1.35)
+      out.color.set(FLOWERS[kind][(index * 7 + Math.floor(Math.abs(bloom.position.x) * .12)) % 4])
+    }
+    const reeds: Write = (_stalk, out) => {
+      out.color.copy(uGrass.value).lerp(uFloor.value, .3)
+    }
+    const shrubs: Write = (bush, out) => {
+      out.scale.set(bush.scale * 1.25, bush.scale * 1.05, bush.scale * 1.25)
+      out.color.copy(uFloor.value).lerp(uGrass.value, .35 + bush.sample.meadow * .4)
+      if (kind === 1) out.color.offsetHSL(-.02, -.08, .04)
+    }
+    const rocks: Write = (rock, out) => {
+      out.position.y += .12 * rock.scale
+      out.quaternion.setFromEuler(tilt.set(rock.rotation * .2, rock.rotation, rock.rotation * .13))
+      out.scale.set(rock.scale * 1.05, rock.scale * .72, rock.scale * .92)
+      out.color.copy(uRock.value).lerp(uRockAlt.value, rock.rotation % 1).offsetHSL(0, 0, .04)
+    }
+    const logs: Write = (trunk, out) => {
+      out.position.y += .12
+      out.scale.set(1.5 + trunk.scale * 1.3, 1 + trunk.scale * .2, 1 + trunk.scale * .2)
+    }
+    return { grass, flowers, reeds, shrubs, rocks, logs }
+  }, [kind])
+  const ground = { getDeformOffset, revision }
+
   return (
-    <group>
-      <PineTrees isMobile={isMobile} getDeformOffset={getDeformOffset} />
-      <Shrubs isMobile={isMobile} />
-      <Grass isMobile={isMobile} />
-      <Rocks isMobile={isMobile} />
-      <FallenLogs isMobile={isMobile} />
-      <Animals isMobile={isMobile} animalsRef={animalsRef} carriedRef={carriedRef} getDeformOffset={getDeformOffset} />
-    </group>
+    <>
+      <Weather trees={trees} />
+      <Trees trees={trees} {...ground} />
+      <FarTrees isMobile={isMobile} />
+      <Scatter {...ground} placements={things.grass} geometry={models.grass} sway={.16} part={.3} doubleSided overlay write={paint.grass} />
+      <Scatter {...ground} placements={things.flowers} geometry={models.flower} sway={.12} part={.28} doubleSided overlay write={paint.flowers} />
+      <Scatter {...ground} placements={things.reeds} geometry={models.reed} sway={.3} part={.5} doubleSided overlay write={paint.reeds} />
+      <Scatter {...ground} placements={things.shrubs} geometry={models.shrub} sway={.05} write={paint.shrubs} />
+      <Scatter {...ground} placements={things.rocks} geometry={models.rock} sway={0} write={paint.rocks} />
+      <Scatter {...ground} placements={things.logs} geometry={models.log} sway={0} write={paint.logs} />
+      <Landmarks {...ground} />
+      <Animals isMobile={isMobile} trees={trees} animalsRef={animalsRef} carriedRef={carriedRef} getDeformOffset={getDeformOffset} />
+    </>
   )
 }

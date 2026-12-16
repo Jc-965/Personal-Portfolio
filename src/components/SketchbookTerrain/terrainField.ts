@@ -1,51 +1,12 @@
-// CPU copy of the terrain field that shaders/terrainVertex.ts draws. Placement, walking, and the photo framing
-// sample it here. Coordinates are world x and z, heights are world units.
+// The baked form of a world: the height grid of the playable square, the rings of terrain around it, the far
+// trees on those rings, and the sunlight that reaches each grid vertex. Everything here is computed once per world
+// from the continuous shape in worldShape.ts, on the worker when one is available.
+import { clamp, cnoise, mulberry32, remapNoise, saturate, smoothstep } from './terrainNoise.ts'
+import { TERRAIN_HALF_SIZE, TERRAIN_WORLD_SIZE, createWorldField, type WorldField } from './worldShape.ts'
+import { WATER_LEVEL, type World } from './worlds.ts'
 
-/** Side length of the square terrain mesh, centred on the origin. */
-export const TERRAIN_WORLD_SIZE = 124
-export const TERRAIN_HALF_SIZE = TERRAIN_WORLD_SIZE * 0.5
-
-function mod289(x: number): number {
-  return x - Math.floor(x * (1.0 / 289.0)) * 289.0
-}
-
-function permute(x: number): number {
-  return mod289(((x * 34.0) + 1.0) * x)
-}
-
-function fade(t: number): number {
-  return t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
-}
-
-function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t
-}
-
-function dot2(ax: number, ay: number, bx: number, by: number): number {
-  return ax * bx + ay * by
-}
-
-export function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max)
-}
-
-function saturate(value: number): number {
-  return clamp(value, 0, 1)
-}
-
-function smoothstep(edge0: number, edge1: number, value: number): number {
-  const t = saturate((value - edge0) / (edge1 - edge0))
-  return t * t * (3 - 2 * t)
-}
-
-/** Maps noise from roughly [-1, 1] to [0, 1]. */
-export function remapNoise(value: number): number {
-  return value * 0.5 + 0.5
-}
-
-function ridgeNoise(value: number): number {
-  return 1 - Math.abs(value)
-}
+export { clamp, cnoise, remapNoise } from './terrainNoise.ts'
+export { TERRAIN_HALF_SIZE, TERRAIN_WORLD_SIZE } from './worldShape.ts'
 
 /** Every field except height is a 0..1 mask. */
 export interface TerrainSample {
@@ -58,218 +19,440 @@ export interface TerrainSample {
   forest: number
 }
 
-type TerrainCoreSample = Omit<TerrainSample, 'slope' | 'rocky' | 'forest'>
+// Four interleaved components per vertex, in the same row order as PlaneGeometry. The count is a multiple of
+// OCCLUSION_STRIDE, which lets bakeOcclusion work on a coarser lattice of the same vertices.
+export const TERRAIN_SEGMENTS = 144
+const N = TERRAIN_SEGMENTS
+const SIZE = N + 1
+const STRIDE = SIZE * 4
+const STEP = TERRAIN_WORLD_SIZE / N
+const HALF = TERRAIN_HALF_SIZE
 
-function sampleWaterFeatures(x: number, z: number) {
-  const creekAxis = x - z * 0.34
-  const creekBend = Math.sin(z * 0.09 - 0.7) * 5.8 + Math.sin(z * 0.024 + 1.7) * 2.6 + 0.8
-  const creekDistance = Math.abs(creekAxis - creekBend)
-  const creekMask = 1 - smoothstep(1.1, 9.4, creekDistance)
-  const creekDepth = creekMask * (2.4 + remapNoise(cnoise(x * 0.045 + 44.0, z * 0.045 - 27.0)) * 3.4)
+// Callers that pass no world get Cedar Lake with seed 0.
+const DEFAULT_WORLD: World = { kind: 0, seed: 0 }
+let defaultField: WorldField | undefined
+const scratch = [0, 0, 0, 0]
 
-  const tributaryAxis = x + z * 0.42
-  const tributaryBend = Math.sin(x * 0.058 + 1.2) * 4.4 + Math.sin(z * 0.031 - 0.6) * 2.2 - 6.0
-  const tributaryDistance = Math.abs(tributaryAxis - tributaryBend)
-  const tributaryMask = 1 - smoothstep(0.9, 7.2, tributaryDistance)
-  const tributaryDepth = tributaryMask * (1.4 + remapNoise(cnoise(x * 0.038 - 12.0, z * 0.038 + 35.0)) * 2.8)
-
-  const lakeDistance = Math.hypot((x - 11.5) * 0.74, (z - 17.5) * 1.02)
-  const lakeMask = 1 - smoothstep(5.2, 16.0, lakeDistance)
-  const lakeDepth = lakeMask * (3.6 + remapNoise(cnoise(x * 0.043 - 18.0, z * 0.043 + 29.0)) * 4.2)
-
-  const basinDistance = Math.hypot((x + 18.0) * 1.06, (z + 7.5) * 0.84)
-  const basinMask = 1 - smoothstep(4.6, 11.8, basinDistance)
-  const basinDepth = basinMask * (2.5 + remapNoise(cnoise(x * 0.04 + 22.0, z * 0.04 - 14.0)) * 3.4)
-
-  const gladeDistance = Math.hypot((x + 4.0) * 0.88, (z - 1.5) * 1.18)
-  const gladeMask = 1 - smoothstep(4.2, 11.6, gladeDistance)
-  const gladeDepth = gladeMask * (4.1 + remapNoise(cnoise(x * 0.046 + 18.0, z * 0.046 - 21.0)) * 3.8)
-
-  return {
-    creekMask: Math.max(creekMask, tributaryMask * 0.86),
-    pondMask: Math.max(lakeMask, basinMask * 0.9, gladeMask),
-    waterCarve: creekDepth + tributaryDepth + lakeDepth + basinDepth + gladeDepth,
-    waterBoost: Math.max(creekMask * 0.82, tributaryMask * 0.74, lakeMask, basinMask * 0.9, gladeMask * 0.96),
-  }
+function sampleDefault(x: number, z: number) {
+  defaultField ??= createWorldField(DEFAULT_WORLD)
+  defaultField.sample(x, z, scratch, 0)
+  return scratch
 }
 
-/**
- * Classic 2D Perlin noise, roughly in [-1, 1]. A scalar port of the GLSL `cnoise` in the vertex shader, so both
- * sides agree to float precision.
- */
-export function cnoise(px: number, py: number): number {
-  const pix = Math.floor(px)
-  const piy = Math.floor(py)
-  const pfx = px - pix
-  const pfy = py - piy
-
-  const ix0 = mod289(pix)
-  const ix1 = mod289(pix + 1)
-  const iy0 = mod289(piy)
-  const iy1 = mod289(piy + 1)
-
-  const i00 = permute(permute(ix0) + iy0)
-  const i10 = permute(permute(ix1) + iy0)
-  const i01 = permute(permute(ix0) + iy1)
-  const i11 = permute(permute(ix1) + iy1)
-
-  const gx = (n: number) => (n * (1.0 / 41.0)) % 1.0 * 2.0 - 1.0
-  const gy = (n: number) => Math.abs(gx(n)) - 0.5
-  const tx = (n: number) => Math.floor(gx(n) + 0.5)
-
-  const gx00 = gx(i00) - tx(i00)
-  const gy00 = gy(i00)
-  const gx10 = gx(i10) - tx(i10)
-  const gy10 = gy(i10)
-  const gx01 = gx(i01) - tx(i01)
-  const gy01 = gy(i01)
-  const gx11 = gx(i11) - tx(i11)
-  const gy11 = gy(i11)
-
-  const norm = (gxi: number, gyi: number) => {
-    const d = gxi * gxi + gyi * gyi
-    return 1.79284291400159 - 0.85373472095314 * d
+/** Sample a world's shape at every vertex of the playable grid. Rows run from -z to +z. */
+export function bakeGrid(field: WorldField) {
+  const data = new Float32Array(STRIDE * SIZE)
+  for (let row = 0; row < SIZE; row++) {
+    for (let col = 0; col < SIZE; col++) {
+      field.sample(col * STEP - HALF, row * STEP - HALF, data, row * STRIDE + col * 4)
+    }
   }
-
-  const n00g = norm(gx00, gy00)
-  const n10g = norm(gx10, gy10)
-  const n01g = norm(gx01, gy01)
-  const n11g = norm(gx11, gy11)
-
-  const n00 = dot2(gx00 * n00g, gy00 * n00g, pfx, pfy)
-  const n10 = dot2(gx10 * n10g, gy10 * n10g, pfx - 1, pfy)
-  const n01 = dot2(gx01 * n01g, gy01 * n01g, pfx, pfy - 1)
-  const n11 = dot2(gx11 * n11g, gy11 * n11g, pfx - 1, pfy - 1)
-
-  const fx = fade(pfx)
-  const fy = fade(pfy)
-  const nx0 = lerp(n00, n10, fx)
-  const nx1 = lerp(n01, n11, fx)
-  return 2.3 * lerp(nx0, nx1, fy)
+  return data
 }
 
-function fbm(x: number, z: number): number {
-  let value = 0
-  let amplitude = 1
-  let frequency = 1
-
-  for (let i = 0; i < 6; i += 1) {
-    value += amplitude * cnoise(x * frequency, z * frequency)
-    frequency *= 1.95
-    amplitude *= 0.5
-  }
-
-  return value
+export function bakeTerrain(world: World = DEFAULT_WORLD) {
+  return bakeGrid(createWorldField(world))
 }
 
-// Mirrors terrainSample() in the vertex shader term for term. Change both together.
-function sampleTerrainCore(x: number, z: number): TerrainCoreSample {
-  const primaryWarp = cnoise(x * 0.015 + 13.4, z * 0.015 - 7.2)
-  const secondaryWarp = cnoise(x * 0.029 - 4.6, z * 0.029 + 6.8)
-  const tertiaryWarp = cnoise(x * 0.027 + 8.2, z * 0.027 - 2.4)
-  const warpX = x + primaryWarp * 7.5 + secondaryWarp * 3.2
-  const warpZ = z + cnoise(x * 0.015 - 5.1, z * 0.015 + 11.3) * 7.5 + tertiaryWarp * 3.2
-  const radius = Math.hypot(x * 0.86, z * 0.94)
-
-  const continentalLift = remapNoise(fbm(warpX * 0.006 - 21.0, warpZ * 0.006 + 13.0)) * 4.8
-  const macro = fbm(warpX * 0.016, warpZ * 0.016) * 6.2
-  const broadRise = remapNoise(fbm(warpX * 0.009 - 10.0, warpZ * 0.009 + 6.5)) * 3.8
-  const ridgeField = Math.pow(saturate(ridgeNoise(cnoise(warpX * 0.027, warpZ * 0.027))), 1.78) * 3.6
-  const highlandMask = smoothstep(0.46, 0.84, remapNoise(cnoise(warpX * 0.018 - 16.0, warpZ * 0.018 + 9.0)))
-  const summitMask = smoothstep(0.48, 0.88, remapNoise(cnoise(warpX * 0.014 - 24.0, warpZ * 0.014 + 12.0)))
-  const edgeRise = smoothstep(16, 60, radius) * 3.5
-  const mountainBands = Math.pow(saturate(ridgeNoise(cnoise(warpX * 0.043 + 9.0, warpZ * 0.043 - 13.0))), 2.25)
-  const alpineRidges = Math.pow(saturate(ridgeNoise(cnoise(warpX * 0.062 - 11.0, warpZ * 0.062 + 19.0))), 3.0)
-  const mountainLift = mountainBands * (1.2 + highlandMask * 4.4 + edgeRise * 0.3 + summitMask * 2.0)
-  const peakLift = alpineRidges * (0.7 + summitMask * 5.3)
-  const basinShape = (1 - smoothstep(10, 42, Math.hypot(x * 0.88, z * 1.02))) * 1.4
-  const valleyMask = smoothstep(0.42, 0.82, remapNoise(cnoise(warpX * 0.018 + 7.0, warpZ * 0.018 - 22.0)))
-  const valleyCarve = valleyMask * remapNoise(cnoise(warpX * 0.05 - 3.0, warpZ * 0.05 + 16.0)) * 1.35
-  const drainageA = ridgeNoise(cnoise(warpX * 0.022 + 14.0, warpZ * 0.022 - 9.0))
-  const drainageB = ridgeNoise(cnoise(warpX * 0.031 - 17.0, warpZ * 0.039 + 6.0))
-  const drainage = Math.pow(saturate(drainageA * 0.68 + drainageB * 0.32 - 0.15), 2.0)
-  const channelCarve = drainage * (1.5 + remapNoise(cnoise(warpX * 0.048, warpZ * 0.048)) * 1.25)
-  const waterFeatures = sampleWaterFeatures(x, z)
-  const foothill = remapNoise(cnoise(warpX * 0.045 + 1.8, warpZ * 0.045 - 0.6)) * 2.5
-  const plateauMask = smoothstep(0.48, 0.86, remapNoise(cnoise(warpX * 0.02 - 12.0, warpZ * 0.02 + 4.0)))
-  const plateau = plateauMask * 1.5
-  const mesaMask = smoothstep(0.58, 0.88, remapNoise(cnoise(warpX * 0.013 + 25.0, warpZ * 0.013 - 18.0)))
-  const mesa = mesaMask * smoothstep(-0.15, 0.6, cnoise(warpX * 0.024 - 9.0, warpZ * 0.024 + 14.0)) * 2.6
-  const detail =
-    cnoise(warpX * 0.1, warpZ * 0.1) * 0.9 +
-    cnoise(warpX * 0.23, warpZ * 0.23) * 0.35 +
-    cnoise(warpX * 0.42 - 7.0, warpZ * 0.42 + 4.0) * 0.12
-  const height =
-    macro * 0.82 +
-    continentalLift +
-    broadRise +
-    ridgeField +
-    foothill +
-    plateau +
-    mesa +
-    edgeRise +
-    mountainLift -
-    valleyCarve +
-    peakLift -
-    basinShape -
-    channelCarve -
-    waterFeatures.waterCarve +
-    detail
-  const normalizedHeight = saturate((height + 6.5) / 28.0)
-  const moistureNoise = remapNoise(fbm(warpX * 0.018 + 28.0, warpZ * 0.018 - 18.0))
-  const moisture = saturate(
-    0.34 +
-    drainage * 0.54 +
-    moistureNoise * 0.34 -
-    normalizedHeight * 0.18 +
-    highlandMask * 0.06 +
-    valleyMask * 0.08 +
-    waterFeatures.waterBoost * 0.42,
-  )
-  const meadowNoise = remapNoise(cnoise(warpX * 0.024 - 14.0, warpZ * 0.024 + 3.0))
-  const waterDrainage = Math.max(drainage, waterFeatures.creekMask * 0.96 + waterFeatures.pondMask * 0.58)
-  const meadow = saturate((meadowNoise - 0.42) * 2.0) * saturate(
-    1 - waterDrainage * 0.7 - highlandMask * 0.44 - mesaMask * 0.22 - waterFeatures.pondMask * 0.58,
-  )
-
-  return {
-    height,
-    moisture,
-    drainage: saturate(waterDrainage),
-    meadow,
-  }
+// Match the two triangles of each mesh cell, including the last row and column.
+export function sampleGrid(data: Float32Array, x: number, z: number, channel = 0) {
+  const u = clamp((x + TERRAIN_HALF_SIZE) * TERRAIN_SEGMENTS / TERRAIN_WORLD_SIZE, 0, TERRAIN_SEGMENTS)
+  const v = clamp((z + TERRAIN_HALF_SIZE) * TERRAIN_SEGMENTS / TERRAIN_WORLD_SIZE, 0, TERRAIN_SEGMENTS)
+  const col = Math.min(Math.floor(u), TERRAIN_SEGMENTS - 1)
+  const row = Math.min(Math.floor(v), TERRAIN_SEGMENTS - 1)
+  const i = row * STRIDE + col * 4 + channel
+  const dx = u - col, dz = v - row
+  if (dx + dz <= 1) return data[i] * (1 - dx - dz) + data[i + 4] * dx + data[i + STRIDE] * dz
+  return data[i + STRIDE + 4] * (dx + dz - 1) + data[i + 4] * (1 - dz) + data[i + STRIDE] * (1 - dx)
 }
 
 // Rise over run from central differences.
-function sampleTerrainSlope(x: number, z: number): number {
+function sampleTerrainSlope(x: number, z: number, grid?: Float32Array): number {
   const epsilon = 1.3
-  const dx = getTerrainHeight(x + epsilon, z) - getTerrainHeight(x - epsilon, z)
-  const dz = getTerrainHeight(x, z + epsilon) - getTerrainHeight(x, z - epsilon)
+  const dx = getTerrainHeight(x + epsilon, z, grid) - getTerrainHeight(x - epsilon, z, grid)
+  const dz = getTerrainHeight(x, z + epsilon, grid) - getTerrainHeight(x, z - epsilon, grid)
   return Math.hypot(dx, dz) / (epsilon * 2)
 }
 
-export function getTerrainHeight(x: number, z: number): number {
-  return sampleTerrainCore(x, z).height
+/** Height from a baked grid. Without a grid, the shape of the default world is evaluated directly. */
+export function getTerrainHeight(x: number, z: number, grid?: Float32Array): number {
+  return grid ? sampleGrid(grid, x, z) : sampleDefault(x, z)[0]
 }
 
 /** Height plus the surface attributes that decide where plants, rocks, and animals are placed. */
-export function getTerrainSample(x: number, z: number): TerrainSample {
-  const core = sampleTerrainCore(x, z)
+export function getTerrainSample(x: number, z: number, grid?: Float32Array): TerrainSample {
+  let height: number, moisture: number, drainage: number, meadow: number
+  if (grid) {
+    height = sampleGrid(grid, x, z)
+    moisture = sampleGrid(grid, x, z, 1)
+    drainage = sampleGrid(grid, x, z, 2)
+    meadow = sampleGrid(grid, x, z, 3)
+  } else {
+    [height, moisture, drainage, meadow] = sampleDefault(x, z)
+  }
   const water = saturate(
-    (1 - smoothstep(-2.2, 0.9, core.height)) * smoothstep(0.28, 0.64, core.moisture + core.drainage * 0.28),
+    (1 - smoothstep(-2.2, 0.9, height)) * smoothstep(0.28, 0.64, moisture + drainage * 0.28),
   )
-  const slope = saturate(sampleTerrainSlope(x, z) * 0.94)
-  const meadow = core.meadow * (1 - water * 0.8)
-  const rocky = saturate(slope * 1.16 + smoothstep(5.5, 15.8, core.height) * 0.42 - core.moisture * 0.24 - water * 0.26)
+  const slope = saturate(sampleTerrainSlope(x, z, grid) * 0.94)
+  const openMeadow = meadow * (1 - water * 0.8)
+  const rocky = saturate(slope * 1.16 + smoothstep(5.5, 15.8, height) * 0.42 - moisture * 0.24 - water * 0.26)
   const forest = saturate(
-    0.58 + core.moisture * 0.5 - meadow * 0.34 - rocky * 0.58 - smoothstep(11.0, 16.0, core.height) * 0.32 - water * 1.02,
+    0.58 + moisture * 0.5 - openMeadow * 0.34 - rocky * 0.58 - smoothstep(11.0, 16.0, height) * 0.32 - water * 1.02,
   )
 
-  return {
-    ...core,
-    meadow,
-    slope,
-    rocky,
-    forest,
+  return { height, moisture, drainage, meadow: openMeadow, slope, rocky, forest }
+}
+
+/** How strongly a spot favours trees. The pines grow where this is high, and the tree perch looks for the same. */
+export function forestDensity(sample: TerrainSample, x: number, z: number) {
+  return sample.forest * 0.72 + remapNoise(cnoise(x * 0.045 + 14.0, z * 0.045 - 3.0)) * 0.38 - sample.slope * 0.42
+}
+
+// Centred differences on the baked grid. Store the slopes in world X/Z so
+// the vertex shader can add the brush slope before lighting the surface.
+export function terrainSlopes(field: Float32Array) {
+  const size = TERRAIN_SEGMENTS + 1
+  const slopes = new Float32Array(size * size * 2)
+  const step = TERRAIN_WORLD_SIZE / TERRAIN_SEGMENTS
+  for (let row = 0; row < size; row++) {
+    for (let col = 0; col < size; col++) {
+      const i = row * size + col
+      const left = col > 0 ? i - 1 : i
+      const right = col + 1 < size ? i + 1 : i
+      const up = row > 0 ? i - size : i
+      const down = row + 1 < size ? i + size : i
+      slopes[i * 2] = (field[right * 4] - field[left * 4]) / ((right - left) * step)
+      slopes[i * 2 + 1] = (field[down * 4] - field[up * 4]) / ((down - up) * step / size)
+    }
   }
+  return slopes
+}
+
+/** The terrain around the playable square, as rings of vertices that fan out from its edge. */
+export interface OuterTerrain {
+  /** xyz per vertex, ring by ring outward. Ring 0 is the edge of the grid. */
+  positions: Float32Array
+  /** Height, moisture, drainage, and meadow per vertex. */
+  field: Float32Array
+  indices: Uint32Array
+  /** Vertices per ring, 4 * TERRAIN_SEGMENTS. */
+  ringSize: number
+  rings: number
+  /** x, y, z, and scale per far tree, nearest to the origin first. */
+  trees: Float32Array
+}
+
+const RING_SIZE = 4 * N
+/** How far the last ring is pushed out from the edge of the square. */
+export const OUTER_REACH = 290
+
+/**
+ * Distance of each ring from the edge of the square. The first step matches the grid spacing, the steps grow by a
+ * sixth each ring, and they level off at about eighteen units so the far peaks keep their shape.
+ */
+export const RING_DISTANCES = (() => {
+  const distances = [0]
+  for (let k = 0; distances[k] < OUTER_REACH - 9; k++) distances.push(distances[k] + Math.min(STEP * 1.17 ** k, 18))
+  const scale = OUTER_REACH / distances[distances.length - 1]
+  return distances.map(distance => distance * scale)
+})()
+const RINGS = RING_DISTANCES.length
+
+// The ring that starts at or before each whole distance, so a lookup does not search the list.
+const RING_AT = new Uint8Array(OUTER_REACH + 1)
+for (let d = 0, k = 0; d <= OUTER_REACH; d++) {
+  while (k < RINGS - 2 && RING_DISTANCES[k + 1] <= d) k++
+  RING_AT[d] = k
+}
+
+/**
+ * Build the rings from a world's shape. Vertex i of every ring lies on the line from the origin through
+ * perimeter vertex i, and the perimeter runs along the -z edge toward +x, then down the +x edge, back along the
+ * +z edge, and up the -x edge. Ring 0 copies the grid's own edge, so the two meshes share those vertices.
+ */
+export function bakeOuterTerrain(field: WorldField, grid: Float32Array): OuterTerrain {
+  const positions = new Float32Array(RING_SIZE * RINGS * 3)
+  const data = new Float32Array(RING_SIZE * RINGS * 4)
+  const indices = new Uint32Array(RING_SIZE * (RINGS - 1) * 6)
+  for (let i = 0; i < RING_SIZE; i++) {
+    const j = i % N
+    const t = HALF * (2 * j / N - 1)
+    const side = Math.floor(i / N)
+    const x = [t, HALF, -t, -HALF][side]
+    const z = [-HALF, t, HALF, -t][side]
+    const col = [j, N, N - j, 0][side]
+    const row = [0, j, N, N - j][side]
+    const reach = Math.hypot(x, z)
+    for (let ring = 0; ring < RINGS; ring++) {
+      const v = ring * RING_SIZE + i
+      const scale = 1 + RING_DISTANCES[ring] / reach
+      if (ring === 0) data.set(grid.subarray(row * STRIDE + col * 4, row * STRIDE + col * 4 + 4), v * 4)
+      else field.sample(x * scale, z * scale, data, v * 4)
+      positions[v * 3] = x * scale
+      positions[v * 3 + 1] = data[v * 4]
+      positions[v * 3 + 2] = z * scale
+      if (ring) {
+        const a = v - RING_SIZE
+        const b = a - i + (i + 1) % RING_SIZE
+        indices.set([a, b, a + RING_SIZE, b, b + RING_SIZE, a + RING_SIZE], (a * 6))
+      }
+    }
+  }
+  return { positions, field: data, indices, ringSize: RING_SIZE, rings: RINGS, trees: new Float32Array(0) }
+}
+
+// outerCell leaves the cell that holds a point here: the two perimeter indices, the inner ring, and the weights.
+let cellA = 0
+let cellB = 0
+let cellRing = 0
+let cellAcross = 0
+let cellOut = 0
+
+/** Find the ring cell that holds a point outside the square. Returns false inside the square. */
+function outerCell(x: number, z: number) {
+  const ax = Math.abs(x)
+  const az = Math.abs(z)
+  const reach = Math.max(ax, az)
+  if (reach <= HALF) return false
+  const px = x * HALF / reach
+  const pz = z * HALF / reach
+  const along = az >= ax
+    ? (z < 0 ? (px + HALF) / STEP : 2 * N + (HALF - px) / STEP)
+    : (x > 0 ? N + (pz + HALF) / STEP : 3 * N + (HALF - pz) / STEP)
+  const whole = Math.floor(along)
+  cellA = whole % RING_SIZE
+  cellB = (whole + 1) % RING_SIZE
+  cellAcross = along - whole
+  const distance = Math.min(Math.hypot(px, pz) * (reach / HALF - 1), OUTER_REACH)
+  let ring = RING_AT[distance | 0]
+  while (ring < RINGS - 2 && RING_DISTANCES[ring + 1] <= distance) ring++
+  cellRing = ring
+  cellOut = (distance - RING_DISTANCES[ring]) / (RING_DISTANCES[ring + 1] - RING_DISTANCES[ring])
+  return true
+}
+
+function cellValue(data: Float32Array, stride: number, offset: number) {
+  const near = cellRing * RING_SIZE
+  const far = near + RING_SIZE
+  const inner = data[(near + cellA) * stride + offset] * (1 - cellAcross) + data[(near + cellB) * stride + offset] * cellAcross
+  const outer = data[(far + cellA) * stride + offset] * (1 - cellAcross) + data[(far + cellB) * stride + offset] * cellAcross
+  return inner + (outer - inner) * cellOut
+}
+
+/**
+ * Height of the outer terrain at a point outside the square, interpolated on the rings. Points beyond the last
+ * ring take its height. Returns undefined inside the square, where the grid has the height.
+ */
+export function outerHeight(outer: OuterTerrain, x: number, z: number) {
+  return outerCell(x, z) ? cellValue(outer.positions, 3, 1) : undefined
+}
+
+/** bakeOcclusion marches a ray from every vertex whose row and column are multiples of this. */
+const OCCLUSION_STRIDE = 4
+// A shadow ray starts this far above the surface, so a slope does not shade itself.
+const SHADE_LIFT = .12
+// A blocker darkens a vertex in proportion to how far it stands above the ray. Full shadow takes this much
+// height at the vertex and more with distance, which widens the edge of a far shadow.
+const SHADE_SOFT = .45
+const SHADE_SPREAD = .02
+const heights = new Float32Array(SIZE * SIZE)
+
+/**
+ * Sunlight on every grid vertex: 1 is fully lit and 0 is fully shadowed by the terrain inside the square. Each
+ * vertex marches toward the sun with growing steps and stops when the ray clears the highest ground, leaves the
+ * square, or is fully blocked.
+ *
+ * @param heightAt Terrain height at a world position. It is called once per grid vertex.
+ * @param sun Unit vector from the ground toward the sun.
+ * @param occlusion Sunlight left by the terrain outside the square, from `bakeOcclusion`. The result is the
+ *   smaller of the two values.
+ * @param out Receives the result. A new array is made when it is omitted.
+ */
+export function bakeShade(
+  heightAt: (x: number, z: number) => number,
+  sun: readonly [number, number, number],
+  occlusion?: Float32Array,
+  out = new Float32Array(SIZE * SIZE),
+) {
+  let top = -Infinity
+  for (let row = 0, i = 0; row < SIZE; row++) {
+    for (let col = 0; col < SIZE; col++, i++) {
+      const height = heightAt(col * STEP - HALF, row * STEP - HALF)
+      heights[i] = height
+      if (height > top) top = height
+    }
+  }
+  const flat = Math.hypot(sun[0], sun[2])
+  // A sun straight overhead casts no terrain shadow, and a sun below the horizon lights nothing.
+  if (sun[1] <= 0 || flat < 1e-6) {
+    for (let i = 0; i < out.length; i++) out[i] = sun[1] > 0 ? occlusion?.[i] ?? 1 : 0
+    return out
+  }
+  // Columns and rows crossed, and height gained, per world unit travelled toward the sun.
+  const du = sun[0] / flat / STEP
+  const dv = sun[2] / flat / STEP
+  const rise = sun[1] / flat
+  for (let row = 0, i = 0; row < SIZE; row++) {
+    for (let col = 0; col < SIZE; col++, i++) {
+      let light = occlusion ? occlusion[i] : 1
+      if (light > 0) {
+        const base = heights[i] + SHADE_LIFT
+        let block = 0
+        for (let t = 1; ; t = t * 1.045 + .9) {
+          const y = base + t * rise
+          if (y > top) break
+          const u = col + du * t
+          const v = row + dv * t
+          if (u < 0 || v < 0 || u > N || v > N) break
+          const c = u < N ? u | 0 : N - 1
+          const r = v < N ? v | 0 : N - 1
+          const k = r * SIZE + c
+          const fu = u - c
+          const near = heights[k] + (heights[k + 1] - heights[k]) * fu
+          const far = heights[k + SIZE] + (heights[k + SIZE + 1] - heights[k + SIZE]) * fu
+          const over = (near + (far - near) * (v - r) - y) / (SHADE_SOFT + t * SHADE_SPREAD)
+          if (over > block) {
+            block = over
+            if (block >= 1) break
+          }
+        }
+        if (block > 0) light = Math.min(light, 1 - smoothstep(0, 1, block))
+      }
+      out[i] = light
+    }
+  }
+  return out
+}
+
+/**
+ * Sunlight on every grid vertex after the terrain outside the square has cast its shadows, on the same 0..1 scale
+ * as `bakeShade`. The grid itself casts nothing here, so the result stays valid while the visitor sculpts.
+ *
+ * A far range casts a shadow with a wide, soft edge, so the rays are marched from every fourth vertex of every
+ * fourth row and the vertices between are interpolated.
+ */
+export function bakeOcclusion(outer: OuterTerrain, grid: Float32Array, sun: readonly [number, number, number]) {
+  const out = new Float32Array(SIZE * SIZE).fill(1)
+  const flat = Math.hypot(sun[0], sun[2])
+  if (sun[1] <= 0 || flat < 1e-6) return sun[1] > 0 ? out : out.fill(0)
+  const dx = sun[0] / flat
+  const dz = sun[2] / flat
+  const rise = sun[1] / flat
+  let top = -Infinity
+  for (let v = RING_SIZE; v < RING_SIZE * RINGS; v++) top = Math.max(top, outer.positions[v * 3 + 1])
+  for (let row = 0; row < SIZE; row += OCCLUSION_STRIDE) {
+    for (let col = 0; col < SIZE; col += OCCLUSION_STRIDE) {
+      const i = row * SIZE + col
+      const x = col * STEP - HALF
+      const z = row * STEP - HALF
+      const base = grid[i * 4] + SHADE_LIFT
+      // Distance along the ray to the edge of the square.
+      const exit = Math.min(
+        dx > 0 ? (HALF - x) / dx : dx < 0 ? (-HALF - x) / dx : Infinity,
+        dz > 0 ? (HALF - z) / dz : dz < 0 ? (-HALF - z) / dz : Infinity,
+      )
+      let block = 0
+      for (let s = .6; ; s = s * 1.06 + 1.2) {
+        const t = exit + s
+        const y = base + t * rise
+        if (y > top) break
+        const px = x + dx * t
+        const pz = z + dz * t
+        if (!outerCell(px, pz)) continue
+        const over = (cellValue(outer.positions, 3, 1) - y) / (SHADE_SOFT + t * SHADE_SPREAD)
+        if (over > block) {
+          block = over
+          if (block >= 1) break
+        }
+        if (cellRing === RINGS - 2 && cellOut >= 1) break
+      }
+      if (block > 0) out[i] = 1 - smoothstep(0, 1, block)
+    }
+  }
+  // Fill the columns between the marched ones, then the rows between the marched rows.
+  for (let row = 0; row < SIZE; row += OCCLUSION_STRIDE) {
+    for (let col = 0; col < SIZE; col++) {
+      const part = col % OCCLUSION_STRIDE
+      if (!part) continue
+      const from = row * SIZE + col - part
+      out[row * SIZE + col] = out[from] + (out[from + OCCLUSION_STRIDE] - out[from]) * part / OCCLUSION_STRIDE
+    }
+  }
+  for (let row = 0; row < SIZE; row++) {
+    const part = row % OCCLUSION_STRIDE
+    if (!part) continue
+    for (let col = 0; col < SIZE; col++) {
+      const from = (row - part) * SIZE + col
+      out[row * SIZE + col] = out[from] + (out[from + OCCLUSION_STRIDE * SIZE] - out[from]) * part / OCCLUSION_STRIDE
+    }
+  }
+  return out
+}
+
+/** The most far trees a world carries. A phone can draw a prefix of the list, which holds the nearest trees. */
+export const FAR_TREE_LIMIT = 900
+// Per kind: how many trees, how likely a suitable spot grows one, and the height where the trees stop.
+const FAR_FOREST = [
+  { count: 900, density: 1, treeLine: 27 },
+  { count: 210, density: .3, treeLine: 13 },
+  { count: 500, density: .8, treeLine: 16 },
+]
+/** Far trees grow within this distance of the edge of the square. */
+const FAR_TREE_REACH = 72
+
+/**
+ * Scatter trees over the outer terrain near the square: above the water, off the steep faces, and below the tree
+ * line of the world's kind. Returns x, y, z, and scale per tree, sorted nearest to the origin first.
+ */
+export function scatterFarTrees(world: World, outer: OuterTerrain) {
+  const forest = FAR_FOREST[world.kind] ?? FAR_FOREST[0]
+  const rng = mulberry32(Math.imul(world.seed | 0, 0x2545f491) ^ (world.kind + 11))
+  // One tree per three-unit cell keeps crowns from stacking.
+  const cells = Math.ceil((TERRAIN_WORLD_SIZE + 2 * FAR_TREE_REACH + 2) / 3)
+  const taken = new Uint8Array(cells * cells)
+  const found: number[][] = []
+  const count = Math.min(forest.count, FAR_TREE_LIMIT)
+  for (let tries = count * 9; tries > 0 && found.length < count; tries--) {
+    // Pick a point on the perimeter, then a distance out that is weighted toward the wider far end of the band.
+    const edge = rng() * RING_SIZE
+    const j = edge % N
+    const t = HALF * (2 * j / N - 1)
+    const side = Math.floor(edge / N)
+    const px = [t, HALF, -t, -HALF][side]
+    const pz = [-HALF, t, HALF, -t][side]
+    const reach = Math.hypot(px, pz)
+    const distance = Math.sqrt(rng() * ((reach + FAR_TREE_REACH) ** 2 - (reach + 1.5) ** 2) + (reach + 1.5) ** 2) - reach
+    const x = px * (1 + distance / reach)
+    const z = pz * (1 + distance / reach)
+    const roll = rng()
+    const size = rng()
+    if (!outerCell(x, z)) continue
+    const y = cellValue(outer.positions, 3, 1)
+    if (y < WATER_LEVEL + .5 || y > forest.treeLine) continue
+
+    // Slope from the four corners of the ring cell.
+    const p = outer.positions
+    const near = cellRing * RING_SIZE
+    const far = near + RING_SIZE
+    const a = p[(near + cellA) * 3 + 1], b = p[(near + cellB) * 3 + 1]
+    const c = p[(far + cellA) * 3 + 1], d = p[(far + cellB) * 3 + 1]
+    const outward = ((c + d) - (a + b)) / 2 / (RING_DISTANCES[cellRing + 1] - RING_DISTANCES[cellRing])
+    const sideways = ((b + d) - (a + c)) / 2 / Math.hypot(
+      p[(far + cellB) * 3] - p[(far + cellA) * 3], p[(far + cellB) * 3 + 2] - p[(far + cellA) * 3 + 2])
+    const slope = Math.hypot(outward, sideways)
+    if (slope > .85) continue
+
+    const moisture = cellValue(outer.field, 4, 1)
+    const drainage = cellValue(outer.field, 4, 2)
+    const meadow = cellValue(outer.field, 4, 3)
+    const cover = forest.density * (.5 + moisture * .7 - meadow * .55 - drainage * .5 - slope * .35)
+      * (1 - smoothstep(forest.treeLine - 6, forest.treeLine, y))
+    if (roll > cover) continue
+    const cell = Math.floor((z + cells * 1.5) / 3) * cells + Math.floor((x + cells * 1.5) / 3)
+    if (taken[cell]) continue
+    taken[cell] = 1
+    found.push([x, y, z, .9 + size * .9])
+  }
+  found.sort((m, n) => (m[0] * m[0] + m[2] * m[2]) - (n[0] * n[0] + n[2] * n[2]))
+  return new Float32Array(found.flat())
 }

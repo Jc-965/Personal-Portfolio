@@ -1,0 +1,29 @@
+/* The first-visit question about sound: a small paper card over the dimmed valley. */
+.sound-ask-scrim { position: absolute; inset: 0; cursor: default; }
+.sound-ask {
+  position: relative;
+  width: min(420px, 100%);
+  padding: 26px 28px 20px;
+  background: var(--sheet);
+  border-radius: 10px 12px 15px 9px;
+  box-shadow: 0 2px #bcad8d, 0 4px #fff7de, 0 6px #bcad8d,
+              0 4px 0 7px #315649, 0 6px 0 8px #173a32, 0 22px 48px #101b1470;
+  rotate: .5deg;
+  text-align: center;
+  animation: sketch-arrive .28s ease-out;
+}
+.sound-ask h2 { margin: 0; color: var(--pine); font: 700 clamp(34px, 6vw, 44px)/1.05 var(--hand); text-wrap: balance; }
+.sound-ask p { margin: 10px 0 18px; text-wrap: balance; }
+.sound-ask__answers { display: grid; gap: 8px; }
+.sketchbook-overlay .sound-ask__answers .sketch-btn { width: 100%; min-height: 46px; }
+/* A light wash under the two quieter answers, so all three read as buttons on the paper. */
+.sound-ask__answers .sketch-btn:not(.sketch-btn--active)::before { background-color: #edbc6938; }
+.sound-ask .sound-ask__note { margin: 14px 0 0; font-size: 15px; color: #56645a; }
+
+/* Reduced motion keeps the fade of the backdrop and drops the card's slide. */
+@media (prefers-reduced-motion: reduce) {
+  .sound-ask { animation: none; }
+}
+@media (max-width: 520px) {
+  .sound-ask { padding: 22px 18px 18px; rotate: none; }
+}

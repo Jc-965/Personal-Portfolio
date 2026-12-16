@@ -19,7 +19,10 @@ import { storageGet, storageSet } from './utils/safeStorage'
 import { whenIdle } from './utils/whenIdle'
 import { JOURNEYS, ROLE_JOURNEYS, journeyAt } from './components/stage/route'
 
-const SketchbookOverlay = lazy(() => import('./components/SketchbookTerrain/SketchbookOverlay'))
+type SketchbookOverlayComponent = typeof import('./components/SketchbookTerrain/SketchbookOverlay').default
+const loadSketchbook = () => import('./components/SketchbookTerrain/SketchbookOverlay')
+// Fetch the overlay's chunk when the pointer or the focus reaches the entrance, so a click opens it at once.
+const warmSketchbook = () => { loadSketchbook().catch(() => {}) }
 // The chunk carries GSAP (about 30 KB gzip). DeferredTargetCursor decides when it is requested.
 const TargetCursor = lazy(() => import('./components/TargetCursor'))
 // Lenis smooth scrolling and the page's scroll signal. Lazy, so Lenis stays out
@@ -39,7 +42,7 @@ const ANALYTICS_ENABLED = !['localhost', '127.0.0.1'].includes(window.location.h
 
 const SKETCHBOOK_VISITED_KEY = 'sketchbook-visited'
 /** Length of the page's return animation in sketchbook.css, in ms. */
-const SKETCHBOOK_RETURN_MS = 900
+const SKETCHBOOK_RETURN_MS = 270
 const KONAMI_CODE = [
   'ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown',
   'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a',
@@ -132,21 +135,27 @@ function useRootClass(name: string, on: boolean) {
  */
 type SketchbookPhase = 'closed' | 'open' | 'exiting' | 'returning'
 
-/** State of the hidden sketchbook. The Konami code is its only entry point. */
+/** State of the hidden sketchbook. */
 function useSketchbook() {
   const [phase, setPhase] = useState<SketchbookPhase>('closed')
   const [hasSeen, setHasSeen] = useState(() => storageGet(SKETCHBOOK_VISITED_KEY) === '1')
   const [showTutorial, setShowTutorial] = useState(false)
+  // The overlay's component, once its chunk has loaded. It is kept in state and not behind React.lazy, because
+  // React holds back a suspended boundary's content for up to 300 ms after its fallback shows.
+  const [Overlay, setOverlay] = useState<SketchbookOverlayComponent | null>(null)
 
   const open = useCallback(() => {
+    if (phase !== 'closed') return
     // The first visit shows the tutorial. Another tab may have made that visit, so storage is read again.
     const seen = hasSeen || storageGet(SKETCHBOOK_VISITED_KEY) === '1'
     setShowTutorial(shouldForceSketchbookTutorial() || !seen)
+    setPhase('open')
+    loadSketchbook().then(module => setOverlay(() => module.default), () => setPhase('closed'))
+  }, [hasSeen, phase])
+  const onEntered = useCallback(() => {
     setHasSeen(true)
     storageSet(SKETCHBOOK_VISITED_KEY, '1')
-    // An overlay that is already exiting finishes its exit.
-    setPhase((current) => (current === 'exiting' ? current : 'open'))
-  }, [hasSeen])
+  }, [])
   const close = useCallback(() => setPhase((current) => (current === 'open' ? 'exiting' : current)), [])
   const finishExit = useCallback(() => setPhase('returning'), [])
 
@@ -173,11 +182,10 @@ function useSketchbook() {
   }, [open])
 
   useRootClass('sketchbook-seen', hasSeen)
-  // sketchbook-returning runs the page's return animation (sketchbook.css). It is set from the start of the exit
-  // because Background resumes drawing when it appears, which must be before the overlay's sheet begins to lift.
-  useRootClass('sketchbook-returning', phase === 'exiting' || phase === 'returning')
+  // Wake the page only after the last sketchbook frame has gone.
+  useRootClass('sketchbook-returning', phase === 'returning')
 
-  return { phase, showTutorial, close, finishExit }
+  return { phase, open, onEntered, showTutorial, close, finishExit, Overlay }
 }
 
 function App() {
@@ -209,7 +217,7 @@ function App() {
           <Navbar />
           <ScrollRail />
           <main id="main-content">
-            <Hero />
+            <Hero onOpenSketchbook={sketchbook.open} onNearSketchbook={warmSketchbook} />
             <SectionBoundary label="Journey">
               <LazySection id="journey" className="section journey" component={Journey} margin="1600px 0px" eager={!!roleOnLoad} />
             </SectionBoundary>
@@ -220,7 +228,7 @@ function App() {
               <section id="life" className="section beyond"><BeyondBuild /></section>
             </SectionBoundary>
             <SectionBoundary label="Toolkit">
-              <section id="skills" className="section toolkit"><Toolkit /></section>
+              <section id="skills" className="section toolkit"><Toolkit onOpenSketchbook={sketchbook.open} /></section>
             </SectionBoundary>
             <SectionBoundary label="Constellation">
               <LazySection id="constellation" className="section constellation-section" component={Constellation} margin="1200px 0px" crawlerEager={false} />
@@ -229,10 +237,11 @@ function App() {
           <Footer />
         </m.div>
 
-        {(sketchbook.phase === 'open' || sketchbook.phase === 'exiting') && (
+        {sketchbook.Overlay && (sketchbook.phase === 'open' || sketchbook.phase === 'exiting') && (
           <ErrorBoundary label="Sketchbook">
             <Suspense fallback={null}>
-              <SketchbookOverlay
+              <sketchbook.Overlay
+                onEntered={sketchbook.onEntered}
                 onClose={sketchbook.close}
                 isExiting={sketchbook.phase === 'exiting'}
                 onExitAnimationDone={sketchbook.finishExit}

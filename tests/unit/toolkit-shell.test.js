@@ -24,3 +24,13 @@ test('grep finds tools across directories and unknown commands fail like zsh', (
   assert.equal(runCommand('clear', groups, profile), 'clear')
   assert.deepEqual(runCommand('   ', groups, profile), [])
 })
+
+test('the sketchbook is hidden until the visitor asks for dotfiles', () => {
+  for (const option of ['-a', '-la', '-al', '--all']) {
+    assert.deepEqual(runCommand('ls ' + option, groups, profile)[1], { kind: 'hidden' })
+  }
+  for (const command of ['cd .sketchbook/', 'open .sketchbook', 'cd ~/skills/.sketchbook', 'sketchbook']) {
+    assert.equal(runCommand(command, groups, profile), 'sketchbook')
+  }
+  assert.equal(runCommand('cd .sketchbook2', groups, profile)[0].tone, 'error')
+})
