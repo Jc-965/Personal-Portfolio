@@ -3,86 +3,149 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { terrainVertexShader } from './shaders/terrainVertex'
 import { terrainFragmentShader } from './shaders/terrainFragment'
-import { TERRAIN_WORLD_SIZE } from './terrainField.ts'
-import { DEFORM_WORLD_STRENGTH, type BrushMode } from './terrainDeformation.ts'
+import type { PlacedObject } from './placement.ts'
+import { activeWorld, groundHeight, outerOcclusion, terrainGrid, terrainShade } from './terrainCache.ts'
+import { look } from './look.ts'
+import { population } from './population.ts'
+import { castShadows } from './vegetation.ts'
+import { hitTerrain } from './terrainRay.ts'
+import type { TerrainHeightSampler } from './sketchbookCamera.ts'
+import { TERRAIN_WORLD_SIZE, TERRAIN_SEGMENTS, bakeShade, terrainSlopes } from './terrainField.ts'
+import { BRUSH_UNIT, DEFORM_WORLD_STRENGTH, brushCells, type BrushMode } from './terrainDeformation.ts'
 import type { TerrainDeformation } from './useTerrainDeformation'
 import type { PointerState } from './useSketchbookInput'
+import { signals } from './worldSignals.ts'
 
-const TERRAIN_SEGMENTS = 148
+/** A held key that changes what the brush does for the length of a stroke. */
+export type BrushModifier = 'smooth' | 'invert'
+
 /** Shortest time between two brush stamps, in seconds. */
 const BRUSH_INTERVAL = 0.016
 
 interface TerrainProps {
+  focus: RefObject<THREE.Vector3 | THREE.Mesh | null>
+  trees: PlacedObject[]
+  isMobile: boolean
   pointerRef: RefObject<PointerState>
-  meshRef: RefObject<THREE.Mesh | null>
+  heightAt: TerrainHeightSampler
   brushEnabled: boolean
   brushActiveRef: RefObject<boolean>
   brushMode: BrushMode
+  /** Shift smooths and Alt swaps raise with dig while it is held. */
+  brushModifierRef?: RefObject<BrushModifier | null>
+  radius: number
   brushStrength: number
   deformation: TerrainDeformation
 }
 
 export default function Terrain({
+  focus,
+  trees,
+  isMobile,
   pointerRef,
-  meshRef,
+  heightAt,
   brushEnabled,
   brushActiveRef,
   brushMode,
+  brushModifierRef,
+  radius,
   brushStrength,
   deformation,
 }: TerrainProps) {
   const { raycaster, camera } = useThree()
 
+  const field = terrainGrid()!
+  const slope = useMemo(() => terrainSlopes(field), [field])
+  // Sunlight per vertex: 0 where a mountain blocks the sun. A fresh copy, because sculpting rewrites it.
+  const sunlight = useMemo(() => terrainShade()?.slice() ?? new Float32Array(field.length / 4).fill(1), [field])
+  const shadows = useMemo(
+    () => castShadows(trees, activeWorld().kind, population(isMobile).rocks, look().atmosphere.sun),
+    [trees, isMobile],
+  )
   const uniforms = useMemo(() => ({
-    uTime: { value: 0 },
+    ...look().uniforms,
+    uBrush: { value: new THREE.Vector3() },
+    uWorldSize: { value: TERRAIN_WORLD_SIZE },
     uDeformationMap: { value: deformation.getTexture() },
     uDeformStrength: { value: DEFORM_WORLD_STRENGTH },
-  }), [deformation])
+    uShadows: { value: shadows },
+  }), [deformation, shadows])
 
   const material = useMemo(() => new THREE.ShaderMaterial({
     vertexShader: terrainVertexShader,
     fragmentShader: terrainFragmentShader,
     uniforms,
-    side: THREE.DoubleSide,
   }), [uniforms])
 
   useEffect(() => {
     return () => { material.dispose() }
   }, [material])
+  useEffect(() => () => shadows.dispose(), [shadows])
+
+  // Mountains that the visitor raises cast shadows too. Bake them again a moment after the ground stops changing.
+  const sunlightAttribute = useRef<THREE.BufferAttribute>(null)
+  const baked = useRef({ revision: deformation.revision.current, changedAt: 0, pending: false })
 
   const lastStamp = useRef(0)
+  const hit = useRef(new THREE.Vector3())
   const pointerNdc = useRef(new THREE.Vector2())
 
-  useFrame(({ clock }) => {
-    const now = clock.getElapsedTime()
-    uniforms.uTime.value = now
-    deformation.update()
+  useFrame(({ clock }, delta) => {
+    const now = clock.elapsedTime
 
-    // While the brush is held, stamp it where the pointer ray meets the terrain.
-    if (
-      brushEnabled &&
-      brushActiveRef.current &&
-      pointerRef.current.active &&
-      now - lastStamp.current > BRUSH_INTERVAL &&
-      meshRef.current
-    ) {
-      lastStamp.current = now
+    // Short taps can begin and end between two rendered frames.
+    const first = pointerRef.current.pendingStamp
+    pointerRef.current.pendingStamp = false
+    const painting = brushEnabled && (brushActiveRef.current || first)
+    if (first || !painting) deformation.endStroke()
+    uniforms.uBrush.value.z = 0
+    signals.brush.active = false
+    if (brushEnabled && (pointerRef.current.active || first)) {
       pointerNdc.current.set(
         pointerRef.current.x * 2 - 1,
         -(pointerRef.current.y * 2 - 1)
       )
       raycaster.setFromCamera(pointerNdc.current, camera)
-      const intersects = raycaster.intersectObject(meshRef.current)
-      if (intersects.length > 0 && intersects[0].uv) {
-        deformation.applyBrush(intersects[0].uv.x, intersects[0].uv.y, brushMode, brushStrength)
+      if (hitTerrain(raycaster.ray, heightAt, hit.current)) {
+        const reach = radius * BRUSH_UNIT
+        uniforms.uBrush.value.set(hit.current.x, hit.current.z, reach)
+        const modifier = brushModifierRef?.current
+        const mode: BrushMode = modifier === 'smooth' ? 'smooth'
+          : modifier !== 'invert' ? brushMode
+          : brushMode === 'raise' ? 'lower' : brushMode === 'lower' ? 'raise' : brushMode
+        Object.assign(signals.brush, { x: hit.current.x, z: hit.current.z, radius: reach, active: painting, mode })
+        if (painting && (first || now - lastStamp.current > BRUSH_INTERVAL)) {
+          // A stamp carries the time since the last one, so a stroke builds at the same rate at any frame rate.
+          const pace = first ? 1 : Math.min(3, (now - lastStamp.current) * 60)
+          lastStamp.current = now
+          if (focus.current instanceof THREE.Vector3) focus.current.copy(hit.current)
+          else focus.current = hit.current.clone()
+          deformation.applyBrush(.5 + hit.current.x / TERRAIN_WORLD_SIZE, .5 - hit.current.z / TERRAIN_WORLD_SIZE, mode, brushStrength * pace, brushCells(radius))
+        }
       }
+    }
+    deformation.update(delta)
+
+    const state = baked.current
+    if (state.revision !== deformation.revision.current) {
+      state.revision = deformation.revision.current
+      state.changedAt = now
+      state.pending = true
+    } else if (state.pending && !painting && now - state.changedAt > .22 && sunlightAttribute.current) {
+      state.pending = false
+      bakeShade((x, z) => groundHeight(x, z) + deformation.getDeformOffset(x, z), look().atmosphere.sun, outerOcclusion(), sunlight)
+      sunlightAttribute.current.needsUpdate = true
     }
   })
 
   // The plane is built in xy and rotated to lie flat. The vertex shader displaces it along local z.
   return (
-    <mesh ref={meshRef} rotation={[-Math.PI / 2, 0, 0]} material={material}>
-      <planeGeometry args={[TERRAIN_WORLD_SIZE, TERRAIN_WORLD_SIZE, TERRAIN_SEGMENTS, TERRAIN_SEGMENTS]} />
+    <mesh frustumCulled={false} rotation={[-Math.PI / 2, 0, 0]} material={material}>
+      <planeGeometry args={[TERRAIN_WORLD_SIZE, TERRAIN_WORLD_SIZE, TERRAIN_SEGMENTS, TERRAIN_SEGMENTS]}>
+        <bufferAttribute attach="attributes-field" args={[field, 4]} />
+        <bufferAttribute attach="attributes-slope" args={[slope, 2]} />
+        <bufferAttribute ref={sunlightAttribute} attach="attributes-shade" args={[sunlight, 1]} />
+      </planeGeometry>
     </mesh>
   )
 }

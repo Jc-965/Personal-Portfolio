@@ -1,0 +1,85 @@
+/* Controls of the sketchbook world: the brush row, the tool row, the touch buttons for walking, the whistle note,
+   the help line, and the cursor. The paper slips, buttons, and sliders themselves are styled in sketchbook.css. */
+
+/* The brush row and the tool row span the panel, under a pencil rule like the slider section. */
+.sketchbook-overlay .sketch-brushes,
+.sketchbook-overlay .sketch-tool-row {
+  grid-column: 1 / -1;
+  border-top: 1px solid #8069473b;
+  padding-top: 5px;
+}
+.sketchbook-overlay .sketch-side-panel__section--survey:has(+ .sketch-brushes) { grid-column: 1 / -1; }
+
+/* Five brushes side by side. The selected brush keeps the green swipe of an active button. */
+.sketchbook-overlay .sketch-brushes { grid-template-columns: repeat(5, auto); gap: 2px; }
+.sketchbook-overlay .sketch-side-panel .sketch-brush {
+  min-height: 36px;
+  padding: 3px 5px;
+  font-size: 19px;
+  text-transform: capitalize;
+}
+/* Shift or Alt borrows another brush for as long as it is held. That brush takes an amber swipe and the
+   selected one fades. */
+.sketchbook-overlay .sketch-brush[data-held]::before { background: var(--amber); }
+.sketch-brushes:has([data-held]) .sketch-btn--active::before { opacity: .45; }
+
+.sketchbook-overlay .sketch-tool-row { grid-template-columns: 1fr 1fr auto; }
+
+/* Touch buttons for walking. The walk button takes the spare width because a thumb rests on it. */
+.sketch-move-row { display: flex; gap: 4px; }
+.sketch-move-row .sketch-walk { flex: 1; }
+.sketchbook-overlay .sketch-side-panel .sketch-jump,
+.sketchbook-overlay .sketch-side-panel .sketch-whistle { touch-action: none; -webkit-touch-callout: none; }
+.sketch-jump::before { background: #b0c99b47; }
+.sketch-jump:active::before, .sketch-whistle:active::before { background: var(--amber); }
+.sketchbook-overlay .sketch-side-panel .sketch-whistle { min-width: 41px; padding-inline: 6px; }
+
+/* A whistle draws a few sound waves over the valley. The timer in SketchbookCanvas removes them. */
+.sketch-whistle-note {
+  position: absolute;
+  left: 50%;
+  bottom: 24%;
+  z-index: 2;
+  width: 76px;
+  translate: -50% 0;
+  color: var(--cream);
+  filter: drop-shadow(0 1px 2px #1a342d);
+  pointer-events: none;
+  animation: sketch-whistle 1s ease-out both;
+}
+@keyframes sketch-whistle {
+  from { opacity: 0; transform: translateY(10px) scale(.8); }
+  25% { opacity: 1; }
+  to { opacity: 0; transform: translateY(-26px) scale(1.1); }
+}
+
+/* The help line lists each key in the hand font. It wraps between entries and stays clear of the tool panel. */
+.sketch-help-item { white-space: nowrap; }
+.sketch-help-item b { margin-right: 2px; color: var(--amber); font: 700 20px/1 var(--hand); }
+@media (min-width: 1101px) {
+  .sketchbook-overlay .sketch-world-help {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    column-gap: 20px;
+    max-width: calc(100vw - 2 * var(--inset) - 660px);
+    white-space: normal;
+  }
+}
+
+/* The pencil is put away while a drag turns the camera, which leaves an open ring. */
+.sketch-cursor[data-turn] svg { display: none; }
+.sketch-cursor[data-turn]:not([data-locked]) .sketch-cursor__shape { width: 13px; height: 13px; background: transparent; }
+
+@media (max-width: 680px) {
+  /* A phone panel is too narrow for five names in a row, so the brushes sit three over two. */
+  .sketchbook-overlay .sketch-brushes { grid-template-columns: repeat(6, 1fr); }
+  .sketchbook-overlay .sketch-side-panel .sketch-brush { grid-column: span 2; min-height: 33px; padding: 2px 3px; font-size: 18px; }
+  .sketchbook-overlay .sketch-side-panel .sketch-brush:nth-child(n + 4) { grid-column: span 3; }
+  .sketchbook-overlay .sketch-tool-row .sketch-btn { padding: 3px; font-size: 18px; }
+  .sketch-tool-row .field-pen, .sketch-move-row .sketch-walk .field-pen { display: none; }
+  .sketchbook-overlay .sketch-side-panel .sketch-move-row .sketch-btn { padding-inline: 6px; }
+}
+@media (max-height: 520px) {
+  .sketchbook-overlay .sketch-side-panel .sketch-brush { min-height: 30px; font-size: 17px; }
+}

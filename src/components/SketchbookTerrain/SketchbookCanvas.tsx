@@ -1,80 +1,65 @@
-import { useRef, useEffect, useState, useCallback, useImperativeHandle, type CSSProperties, type Dispatch, type Ref, type SetStateAction } from 'react'
-import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { useMemo, useRef, useEffect, useState, useCallback, useImperativeHandle, type CSSProperties, type Dispatch, type Ref, type SetStateAction } from 'react'
+import { Canvas } from '@react-three/fiber'
 import * as THREE from 'three'
-import Terrain from './Terrain'
+import Ridgeline from './Ridgeline'
+import Soundscape from './Soundscape'
+import TrailMap from './TrailMap'
+import { readRidge } from '../ridgeProfile'
+import { Pen } from './FieldArt'
+import { placePines } from './placement.ts'
+import Terrain, { type BrushModifier } from './Terrain'
 import TerrainPopulation from './TerrainPopulation'
+import Water from './Water'
+import Backcountry from './Backcountry'
 import SkyDome from './SkyDome'
+import SceneLight from './SceneLight'
+import Motes from './Motes'
 import SketchPostProcessing from './SketchPostProcessing'
 import CameraController from './CameraController'
 import AnimalInteraction, { type AnimalInteractionKind, type SketchCursorState } from './animals/AnimalInteraction'
-import { getTerrainHeight } from './terrainField.ts'
+import { groundHeight, worldLayout } from './terrainCache.ts'
+import { footings } from './worldLayout.ts'
 import useIsPhone from '../../hooks/useIsPhone'
 import useTouchDevice from '../../hooks/useTouchDevice'
 import { useTerrainDeformation, DEFAULT_DECAY_AMOUNT } from './useTerrainDeformation'
-import { BRUSH_MODES, type BrushMode } from './terrainDeformation.ts'
+import { BRUSH_MODES, RIDGE_Z, summitX, summitY, type BrushMode } from './terrainDeformation.ts'
 import { useSketchbookInput } from './useSketchbookInput'
+import { signals, whistle } from './worldSignals.ts'
 import {
-  DEFAULT_SURVEY_ZOOM,
-  DEFAULT_VIEW_INDEX,
+  BRUSH_RADIUS_MAX,
+  BRUSH_RADIUS_MIN,
+  DEFAULT_BRUSH_RADIUS,
+  WHISTLE_INTERVAL_MS,
+  clampBrushRadius,
+  isApplePlatform,
+} from './controls.ts'
+import '../../styles/sketchbook-controls.css'
+import {
+  EXPLORE_PERCHES,
   EXPLORE_MARGIN,
-  RECOMMENDED_CAPTURE_VIEW,
   SURVEY_VIEWS,
   clampTerrainBounds,
+  createExploreState,
   type CameraOverride,
   type SketchbookInteractionMode,
 } from './sketchbookCamera.ts'
 import {
-  DEFAULT_PERCH_INDEX,
-  RESOLVED_EXPLORE_PERCHES,
   collectSceneSubjects,
   getRecommendedCaptureView,
 } from './scenicViews.ts'
 
-// The stylesheet hides the native cursor over the canvas with an !important rule. Explore mode shows it while
-// the pointer is not locked, and only an inline !important declaration overrides that rule.
-function CursorEnforcer({ cursor }: { cursor: string }) {
-  const { gl } = useThree()
-
-  useFrame(() => {
-    const canvas = gl.domElement
-    if (canvas.style.cursor !== cursor) {
-      canvas.style.setProperty('cursor', cursor, 'important')
-    }
-  })
-
-  return null
-}
-
-function SceneCleanup() {
-  const { gl, scene } = useThree()
-
-  useEffect(() => {
-    return () => {
-      scene.traverse((obj: THREE.Object3D) => {
-        if ((obj as THREE.Mesh).isMesh || (obj as THREE.InstancedMesh).isInstancedMesh) {
-          const mesh = obj as THREE.Mesh
-          mesh.geometry?.dispose()
-          const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
-          for (const material of materials) {
-            if (!material) continue
-            for (const value of Object.values(material as unknown as Record<string, unknown>)) {
-              if (value instanceof THREE.Texture) value.dispose()
-            }
-            ;(material as THREE.Material).dispose()
-          }
-        }
-      })
-      gl.renderLists.dispose()
-      gl.dispose()
-    }
-  }, [gl, scene])
-
-  return null
+// Budget the whole fullscreen image, including the ink pass. UI remains native.
+function pixelRatio(isMobile: boolean) {
+  const pixels = window.innerWidth * window.innerHeight
+  const budget = isMobile ? 780_000 : 3_200_000
+  return Math.min(window.devicePixelRatio || 1, isMobile ? 1.35 : 1.6, Math.sqrt(budget / pixels))
 }
 
 export interface SketchbookCanvasCaptureSet {
   current: string
   recommended: string
+  place: string
+  ridge: number[] | null
 }
 
 interface SketchbookCanvasCaptureOptions {
@@ -88,12 +73,16 @@ export interface SketchbookCanvasHandle {
 }
 
 interface SketchbookCanvasProps {
+  onReady: () => void
+  /** The opening drawing has finished and the world is on screen. */
+  entered: boolean
+  leaving: boolean
+  capturing: boolean
   ref: Ref<SketchbookCanvasHandle>
   interactionMode: SketchbookInteractionMode
   onInteractionModeChange: Dispatch<SetStateAction<SketchbookInteractionMode>>
   sculptEnabled: boolean
   onSculptEnabledChange: Dispatch<SetStateAction<boolean>>
-  explorePointerLocked: boolean
   onExplorePointerLockChange: (locked: boolean) => void
   onCursorChange: (state: SketchCursorState) => void
   onInteraction: (kind: AnimalInteractionKind, x: number, y: number) => void
@@ -108,15 +97,36 @@ const waitForAnimationFrames = async (count: number) => {
   }
 }
 
-const captureCanvasDataUrl = (renderer: THREE.WebGLRenderer) => renderer.domElement.toDataURL('image/png')
-
-// Labels for the sculpt panel's brush button and its two sliders.
+// The name of each brush in the sculpt panel, and the tooltip that says what it does.
 const BRUSH_LABELS: Record<BrushMode, string> = {
   raise: 'raise',
   lower: 'dig',
   flatten: 'flatten',
   smooth: 'smooth',
   noise: 'roughen',
+}
+
+const BRUSH_HINTS: Record<BrushMode, string> = {
+  raise: 'Raise the land',
+  lower: 'Dig into the land',
+  flatten: 'Level the land to the height under the brush',
+  smooth: 'Soften sharp edges',
+  noise: 'Add crags and terraces',
+}
+
+// The brush that a held modifier key switches to, or null when the key changes nothing for this brush.
+const heldBrush = (mode: BrushMode, modifier: BrushModifier | null): BrushMode | null => {
+  if (modifier === 'smooth') return mode === 'smooth' ? null : 'smooth'
+  if (modifier === 'invert') return mode === 'raise' ? 'lower' : mode === 'lower' ? 'raise' : null
+  return null
+}
+
+function WhistleIcon() {
+  return (
+    <svg className="field-pen" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2 9h13a6 6 0 1 1-6 6v-2H2ZM11.5 9v3M18 5l1-2.5M21.5 8l2-1.5" />
+    </svg>
+  )
 }
 
 const describeBrushStrength = (value: number) => {
@@ -138,189 +148,252 @@ const describeDecayAmount = (value: number) => {
  * which also styles the rest of the interface from it. Camera, brush, and view settings are local.
  */
 export default function SketchbookCanvas({
+  onReady,
+  entered,
+  leaving,
+  capturing,
   ref,
   interactionMode,
   onInteractionModeChange,
   sculptEnabled,
   onSculptEnabledChange,
-  explorePointerLocked,
   onExplorePointerLockChange,
   onCursorChange,
   onInteraction,
   uiHidden,
   interactionBlocked,
 }: SketchbookCanvasProps) {
-  const rendererRef = useRef<THREE.WebGLRenderer | null>(null)
+  const focus = useRef<THREE.Vector3 | THREE.Mesh | null>(null)
+  const photo = useRef<((canvas: HTMLCanvasElement) => void) | null>(null)
   const cameraRef = useRef<THREE.Camera | null>(null)
   const cameraOverrideRef = useRef<CameraOverride | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const animalsRef = useRef<THREE.Group | null>(null)
-  const terrainRef = useRef<THREE.Mesh | null>(null)
   const carriedRef = useRef<THREE.Mesh | null>(null)
   const isPhone = useIsPhone()
   const isTouchDevice = useTouchDevice()
   const isMobile = isPhone || isTouchDevice
-  const [viewIndex, setViewIndex] = useState(DEFAULT_VIEW_INDEX)
-  const [perchIndex, setPerchIndex] = useState(DEFAULT_PERCH_INDEX)
-  const [zoom, setZoom] = useState(DEFAULT_SURVEY_ZOOM)
+  const [scale, setScale] = useState(1)
+  const [dpr, setDpr] = useState(() => pixelRatio(isMobile))
+  useEffect(() => {
+    const resize = () => setDpr(pixelRatio(isMobile))
+    resize()
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [isMobile])
+  const trees = useMemo(() => placePines(isMobile), [isMobile])
+  // The walker slides around the trunks and around the solid pieces of every landmark.
+  const obstacles = useMemo(() => [
+    ...trees,
+    ...worldLayout().sites.flatMap(footings).map(({ x, z, radius }) => ({ position: { x, z }, radius })),
+  ], [trees])
+  const [viewIndex, setViewIndex] = useState(0)
+  const [perchIndex, setPerchIndex] = useState(0)
   const [brushMode, setBrushMode] = useState<BrushMode>('raise')
   const [brushStrength, setBrushStrength] = useState(0.2)
-  const [decayEnabled, setDecayEnabled] = useState(true)
+  const marker = useRef<SVGGElement>(null)
+  const [radius, setRadius] = useState(DEFAULT_BRUSH_RADIUS)
+  // The brush that Shift or Alt is switching to while it is held. The panel marks it.
+  const [brushModifier, setBrushModifier] = useState<BrushModifier | null>(null)
+  const [ridge, setRidge] = useState(readRidge)
+  const summit = ridge && summitX(ridge)
+  const [decayEnabled, setDecayEnabled] = useState(false)
   const [decayAmount, setDecayAmount] = useState(DEFAULT_DECAY_AMOUNT * 0.7)
-  const deformation = useTerrainDeformation({ decayEnabled, decayAmount })
+  const { deformation, available, restore } = useTerrainDeformation({
+    decayEnabled, decayAmount, ridge: interactionMode === 'ridge' ? null : ridge,
+  })
+  // Counts the whistles. The note drawn over the scene is shown while it is above zero.
+  const [whistleNote, setWhistleNote] = useState(0)
+  const lastWhistle = useRef(-WHISTLE_INTERVAL_MS)
+  // Goes up each time the walker is placed at a perch, so the camera cuts there instead of gliding.
+  const exploreSnapRef = useRef(0)
 
-  const toggleMode = useCallback(() => {
-    onInteractionModeChange(mode => (mode === 'explore' ? 'sculpt' : 'explore'))
-  }, [onInteractionModeChange])
+  const blowWhistle = useCallback(() => {
+    const now = performance.now()
+    if (now - lastWhistle.current < WHISTLE_INTERVAL_MS) return
+    lastWhistle.current = now
+    whistle()
+    setWhistleNote(count => count + 1)
+  }, [])
+  useEffect(() => {
+    if (!whistleNote) return undefined
+    const timer = window.setTimeout(() => setWhistleNote(0), 1100)
+    return () => window.clearTimeout(timer)
+  }, [whistleNote])
 
   const input = useSketchbookInput({
     containerRef,
     carriedRef,
     interactionMode,
     sculptEnabled,
-    isMobile,
-    interactionBlocked,
-    zoom,
-    setZoom,
-    onToggleMode: toggleMode,
+    interactionBlocked: interactionBlocked || capturing,
+    commands: {
+      toggleMode: () => onInteractionModeChange(mode => (mode === 'sculpt' ? 'explore' : mode === 'explore' ? 'ridge' : 'sculpt')),
+      pickBrush: index => { if (BRUSH_MODES[index]) setBrushMode(BRUSH_MODES[index]) },
+      resizeBrush: steps => setRadius(size => clampBrushRadius(size + steps)),
+      undo: () => restore('undo'),
+      redo: () => restore('redo'),
+      whistle: blowWhistle,
+      onBrushModifierChange: setBrushModifier,
+    },
     onExplorePointerLockChange,
     onCursorChange,
   })
-  const { surveyOrbitRef, releasePointer, onSliderPointerDown, onSliderPointerEnd } = input
+  const { releasePointer, onSliderPointerDown, onSliderPointerEnd, exploreStateRef, keysRef, jumpRef } = input
+
+  // The frame loop stops under a dialog and during a photo, so the walker is reported as standing still.
+  useEffect(() => {
+    if (interactionBlocked || capturing) signals.walkSpeed = 0
+  }, [interactionBlocked, capturing])
 
   const sampleTerrainHeight = useCallback((x: number, z: number) => {
     const sampleX = clampTerrainBounds(x, EXPLORE_MARGIN)
     const sampleZ = clampTerrainBounds(z, EXPLORE_MARGIN)
-    return getTerrainHeight(sampleX, sampleZ) + deformation.getDeformOffset(sampleX, sampleZ)
+    return Math.max(-.55, groundHeight(sampleX, sampleZ) + deformation.getDeformOffset(sampleX, sampleZ))
   }, [deformation])
 
   const cycleView = useCallback(() => {
-    surveyOrbitRef.current.yaw = 0
-    surveyOrbitRef.current.pitch = 0
     setViewIndex(index => (index + 1) % SURVEY_VIEWS.length)
-  }, [surveyOrbitRef])
-  const cyclePerch = useCallback(() => {
-    setPerchIndex(index => (index + 1) % RESOLVED_EXPLORE_PERCHES.length)
-    onInteractionModeChange('explore')
-  }, [onInteractionModeChange])
-  const cycleBrush = useCallback(() => {
-    setBrushMode(mode => {
-      const index = BRUSH_MODES.indexOf(mode)
-      return BRUSH_MODES[(index + 1) % BRUSH_MODES.length]
-    })
   }, [])
-  // Pointer lock must be requested from the click itself. Browsers refuse it outside a user gesture.
-  const activateExploreMode = useCallback(() => {
-    if (!isMobile) {
-      containerRef.current?.requestPointerLock?.()
+  const visit = useCallback((index: number, peak: number | null = summit) => {
+    const state = exploreStateRef.current
+    if (index === EXPLORE_PERCHES.length && peak !== null) {
+      // Start on the highest note, looking down the longer side of the ridge.
+      Object.assign(state, { x: peak, z: RIDGE_Z, yaw: peak > 0 ? -1.83 : 1.83, pitch: -.32, elevationOffset: 1, perchIndex: index })
+    } else {
+      Object.assign(state, createExploreState(EXPLORE_PERCHES[index] ? index : 0))
     }
+    exploreSnapRef.current++
+    setPerchIndex(state.perchIndex)
     onInteractionModeChange('explore')
-  }, [isMobile, onInteractionModeChange])
-
+  }, [exploreStateRef, onInteractionModeChange, summit])
+  const perchCount = EXPLORE_PERCHES.length + Number(!!ridge)
+  const cyclePerch = useCallback(() => {
+    visit((exploreStateRef.current.perchIndex + 1) % perchCount)
+  }, [exploreStateRef, perchCount, visit])
   const activateSculptMode = useCallback(() => {
     releasePointer()
+    onSculptEnabledChange(true)
     onInteractionModeChange('sculpt')
     if (document.pointerLockElement === containerRef.current) {
       document.exitPointerLock()
     }
-  }, [onInteractionModeChange, releasePointer])
+  }, [onInteractionModeChange, onSculptEnabledChange, releasePointer])
 
-  // Photos are read straight from the canvas, which is why the renderer keeps its drawing buffer. The waits
-  // let the frame loop draw the view that is about to be read.
+  const takePhoto = () => new Promise<string>((resolve, reject) => {
+    photo.current = canvas => {
+      try { resolve(canvas.toDataURL('image/png')) } catch (error) { reject(error) }
+    }
+  })
+
+  const viewName = SURVEY_VIEWS[viewIndex % SURVEY_VIEWS.length].name
+  const perch = EXPLORE_PERCHES[perchIndex] ?? { label: 'your ridge' }
+  const place = interactionMode === 'explore' ? perch.label : viewName
+
   useImperativeHandle(ref, () => ({
     capturePhotos: async (options) => {
-      const renderer = rendererRef.current
       const camera = cameraRef.current
-      if (!renderer) throw new Error('Sketch renderer is not ready')
 
       await waitForAnimationFrames(2)
-      const current = captureCanvasDataUrl(renderer)
+      const current = await takePhoto()
       options?.onCurrentCaptured?.(current)
       await waitForAnimationFrames(2)
 
       let recommended = current
       try {
-        const recommendedView = camera
-          ? getRecommendedCaptureView(camera, collectSceneSubjects(animalsRef.current), sampleTerrainHeight)
-          : {
-            position: new THREE.Vector3(...RECOMMENDED_CAPTURE_VIEW.pos),
-            lookAt: new THREE.Vector3(...RECOMMENDED_CAPTURE_VIEW.look),
-          }
-
-        cameraOverrideRef.current = recommendedView
+        cameraOverrideRef.current = getRecommendedCaptureView(
+          camera, collectSceneSubjects(animalsRef.current), sampleTerrainHeight,
+          focus.current instanceof THREE.Mesh ? focus.current.position : focus.current,
+        )
         await waitForAnimationFrames(3)
-        recommended = captureCanvasDataUrl(renderer)
+        recommended = await takePhoto()
       } finally {
         cameraOverrideRef.current = null
         await waitForAnimationFrames(2)
       }
 
-      return { current, recommended }
+      return { current, recommended, place, ridge }
     },
-  }), [sampleTerrainHeight])
+  }), [sampleTerrainHeight, place, ridge])
 
-  const viewName = SURVEY_VIEWS[viewIndex % SURVEY_VIEWS.length].name
-  const perch = RESOLVED_EXPLORE_PERCHES[perchIndex % RESOLVED_EXPLORE_PERCHES.length]
   const brushDescriptor = describeBrushStrength(brushStrength)
-  const decayDescriptor = decayEnabled ? describeDecayAmount(decayAmount) : 'paused'
+  const decayDescriptor = describeDecayAmount(decayAmount)
+  const sizeSliderStyle = {
+    '--sketch-slider-fill': `${(radius - BRUSH_RADIUS_MIN) / (BRUSH_RADIUS_MAX - BRUSH_RADIUS_MIN) * 100}%`,
+  } as CSSProperties
   const brushSliderStyle = { '--sketch-slider-fill': `${brushStrength * 100}%` } as CSSProperties
   const decaySliderStyle = { '--sketch-slider-fill': `${decayAmount * 100}%` } as CSSProperties
-  const canvasCursor = interactionMode === 'explore' && !explorePointerLocked ? 'default' : 'none'
+  const heldMode = heldBrush(brushMode, brushModifier)
+  const commandKey = isApplePlatform() ? 'Cmd' : 'Ctrl'
+  // Every slider releases the brush while it is dragged.
+  const sliderGuards = {
+    onPointerDown: onSliderPointerDown,
+    onPointerUp: onSliderPointerEnd,
+    onPointerCancel: onSliderPointerEnd,
+    onLostPointerCapture: onSliderPointerEnd,
+  }
 
   return (
-    <div ref={containerRef} className={`sketchbook-canvas-wrapper sketchbook-canvas-wrapper--${interactionMode}`}>
+    <>
+    <div ref={containerRef} onContextMenu={e => e.preventDefault()} className={`sketchbook-canvas-wrapper sketchbook-canvas-wrapper--${interactionMode}`}>
       <Canvas
-        dpr={[1, Math.min(window.devicePixelRatio, 1.1)]}
-        gl={{ antialias: false, powerPreference: 'high-performance', alpha: false, preserveDrawingBuffer: true }}
-        camera={{ position: [0, 10, 30], fov: 62, near: 0.1, far: 320 }}
-        frameloop="always"
-        onCreated={({ gl, camera }) => {
-          rendererRef.current = gl
+        dpr={dpr * scale}
+        gl={{ antialias: false, powerPreference: 'high-performance', alpha: false }}
+        camera={{ position: [0, 10, 30], fov: 62, near: 0.1, far: 520 }}
+        frameloop={leaving ? 'never' : 'demand'}
+        onCreated={({ camera }) => {
           cameraRef.current = camera
         }}
       >
-        <SceneCleanup />
-        <CursorEnforcer cursor={canvasCursor} />
-        <color attach="background" args={['#bcc8cc']} />
-        <ambientLight intensity={0.36} />
-        <directionalLight position={[36, 34, 16]} intensity={1.04} color="#ecd9ba" />
-        <directionalLight position={[-20, 18, -14]} intensity={0.34} color="#cfdae0" />
-        <hemisphereLight args={['#cedadd', '#8a775a', 0.78]} />
-
+        <SceneLight />
         <SkyDome isMobile={isMobile} />
+        <Backcountry/>
+        <Water/>
+        <Motes isMobile={isMobile} />
 
         <CameraController
           gyroRef={input.gyroRef}
           keysRef={input.keysRef}
-          surveyOrbitRef={surveyOrbitRef}
+          surveyOrbitRef={input.surveyOrbitRef}
           cameraOverrideRef={cameraOverrideRef}
-          exploreStateRef={input.exploreStateRef}
+          exploreStateRef={exploreStateRef}
+          exploreSnapRef={exploreSnapRef}
+          jumpRef={jumpRef}
+          trees={obstacles}
           sampleTerrainHeight={sampleTerrainHeight}
           interactionMode={interactionMode}
           isMobile={isMobile}
           viewIndex={viewIndex}
-          zoom={zoom}
-          perchIndex={perchIndex}
+          zoomRef={input.zoomRef}
+          markerRef={marker}
         />
         <Terrain
+          focus={focus}
+          trees={trees}
+          isMobile={isMobile}
           pointerRef={input.pointerRef}
-          meshRef={terrainRef}
-          brushEnabled={interactionMode === 'sculpt' && sculptEnabled}
+          heightAt={sampleTerrainHeight}
+          brushEnabled={!capturing && !interactionBlocked && interactionMode === 'sculpt' && sculptEnabled}
           brushActiveRef={input.brushActiveRef}
           brushMode={brushMode}
+          brushModifierRef={input.brushModifierRef}
+          radius={radius}
           brushStrength={brushStrength}
           deformation={deformation}
         />
         <TerrainPopulation
+          trees={trees}
           isMobile={isMobile}
           animalsRef={animalsRef}
           carriedRef={carriedRef}
+          revision={deformation.revision}
           getDeformOffset={deformation.getDeformOffset}
         />
         <AnimalInteraction
-          enabled={interactionMode === 'sculpt' && sculptEnabled}
+          focus={focus}
+          enabled={!interactionBlocked && interactionMode === 'sculpt' && sculptEnabled}
           animalsRef={animalsRef}
-          terrainRef={terrainRef}
+          heightAt={sampleTerrainHeight}
           eventTargetRef={containerRef}
           pointerRef={input.pointerRef}
           carriedRef={carriedRef}
@@ -328,90 +401,152 @@ export default function SketchbookCanvas({
           onInteraction={onInteraction}
         />
 
-        <fogExp2 attach="fog" args={['#c6d1d2', 0.0079]} />
-        <SketchPostProcessing />
+        <SketchPostProcessing onReady={onReady} photo={photo} paused={interactionBlocked || interactionMode === 'ridge'}
+          onScale={setScale} samples={2} />
       </Canvas>
 
+      <Soundscape camera={cameraRef} animals={animalsRef} sample={sampleTerrainHeight}
+        paused={!entered || leaving || interactionMode === 'ridge'} hidden={uiHidden || interactionMode === 'ridge'}/>
       {!uiHidden && (
         <div className="sketch-mode-switch sketch-mode-switch--floating sketch-ui-surface">
           <button
             className={`sketch-btn sketch-mode-switch__btn ${interactionMode === 'explore' ? 'sketch-btn--active' : ''}`}
-            onClick={activateExploreMode}
+            onClick={() => onInteractionModeChange('explore')}
+            aria-pressed={interactionMode === 'explore'}
           >
-            explore
+            <Pen name="compass"/> Explore
           </button>
           <button
             className={`sketch-btn sketch-mode-switch__btn ${interactionMode === 'sculpt' ? 'sketch-btn--active' : ''}`}
             onClick={activateSculptMode}
+            aria-pressed={interactionMode === 'sculpt'}
           >
-            sculpt
+            <Pen name="pencil"/> Sculpt
+          </button>
+          <button className={'sketch-btn sketch-mode-switch__btn' + (interactionMode === 'ridge' ? ' sketch-btn--active' : '')}
+            onClick={() => onInteractionModeChange('ridge')} aria-pressed={interactionMode === 'ridge'}>
+            <Pen name="music"/> Ridgeline
           </button>
         </div>
       )}
 
-      <div
+      {interactionMode === 'explore' && !uiHidden && (
+        <TrailMap sample={sampleTerrainHeight} marker={marker} onVisit={visit} summit={summit}/>
+      )}
+      {interactionMode !== 'ridge' && <div
+        inert={uiHidden}
         className={`sketch-side-panel sketch-side-panel--${interactionMode} sketch-ui-surface ${uiHidden ? 'sketch-side-panel--hidden' : ''}`}
       >
         {interactionMode === 'explore' ? (
           <div className="sketch-side-panel__section sketch-side-panel__section--explore">
             <button
               className="sketch-btn sketch-side-panel__wide-btn sketch-side-panel__wide-btn--explore"
+              title="Change perch"
               onClick={cyclePerch}
             >
-              perch: {perch.label}
+              <Pen name="compass"/> {perch.label} <Pen name="swap"/>
             </button>
+            {isTouchDevice && (
+              <div className="sketch-move-row">
+                <button
+                  className="sketch-btn sketch-walk"
+                  onPointerDown={event => {
+                    event.currentTarget.setPointerCapture(event.pointerId)
+                    keysRef.current.add('walk')
+                  }}
+                  onLostPointerCapture={() => keysRef.current.delete('walk')}
+                  onContextMenu={event => event.preventDefault()}
+                >
+                  <Pen name="move"/> Hold to walk
+                </button>
+                {/* The press itself jumps, so the hop is not delayed until the finger lifts. A click with no
+                    pointer comes from the keyboard. */}
+                <button
+                  className="sketch-btn sketch-jump"
+                  onPointerDown={() => { jumpRef.current = performance.now() }}
+                  onClick={event => { if (!event.detail) jumpRef.current = performance.now() }}
+                  onContextMenu={event => event.preventDefault()}
+                >
+                  Jump
+                </button>
+                <button className="sketch-btn sketch-whistle" aria-label="Whistle" title="Whistle" onClick={blowWhistle}>
+                  <WhistleIcon/>
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <>
             <div className="sketch-side-panel__section sketch-side-panel__section--survey">
               <button
                 className="sketch-btn sketch-side-panel__wide-btn sketch-side-panel__wide-btn--survey"
+                title="Change viewpoint"
                 onClick={cycleView}
               >
-                view: {viewName}
+                <Pen name="mountain"/> {viewName} <Pen name="swap"/>
               </button>
             </div>
 
-            <div className="sketch-side-panel__section">
+            {isTouchDevice && <div className="sketch-side-panel__section">
               <button
-                className={`sketch-btn sketch-side-panel__wide-btn ${sculptEnabled ? 'sketch-btn--active' : ''}`}
+                className="sketch-btn sketch-side-panel__wide-btn"
+                title={sculptEnabled ? 'Switch to looking around' : 'Return to the brush'}
                 onClick={() => onSculptEnabledChange(enabled => !enabled)}
               >
-                {sculptEnabled ? 'sculpt on' : 'sculpt off'}
+                <Pen name={sculptEnabled ? 'hand' : 'pencil'}/> {sculptEnabled ? 'Look' : 'Brush'}
               </button>
-            </div>
+            </div>}
 
             {sculptEnabled && (
               <>
-                <div className="sketch-side-panel__section sketch-side-panel__section--pair">
-                  <button
-                    className={`sketch-btn sketch-btn--brush-toggle ${decayEnabled ? 'sketch-btn--active' : ''}`}
-                    onClick={() => setDecayEnabled(enabled => !enabled)}
-                  >
-                    {decayEnabled ? 'decay on' : 'decay off'}
-                  </button>
-
-                  <button className="sketch-btn sketch-btn--brush-mode" onClick={cycleBrush}>
-                    {BRUSH_LABELS[brushMode]}
-                  </button>
+                {/* Every brush is on show. Shift or Alt marks the brush it switches to while it is held. */}
+                <div className="sketch-side-panel__section sketch-brushes" role="group" aria-label="Brush">
+                  {BRUSH_MODES.map((mode, index) => (
+                    <button
+                      key={mode}
+                      className={`sketch-btn sketch-brush ${brushMode === mode ? 'sketch-btn--active' : ''}`}
+                      aria-pressed={brushMode === mode}
+                      data-held={heldMode === mode || undefined}
+                      title={`${BRUSH_HINTS[mode]} (${index + 1})`}
+                      onClick={() => setBrushMode(mode)}
+                    >
+                      {BRUSH_LABELS[mode]}
+                    </button>
+                  ))}
                 </div>
 
-                <div className="sketch-side-panel__section sketch-side-panel__section--sliders">
-                  <div
-                    className="sketch-slider-control"
-                    style={brushSliderStyle}
-                    onPointerDown={onSliderPointerDown}
-                    onPointerUp={onSliderPointerEnd}
-                    onPointerCancel={onSliderPointerEnd}
-                    onLostPointerCapture={onSliderPointerEnd}
+                <div className="sketch-side-panel__section sketch-tool-row">
+                  <button className="sketch-btn" title={`Undo (${commandKey} Z)`} disabled={!available.undo}
+                    onClick={() => restore('undo')}>Undo</button>
+                  <button className="sketch-btn" title={`Redo (Shift ${commandKey} Z)`} disabled={!available.redo}
+                    onClick={() => restore('redo')}>Redo</button>
+                  <button
+                    className={`sketch-btn sketch-btn--brush-toggle ${decayEnabled ? 'sketch-btn--active' : ''}`}
+                    title="Let sculpted hills settle back over time"
+                    aria-pressed={decayEnabled}
+                    onClick={() => setDecayEnabled(enabled => !enabled)}
                   >
+                    <Pen name="time"/> {decayEnabled ? 'Decay on' : 'Decay off'}
+                  </button>
+                </div>
+                <div className="sketch-side-panel__section sketch-side-panel__section--sliders">
+                  <label className="sketch-slider-control" style={sizeSliderStyle} title="Brush size ([ and ])" {...sliderGuards}>
+                    <span className="sketch-slider-control__meta">
+                      <span>Size</span><span className="sketch-slider-control__value">{radius}</span>
+                    </span>
+                    <input type="range" className="sketch-slider-control__input" aria-label="Brush size"
+                      min={BRUSH_RADIUS_MIN} max={BRUSH_RADIUS_MAX} value={radius}
+                      onChange={e => setRadius(clampBrushRadius(e.target.valueAsNumber))}/>
+                  </label>
+                  <div className="sketch-slider-control" style={brushSliderStyle} {...sliderGuards}>
                     <div className="sketch-slider-control__meta">
-                      <span className="sketch-slider-control__name">brush</span>
+                      <span className="sketch-slider-control__name">strength</span>
                       <span className="sketch-slider-control__value">{brushDescriptor}</span>
                     </div>
                     <input
                       type="range"
                       className="sketch-brush-slider sketch-slider-control__input"
+                      aria-label="Brush strength"
                       min={0.05}
                       max={1}
                       step={0.01}
@@ -420,14 +555,7 @@ export default function SketchbookCanvas({
                     />
                   </div>
 
-                  <div
-                    className="sketch-slider-control"
-                    style={decaySliderStyle}
-                    onPointerDown={onSliderPointerDown}
-                    onPointerUp={onSliderPointerEnd}
-                    onPointerCancel={onSliderPointerEnd}
-                    onLostPointerCapture={onSliderPointerEnd}
-                  >
+                  {decayEnabled && <div className="sketch-slider-control" style={decaySliderStyle} {...sliderGuards}>
                     <div className="sketch-slider-control__meta">
                       <span className="sketch-slider-control__name">decay</span>
                       <span className="sketch-slider-control__value">{decayDescriptor}</span>
@@ -435,19 +563,46 @@ export default function SketchbookCanvas({
                     <input
                       type="range"
                       className="sketch-brush-slider sketch-slider-control__input"
+                      aria-label="Decay speed"
                       min={0}
                       max={1}
                       step={0.01}
                       value={decayAmount}
                       onChange={event => setDecayAmount(parseFloat(event.target.value))}
                     />
-                  </div>
+                  </div>}
                 </div>
               </>
             )}
           </>
         )}
-      </div>
+      </div>}
+      {whistleNote > 0 && (
+        <svg key={whistleNote} className="sketch-whistle-note" aria-hidden="true" viewBox="0 0 64 40" fill="none"
+          stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 29q9-9 18 0t18 0M30 17q8-8 16 0t14-2M12 13q5-5 10 0"/>
+        </svg>
+      )}
     </div>
+    {interactionMode === 'ridge' && (
+      <Ridgeline initial={ridge} hidden={uiHidden} paused={interactionBlocked || leaving}
+        onCommit={notes => {
+          setRidge(notes)
+          if (!notes) {
+            focus.current = null
+            if (perchIndex === EXPLORE_PERCHES.length) {
+              Object.assign(exploreStateRef.current, createExploreState())
+              exploreSnapRef.current++
+              setPerchIndex(0)
+            }
+          }
+        }}
+        onWalk={notes => {
+          const x = summitX(notes)
+          focus.current = new THREE.Vector3(x, summitY(Math.max(...notes)), RIDGE_Z)
+          visit(EXPLORE_PERCHES.length, x)
+        }} />
+    )}
+    </>
   )
 }

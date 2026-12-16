@@ -1,107 +1,187 @@
-import { useState, useEffect, useLayoutEffect, useCallback, lazy, Suspense, useRef } from 'react'
+import { useEffect, useLayoutEffect, useState, useCallback, useRef, Suspense } from 'react'
 import { createPortal } from 'react-dom'
-import EntryAnimation from './EntryAnimation'
-import ExitAnimation from './ExitAnimation'
+import { setSketchbookCovering } from '../hero/heroCover'
+import { newWorld, type World } from './worlds'
+import { prepareTerrain } from './terrainCache'
+import OpeningStudy from './OpeningStudy'
+import { Pen } from './FieldArt'
+import InkCursor from './InkCursor'
+import Ridgeline from './Ridgeline'
+import { readRidge } from '../ridgeProfile'
+import ErrorBoundary from '../ErrorBoundary'
+import useMediaQuery from '../../hooks/useMediaQuery'
 import '../../styles/sketchbook.css'
 
-// The scene and three.js are separate chunks, requested when the entry animation ends. The paper shows until
-// they arrive.
-const SketchbookScene = lazy(() => import('./SketchbookScene'))
+// The renderer's chunk loads alongside the bake. The loaded component is kept in state and not behind
+// React.lazy, because React holds back a suspended boundary's content for up to 300 ms after its fallback shows.
+type SceneComponent = typeof import('./SketchbookScene').default
+let sceneChunk: Promise<SceneComponent> | undefined
+const loadScene = () => (sceneChunk ??= import('./SketchbookScene').then(module => module.default))
 
-/**
- * - `entering`: the entry animation draws the page.
- * - `active`: the scene is shown.
- * - `exiting`: the exit animation plays over the scene.
- */
-type Phase = 'entering' | 'active' | 'exiting'
+/** Length of the pencil drawing in sketchbook.css, in ms. */
+const DRAWING_MS = 3400
+/** When the scene starts to build, in ms from the first stroke. Every stroke and wash has finished by then. */
+const BUILD_AT_MS = 2950
+
+// `?world=1-4242` opens a chosen biome and seed, so a landscape can be visited again or shared. Any other visit
+// opens Cedar Lake with a fresh seed.
+function firstWorld(): World {
+  const match = /^([0-2])-(\d{1,5})$/.exec(new URLSearchParams(window.location.search).get('world') ?? '')
+  return match ? { kind: Number(match[1]), seed: Number(match[2]) } : newWorld(0)
+}
 
 interface SketchbookOverlayProps {
+  onEntered: () => void
   onClose: () => void
   isExiting?: boolean
   onExitAnimationDone?: () => void
   showTutorialOnStart?: boolean
 }
 
-/**
- * The full-screen sketchbook. It renders into <body> because it makes the app root inert while it is open.
- * App.tsx sets `isExiting` when the visitor leaves and unmounts the overlay after `onExitAnimationDone`.
- */
 export default function SketchbookOverlay({
   onClose,
+  onEntered,
   isExiting,
   onExitAnimationDone,
   showTutorialOnStart = false,
 }: SketchbookOverlayProps) {
-  const [phase, setPhase] = useState<Phase>('entering')
-  const hasTriggeredExit = useRef(false)
-
-  const onEntryComplete = useCallback(() => {
-    setPhase('active')
-  }, [])
-
-  const onExitComplete = useCallback(() => {
-    onExitAnimationDone?.()
-  }, [onExitAnimationDone])
-
-  // Before the first paint, hide the page's chrome (sketchbook-mode), take the page out of the focus and
-  // accessibility order, stop it scrolling, and hide the system cursor. Unmounting restores all of it.
+  const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const [skipped, setSkipped] = useState(false)
+  const [world, setWorld] = useState(firstWorld)
+  const [baked, setBaked] = useState(false)
+  const [ready, setReady] = useState(false)
+  const [flat, setFlat] = useState(() => !window.WebGL2RenderingContext || !!document.querySelector('.hero--fallback'))
+  const book = useRef<HTMLDivElement>(null)
+  const onReady = useCallback(() => setReady(true), [])
+  const showFlat = useCallback(() => setFlat(true), [])
+  const [changedWorld, setChangedWorld] = useState(false)
+  const changeWorld = (next: World) => {
+    setChangedWorld(true)
+    setReady(false)
+    setBaked(false)
+    setWorld(next)
+  }
+  // Start the chunk and the bake before the first paint. The drawing's first frame is expensive to raster, and
+  // work that waits for it starts late.
+  const [Scene, setScene] = useState<SceneComponent | null>(null)
   useLayoutEffect(() => {
-    const appRoot = document.getElementById('root')
-    const previousOverflow = document.body.style.overflow
-    const previousBodyCursor = document.body.style.cursor
-    const previousRootCursor = document.documentElement.style.cursor
-    document.documentElement.classList.add('sketchbook-mode')
-    appRoot?.setAttribute('inert', '')
-    document.body.style.overflow = 'hidden'
-    document.body.style.setProperty('cursor', 'none', 'important')
-    document.documentElement.style.setProperty('cursor', 'none', 'important')
+    if (flat) return
+    let live = true
+    loadScene().then(component => { if (live) setScene(() => component) }, () => { if (live) setFlat(true) })
+    return () => { live = false }
+  }, [flat])
+  useLayoutEffect(() => {
+    if (flat) return
+    const controller = new AbortController()
+    void prepareTerrain(world, controller.signal).then(() => {
+      if (!controller.signal.aborted) setBaked(true)
+    })
+    return () => controller.abort()
+  }, [flat, world])
+  const entered = (skipped || reduced) && (ready || flat)
 
+  // Building the scene stalls the page: the GPU creates a context, compiles the world's shaders, and builds
+  // pipelines for the first frame, and nothing can animate smoothly meanwhile. The scene therefore mounts once
+  // the strokes have finished, and that work runs behind the finished drawing. The chunk and the bake load
+  // earlier, during the drawing, off the main thread.
+  const [strokesDone, setStrokesDone] = useState(false)
+  useEffect(() => {
+    if (strokesDone || skipped || reduced) return
+    const timer = window.setTimeout(() => setStrokesDone(true), BUILD_AT_MS)
+    return () => window.clearTimeout(timer)
+  }, [strokesDone, skipped, reduced])
+  const build = strokesDone || skipped || reduced
+
+  useEffect(() => {
+    if (entered && !isExiting && !flat) onEntered()
+  }, [entered, flat, isExiting, onEntered])
+  useEffect(() => {
+    if (skipped || reduced) return
+    const timer = window.setTimeout(() => setSkipped(true), DRAWING_MS)
+    return () => window.clearTimeout(timer)
+  }, [skipped, reduced])
+  useEffect(() => {
+    if (ready || flat) return
+    const timer = window.setTimeout(() => setFlat(true), 15000)
+    return () => window.clearTimeout(timer)
+  }, [ready, flat])
+
+  useLayoutEffect(() => {
+    const opener = document.activeElement
+    const app = document.getElementById('root')
+    const overflow = document.body.style.overflow
+    setSketchbookCovering(true)
+    document.documentElement.classList.add('sketchbook-mode')
+    app?.setAttribute('inert', '')
+    document.body.style.overflow = 'hidden'
+    book.current?.focus({ preventScroll: true })
     return () => {
+      setSketchbookCovering(false)
       document.documentElement.classList.remove('sketchbook-mode')
-      appRoot?.removeAttribute('inert')
-      document.body.style.overflow = previousOverflow
-      document.body.style.cursor = previousBodyCursor
-      document.documentElement.style.cursor = previousRootCursor
+      app?.removeAttribute('inert')
+      document.body.style.overflow = overflow
+      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true })
     }
   }, [])
 
   useEffect(() => {
-    if (isExiting && !hasTriggeredExit.current) {
-      hasTriggeredExit.current = true
-      setPhase('exiting')
+    if (isExiting) {
+      const delay = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240
+      const timer = window.setTimeout(() => onExitAnimationDone?.(), delay)
+      return () => window.clearTimeout(timer)
     }
-  }, [isExiting])
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && phase === 'active' && !isExiting) onClose()
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.pointerLockElement) return
+      // Nested dialogs register their Escape handler after the overlay's.
+      if (!document.querySelector('.sketchbook-scene [role="dialog"]')) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [phase, onClose, isExiting])
+  }, [isExiting, onClose, onExitAnimationDone])
 
-  const content = (
-    <div className="sketchbook-overlay" role="dialog" aria-modal="true" aria-label="Interactive sketchbook">
-      <div className="sketchbook-overlay__paper" />
-
-      {phase === 'entering' && (
-        <EntryAnimation onComplete={onEntryComplete} />
+  return createPortal(
+    <div ref={book} tabIndex={-1} className="sketchbook-overlay" data-lenis-prevent="" data-leaving={isExiting || undefined} role="dialog" aria-modal="true" aria-label="Interactive sketchbook">
+      <InkCursor/>
+      <div className="sketchbook-overlay__paper" data-drawing={!skipped && !reduced || undefined} aria-hidden="true">
+        <OpeningStudy/>
+        <div className="sketchbook-landscape">
+          <span>Jesse’s sketchbook</span>
+          <svg viewBox="0 0 220 12"><path pathLength="1" d="M3 9Q63 1 215 6L107 10" /></svg>
+        </div>
+      </div>
+      {!entered && (
+        <div className="sketch-intro-actions">
+          <button className="sketch-btn" onClick={onClose}><Pen name="back"/> Portfolio</button>
+          {!skipped && !reduced
+            ? <button className="sketch-btn" onClick={() => setSkipped(true)}>Skip animation <Pen name="next"/></button>
+            : <span role="status">Opening the valley…</span>}
+        </div>
       )}
-
-      {(phase === 'active' || phase === 'exiting') && (
-        <Suspense fallback={null}>
-          <SketchbookScene
-            onClose={onClose}
-            showTutorialOnStart={showTutorialOnStart}
-          />
-        </Suspense>
+      {flat ? entered && <FlatBook onClose={onClose} leaving={!!isExiting}/> : (
+        <ErrorBoundary label="Sketchbook terrain" fallback={<TerrainUnavailable onFailure={showFlat}/>}>
+          <Suspense fallback={null}>
+            {baked && Scene && build && <Scene onWorld={changeWorld} onClose={onClose} leaving={!!isExiting} entered={entered} onReady={onReady} showTutorialOnStart={showTutorialOnStart && !changedWorld} />}
+          </Suspense>
+        </ErrorBoundary>
       )}
+    </div>,
+    document.body,
+  )
+}
 
-      {phase === 'exiting' && (
-        <ExitAnimation onComplete={onExitComplete} />
-      )}
+function TerrainUnavailable({ onFailure }: { onFailure: () => void }) {
+  useEffect(onFailure, [onFailure])
+  return null
+}
+
+function FlatBook({ onClose, leaving }: { onClose: () => void; leaving: boolean }) {
+  return (
+    <div className="sketchbook-scene sketchbook-scene--visible">
+      <Ridgeline initial={readRidge()} paused={leaving}/>
+      <button className="sketch-btn sketch-back-btn" onClick={onClose} aria-label="Back to portfolio">
+        <Pen name="back"/> <span>Portfolio</span>
+      </button>
+      <p className="ridge-fallback" role="status">3D is unavailable. You can still play Ridgeline.</p>
     </div>
   )
-
-  return createPortal(content, document.body)
 }

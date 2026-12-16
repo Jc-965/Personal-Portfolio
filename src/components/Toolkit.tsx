@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent, type SyntheticEvent } from 'react'
 import { m, useInView, useReducedMotion } from 'framer-motion'
 import portfolio from '../content/portfolio.json'
-import { runCommand, type Line, type SkillGroup } from './toolkitShell'
+import type { Line, SkillGroup } from './toolkitShell'
 
 /** The three groups from the resume, in its order. */
 const groups: SkillGroup[] = [
@@ -42,7 +42,7 @@ const TIP_HALF = 100
 
 const INTRO = 'tree ~/skills'
 const fileCount = groups.reduce((sum, group) => sum + group.items.length, 0)
-const INTRO_OUTPUT = runCommand(INTRO, groups, portfolio.profile) as Line[]
+const INTRO_OUTPUT: Line[] = [{ kind: 'text', text: 'skills' }, { kind: 'tree', groups }]
 
 interface Entry {
   id: number
@@ -57,7 +57,7 @@ let nextId = 0
  * the prompt takes commands (toolkitShell.ts). Clicking a directory in the tree runs ls on it. Every skill is on
  * screen without typing anything.
  */
-export default function Toolkit() {
+export default function Toolkit({ onOpenSketchbook }: { onOpenSketchbook: () => void }) {
   const headerRef = useRef<HTMLElement>(null)
   const terminalRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -67,13 +67,20 @@ export default function Toolkit() {
   const [typed, setTyped] = useState('')
   const [entries, setEntries] = useState<Entry[]>([])
   const [ready, setReady] = useState(false)
+  const [shell, setShell] = useState<typeof import('./toolkitShell')>()
+  const [cwd, setCwd] = useState('')
+  const [matches, setMatches] = useState<string[]>([])
   const [input, setInput] = useState('')
   const [history, setHistory] = useState<string[]>([])
   const [historyIndex, setHistoryIndex] = useState(-1)
 
+  useEffect(() => {
+    if (terminalInView) void import('./toolkitShell').then(setShell)
+  }, [terminalInView])
+
   // The opening command types itself, then its output arrives.
   useEffect(() => {
-    if (!terminalInView || ready) return
+    if (!terminalInView || !shell || ready) return
     let i = 0
     const timers: number[] = []
     if (reduce) {
@@ -97,13 +104,19 @@ export default function Toolkit() {
     }
     timers.push(window.setTimeout(type, 400))
     return () => timers.forEach(window.clearTimeout)
-  }, [terminalInView, ready, reduce])
+  }, [terminalInView, ready, reduce, shell])
 
   const run = (raw: string) => {
     const command = raw.trim()
-    if (!command) return
-    const output = runCommand(command, groups, portfolio.profile)
-    if (output === 'clear') setEntries([])
+    if (!command || !shell) return
+    setMatches([])
+    const output = shell.runCommand(command, groups, portfolio.profile, cwd)
+    if (output === 'sketchbook') onOpenSketchbook()
+    else if (output === 'clear') setEntries([])
+    else if ('cwd' in output) {
+      setCwd(output.cwd)
+      setEntries(prev => [...prev.slice(-4), { id: nextId++, command, output: [] }])
+    }
     // The window grows with its output but never scrolls, so only the last few entries stay.
     else setEntries(prev => [...prev.slice(-4), { id: nextId++, command, output }])
     setHistory(prev => [command, ...prev.slice(0, 40)])
@@ -113,6 +126,12 @@ export default function Toolkit() {
 
   const onSubmit = (event: FormEvent) => { event.preventDefault(); run(input) }
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape') {
+      if (matches.length) setMatches([])
+      else event.currentTarget.blur()
+      return
+    }
+    if (event.key !== 'Tab') setMatches([])
     if (event.key === 'ArrowUp') {
       event.preventDefault()
       const next = Math.min(history.length - 1, historyIndex + 1)
@@ -123,15 +142,18 @@ export default function Toolkit() {
       const next = Math.max(-1, historyIndex - 1)
       setHistoryIndex(next)
       setInput(next < 0 ? '' : history[next])
-    } else if (event.key === 'Tab') {
-      // Complete a directory name.
-      const match = groups.find(g => g.id.startsWith(input.split(' ').pop() ?? ''))
-      if (match && input.includes(' ')) { event.preventDefault(); setInput(`${input.split(' ')[0]} ${match.id}`) }
+    } else if (event.key === 'Tab' && !event.shiftKey && shell) {
+      event.preventDefault()
+      const item = event.currentTarget
+      const result = shell.complete(input, item.selectionStart ?? input.length, groups)
+      setInput(result.value)
+      setMatches(result.matches)
+      requestAnimationFrame(() => item.setSelectionRange(result.caret, result.caret))
     }
   }
   // A press on an icon leaves focus on the icon, so its name shows and a phone keyboard stays closed.
   const focusInput = (event: PointerEvent) => {
-    if (window.getSelection()?.toString() || (event.target as Element).closest('.toolkit__item')) return
+    if (window.getSelection()?.toString() || (event.target as Element).closest('.toolkit__item, button')) return
     inputRef.current?.focus({ preventScroll: true })
   }
   // A tooltip centres on its icon unless that crosses the terminal's edge, then it aligns with the icon's near side.
@@ -145,6 +167,12 @@ export default function Toolkit() {
   }
 
   const renderLine = (line: Line, key: number) => {
+    if (line.kind === 'hidden') return (
+      <p key={key} className="toolkit__line">
+        <button type="button" className="toolkit__dir toolkit__dir--button" onClick={onOpenSketchbook}>.sketchbook/</button>
+        <span className="toolkit__line--muted">  cd .sketchbook</span>
+      </p>
+    )
     if (line.kind === 'text') return <p key={key} className={`toolkit__line ${line.tone ? `toolkit__line--${line.tone}` : ''}`}>{line.text}</p>
     if (line.kind === 'items') return (
       <div key={key} className="toolkit__line toolkit__ls">
@@ -194,7 +222,7 @@ export default function Toolkit() {
           brackets off the whole terminal, skill icons included. */}
       <div ref={terminalRef} className="toolkit__terminal" data-target-cursor="off" onPointerDown={focusInput} onPointerOver={placeName} onFocus={placeName}>
         <div className="toolkit__bar">
-          <span className="toolkit__bar-title">~/skills</span>
+          <span className="toolkit__bar-title">~/skills{cwd && '/' + cwd}</span>
           <span className="toolkit__bar-hint">{ready ? 'type help' : 'zsh'}</span>
         </div>
         <div className="toolkit__body">
@@ -218,7 +246,8 @@ export default function Toolkit() {
                 ref={inputRef}
                 className="toolkit__input"
                 value={input}
-                onChange={event => setInput(event.target.value)}
+                onChange={event => { setMatches([]); setInput(event.target.value) }}
+                onBlur={() => setMatches([])}
                 onKeyDown={onKey}
                 autoComplete="off"
                 autoCapitalize="none"
@@ -228,6 +257,7 @@ export default function Toolkit() {
               />
             </form>
           )}
+          {!!matches.length && <p className="toolkit__line toolkit__line--muted" role="status">{matches.join('  ')}</p>}
           {/* An invisible copy of the intro output and the prompt holds the terminal at its final height from the
               first paint. If the terminal grew while the opening command typed, it could grow above the viewport
               of a reader who has scrolled past, and the page under them would jump by the same amount. */}

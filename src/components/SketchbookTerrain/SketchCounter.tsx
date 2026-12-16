@@ -39,13 +39,5 @@ export default function SketchCounter() {
     }
   }, [])
 
-  if (count === null) return null
-
-  return (
-    <div className="sketch-counter">
-      <div className="sketch-counter__button" aria-label="Sketchbook visit number" role="status">
-        <span className="sketch-counter__label">visit #{count.toLocaleString()}</span>
-      </div>
-    </div>
-  )
+  return <span className="sketch-counter" role="status">{count !== null && `Visit № ${count.toLocaleString()}`}</span>
 }
