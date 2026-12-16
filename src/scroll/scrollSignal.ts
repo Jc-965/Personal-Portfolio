@@ -6,7 +6,7 @@
 
 import { lenisRef } from './lenisRef'
 
-type ScrollListener = (progress: number, velocity: number) => void
+type ScrollListener = (progress: number, velocity: number, time: number, position: number) => void
 
 let progress = 0
 /** CSS px per millisecond between the last two updates. */
@@ -31,7 +31,11 @@ export function updateScrollSignal(time: number) {
   progress = next
   lastY = y
   lastTime = time
-  listeners.forEach((listener) => listener(progress, velocity))
+  // A canvas can follow the fractional position in this same frame, before
+  // the browser rounds the document offset and sends its next scroll event.
+  const lenis = lenisRef.current
+  const position = lenis?.isScrolling === 'smooth' ? lenis.animatedScroll : y
+  listeners.forEach((listener) => listener(progress, velocity, time, position))
 }
 
 /**

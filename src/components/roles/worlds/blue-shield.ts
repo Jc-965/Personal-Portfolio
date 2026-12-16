@@ -28,7 +28,7 @@ import type { IslandFactory } from '../types'
 
 /** The palette, as sRGB hex. */
 const WHITE = '#f4f6f8'
-const COBALT = '#143aaf'
+const COBALT = '#0a46be'
 const NAVY = '#14296f'
 const ACCENT = '#2d7ff9'
 const AMBER = '#ff9a14'
@@ -362,10 +362,10 @@ const FLOW: Screen[] = [
 const scene: IslandFactory = (ctx) => {
   const world = createWorld(ctx, {
     look: {
-      keyFrom: [-0.42, 0.8, 0.7], key: '#fff9f0', keyPower: 1.5,
-      sky: '#eef4ff', ground: '#b4c6ea', fillPower: 0.5,
-      boxFrom: [0.55, 0.62, 0.55], box: '#eaf2ff', boxPower: 2.3,
-      room: 2.1, backdrop: '#000000', fog: [16, 44], ao: [-0.05, 0.22, 0.26], poolDim: 0.7,
+      keyFrom: [-0.75, 0.84, 0.63], key: '#fff9f0', keyPower: 1.5,
+      sky: '#e3eeff', ground: '#819ed8', fillPower: 0.41,
+      boxFrom: [0.8, 0.42, -0.3], box: '#aedfff', boxPower: 2.7,
+      room: 1.54, backdrop: '#000000', fog: [16, 44], ao: [-0.05, 0.22, 0.26], poolDim: 0.7,
     },
     home: HOME,
     knots: KNOTS,
@@ -397,10 +397,10 @@ const scene: IslandFactory = (ctx) => {
 
   // Surfaces. Fixed enamel carries a slight orange peel under its clear coat. Parts that slide stay plain, since
   // a pattern on an instance is placed by the instance's position.
-  const gloss = world.surface({ color: WHITE, roughness: 0.2, coat: 0.85, shadow: 0.35 })
+  const gloss = world.surface({ color: WHITE, roughness: 0.2, coat: 0.68, shadow: 0.55 })
   const cobalt = world.surface({ color: COBALT, tone: '#12349f', pattern: 'mottled', scale: 1.1, roughness: 0.28, coat: 0.5, bump: 0.1 })
   const navy = world.surface({ color: NAVY, roughness: 0.45, coat: 0.3 })
-  const pale = world.surface({ color: '#cfdef4', tone: '#a9c0e6', pattern: 'mat', scale: 8, roughness: 0.3, coat: 0.6, bump: 0.05, shadow: 0.85 })
+  const pale = world.surface({ color: '#acc9e0', tone: '#587db4', pattern: 'mat', scale: 8, roughness: 0.3, coat: 0.6, bump: 0.05, shadow: 0.85 })
   const chrome = world.surface({ color: '#eef2f6', roughness: 0.07, metalness: 1 })
   const steel = world.surface({ color: '#dfe5ec', pattern: 'brushed', scale: 2, roughness: 0.32, metalness: 1, bump: 0.25 })
   const brass = world.surface({ color: '#e6b548', roughness: 0.2, metalness: 1 })

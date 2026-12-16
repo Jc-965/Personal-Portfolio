@@ -156,7 +156,7 @@ varying vec3 vNormal;
 varying vec3 vView;
 void main() {
   vec4 world = modelMatrix * vec4(position, 1.0);
-  vNormal = normalize(mat3(modelMatrix) * normal);
+  vNormal = normalize(transpose(mat3(viewMatrix)) * normalMatrix * normal);
   vView = cameraPosition - world.xyz;
   gl_Position = projectionMatrix * viewMatrix * world;
 }
@@ -177,11 +177,18 @@ void main() {
   float facing = clamp(dot(n, v), 0.0, 1.0);
   float rim = pow(1.0 - facing, 2.2);
   float key = max(dot(n, uKey), 0.0);
-  float spec = pow(max(dot(reflect(-uKey, n), v), 0.0), 28.0);
-  // An orb (uCore 1) burns from its middle, so it reads as a light inside glass.
-  float core = uCore * pow(facing, 2.5);
-  vec3 colour = uColor * (0.16 + 0.5 * key + 1.3 * rim + 1.7 * core + uGlow) * uLight + vec3(1.0, 0.97, 0.92) * spec * 1.1 * uLight;
-  float alpha = clamp(0.2 + 0.7 * rim + 0.7 * spec + 0.85 * core + 0.3 * uGlow, 0.0, 1.0) * uOpacity;
+  // Two reflected strips travel across the cut facets. Orbs focus colour into a bright seed
+  // and a second internal ring, so a student and a company have distinct silhouettes in motion.
+  vec3 reflected = reflect(-v, n);
+  float spec = pow(max(dot(reflected, uKey), 0.0), 36.0);
+  float strip = abs(dot(reflected, vec3(.27, .91, .31)) - .36);
+  float glint = 1.0 - smoothstep(.015, .115, abs(strip - .1));
+  float core = uCore * pow(facing, 5.0);
+  float lens = uCore * (1.0 - smoothstep(.01, .09, abs(facing - .61)));
+  vec3 colour = uColor * (.11 + .72 * key + 1.45 * rim + 1.46 * core + uGlow + .48 * lens);
+  colour += mix(uColor, vec3(1.0), .68) * (1.35 * spec + .38 * glint + .45 * core * core);
+  colour *= uLight;
+  float alpha = clamp(.27 + .62 * rim + .76 * spec + .2 * glint + .82 * core + .3 * uGlow, 0.0, 1.0) * uOpacity;
   gl_FragColor = vec4(colour * alpha, alpha);
 }
 `
@@ -228,9 +235,11 @@ varying float vSeed;
 void main() {
   float core = exp(-vAcross * vAcross * 3.5);
   float head = fract(uPhase + vSeed);
-  float pulse = uPulse * exp(-pow((vAlong - head) * 7.0, 2.0)) * step(0.02, vLight);
+  float offset = (vAlong - head) * 9.0;
+  float pulse = uPulse * exp(-offset * offset) * step(0.02, vLight);
   float k = (vLight + pulse) * core;
-  gl_FragColor = vec4(vColor * k, min(k * 0.6, 1.0));
+  vec3 ink = mix(vColor, vec3(1.0), .55 * min(pulse, 1.0) * core);
+  gl_FragColor = vec4(ink * k, min(k * 0.6, 1.0));
 }
 `
 
@@ -378,7 +387,9 @@ void main() {
   float border = exp(-d * d / 0.00015);
   vec2 cell = abs(fract(p / 0.2) - 0.5) * 0.2;
   float grid = exp(-pow(min(cell.x, cell.y), 2.0) / 0.00002) * 0.16;
-  float k = (border * 0.95 + grid + 0.06) * uOpacity;
+  float corner = 1.0 - smoothstep(.09, .115, max(edge.x, edge.y));
+  float stud = 1.0 - smoothstep(.008, .019, length(edge - .053));
+  float k = (border * (.8 + 1.6 * corner) + stud + grid + .045 + .095 * vUv.y) * uOpacity;
   gl_FragColor = vec4(uColor * k, min(k, 1.0) * 0.75);
 }
 `

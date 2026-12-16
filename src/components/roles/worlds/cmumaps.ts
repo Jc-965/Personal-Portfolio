@@ -93,7 +93,7 @@ const INK = { graphite: '#30333a', accent: '#e2492b', matLine: '#bcd99b' } as co
 /** Vertex tints over the building card: a white roof, cream layers and their cut edges, and a hovered building's colour. */
 const ROOF: RGB = [1, 1, 1]
 const LAYER: RGB = [0.97, 0.93, 0.84]
-const EDGE: RGB = [0.86, 0.82, 0.73]
+const EDGE: RGB = [0.91, 0.72, 0.52]
 const HOVER: RGB = [1, 0.42, 0.25]
 
 /** The data's metres east and north as world x and z on the base sheet. North is -z. */
@@ -324,8 +324,8 @@ const scene: IslandFactory = (ctx) => {
   // carries a little of the mat's green. Contact darkening starts at the sheet's top, so a wall deepens toward its foot.
   const world = createWorld(ctx, {
     look: {
-      keyFrom: [-0.6, 0.82, 0.5], key: '#fff6e8', keyPower: 1.04,
-      sky: '#f2f0ea', ground: '#c4cbbb', fillPower: 0.4,
+      keyFrom: [-0.85, 0.72, 0.36], key: '#ffead0', keyPower: 1.6,
+      sky: '#e3edff', ground: '#a6baa8', fillPower: 0.44,
       boxFrom: [0.85, 0.5, -0.2], box: '#dfe9ff', boxPower: 0.45,
       backdrop: '#000000', fog: [60, 120], ao: [GROUND, 0.1, 0.3], poolDim: 0.7,
     },
@@ -342,8 +342,8 @@ const scene: IslandFactory = (ctx) => {
   const matCore = world.surface({ color: '#0e1512', roughness: 0.8 })
   const sheetCard = world.surface({ color: '#ece2ca', tone: '#e3d8bd', pattern: 'paper', scale: 4, roughness: 0.95, bump: 0.15 })
   const buildingCard = world.surface({ color: '#fbf9f2', tone: '#f0ebdd', pattern: 'paper', scale: 5, roughness: 0.95, bump: 0.2 })
-  const lawnCard = world.surface({ color: '#a6c48a', tone: '#93b578', pattern: 'paper', scale: 4, roughness: 0.95, bump: 0.3 })
-  const streetCard = world.surface({ color: '#a3a29c', tone: '#8f8e88', pattern: 'paper', scale: 4, roughness: 0.95, bump: 0.3 })
+  const lawnCard = world.surface({ color: '#8abc83', tone: '#70a271', pattern: 'paper', scale: 4, roughness: 0.95, bump: 0.3 })
+  const streetCard = world.surface({ color: '#879395', tone: '#738389', pattern: 'paper', scale: 4, roughness: 0.95, bump: 0.3 })
   const steel = world.surface({ color: '#dfe2e5', pattern: 'brushed', scale: 2.2, roughness: 0.24, metalness: 0.85, bump: 0.1 })
   const aluminium = world.surface({ color: '#b4b8bd', pattern: 'brushed', scale: 5, roughness: 0.36, metalness: 0.9, bump: 0.1 })
   const knurled = world.surface({ color: '#aeb2b7', pattern: 'knurl', scale: 46, roughness: 0.42, metalness: 0.9, bump: 0.8 })
@@ -703,7 +703,8 @@ const scene: IslandFactory = (ctx) => {
             const rz = ring[k + 1] - centreZ[i]
             placed.push(centreX[i] + rx * cos - rz * sin + dx, centreZ[i] + rx * sin + rz * cos + dz)
           }
-          const tone = 0.95 + random() * 0.05
+          // Alternate warm cut edges so the paper storeys stay distinct in the low flyover.
+          const tone = (level % 2 ? 0.81 : 0.98) + random() * 0.04
           const top = level === floors[i] - 1
           const body: RGB = [LAYER[0] * tone, LAYER[1] * tone, LAYER[2] * tone]
           const edge: RGB = [EDGE[0] * tone, EDGE[1] * tone, EDGE[2] * tone]

@@ -138,8 +138,10 @@ varying vec3 vNormal;
 varying float vGlow;
 varying float vFlow;
 void main() {
-  float diffuse = max(dot(normalize(vNormal), uKey), 0.0);
-  vec3 lit = vColor * (0.42 + 0.78 * diffuse) * uLight;
+  vec3 n = normalize(vNormal);
+  float diffuse = max(dot(n, uKey), 0.0);
+  vec3 lit = vColor * (vec3(.28, .24, .42) + vec3(.94, .83, .74) * diffuse) * uLight;
+  lit += vec3(.46, .23, .81) * smoothstep(.4, .94, n.x) * .31 * uLight;
   // On the loop the pixels keep a share of their colour and burn gold, so the sign reads as one band of light.
   vec3 gold = vec3(1.0, 0.72, 0.32) * (0.55 + 0.6 * diffuse);
   vec3 colour = mix(lit, lit * 0.45 + gold * 0.8, vFlow) + gold * vGlow * 0.5;
@@ -162,26 +164,45 @@ uniform float uHot;
 varying float vAlong;
 void main() {
   if (vAlong > uDraw) discard;
-  float pulse = exp(-pow((vAlong - uHead) * 9.0, 2.0));
+  float d = (vAlong - uHead) * 9.0;
+  float pulse = exp(-d * d);
   gl_FragColor = vec4(vec3(1.0, 0.72, 0.3) * (0.35 + 1.4 * pulse + 0.9 * uHot), 1.0);
 }
 `
 
-/** A BoxGeometry whose +z face samples `front`'s atlas cell and whose -z face samples the card back. */
+/**
+ * A die-cut card. Both printed faces share one material group and the bevel catches the gold
+ * in a second draw. The faces stay at ±CARD_D/2 so the pixel relief still meets the print.
+ */
 function cardGeometry(front: Frame) {
-  const geometry = new THREE.BoxGeometry(CARD_W, CARD_H, CARD_D)
-  const uv = geometry.getAttribute('uv') as THREE.BufferAttribute
-  // BoxGeometry builds its faces in the order +x, -x, +y, -y, +z, -z, four vertices each. The atlas uploads with
-  // its top row at v = 1, so a cell's bottom edge is at 1 - (y + height) / atlas height.
-  const remap = (first: number, [x, y]: readonly [number, number]) => {
-    const u0 = x / ATLAS.w
-    const u1 = (x + ATLAS.cellW) / ATLAS.w
-    const v0 = 1 - (y + ATLAS.cellH) / ATLAS.h
-    const v1 = 1 - y / ATLAS.h
-    for (let i = first; i < first + 4; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0))
+  const bevel = .012
+  const x = CARD_W / 2 - bevel
+  const y = CARD_H / 2 - bevel
+  const r = .042
+  const shape = new THREE.Shape()
+  shape.moveTo(-x + r, -y)
+  shape.lineTo(x - r, -y)
+  shape.quadraticCurveTo(x, -y, x, -y + r)
+  shape.lineTo(x, y - r)
+  shape.quadraticCurveTo(x, y, x - r, y)
+  shape.lineTo(-x + r, y)
+  shape.quadraticCurveTo(-x, y, -x, y - r)
+  shape.lineTo(-x, -y + r)
+  shape.quadraticCurveTo(-x, -y, -x + r, -y)
+  const depth = CARD_D - 2 * bevel
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth, curveSegments: 4, bevelSegments: 2, bevelSize: bevel, bevelThickness: bevel,
+  }).translate(0, 0, -depth / 2)
+  const position = geometry.getAttribute('position')
+  const uv = geometry.getAttribute('uv')
+  // Only the caps read the atlas. Mirror u on the back so the art faces the reader after a flip.
+  for (let i = 0; i < geometry.groups[0].count; i++) {
+    const face = position.getZ(i) > 0
+    const [left, top] = face ? FRAMES[front] : FRAMES.back
+    const u = .5 + (face ? 1 : -1) * position.getX(i) / CARD_W
+    const v = .5 - position.getY(i) / CARD_H
+    uv.setXY(i, (left + u * ATLAS.cellW) / ATLAS.w, 1 - (top + v * ATLAS.cellH) / ATLAS.h)
   }
-  remap(16, FRAMES[front])
-  remap(20, FRAMES.back)
   return geometry
 }
 
@@ -248,9 +269,9 @@ const createScene: SceneFactory = (ctx) => {
   const lights = [key, rim, fill].map((light) => ({ light, base: light.intensity }))
 
   const atlas = ctx.load('/Tarocchi/chapter/cards.webp', { urgent: true, pixelated: true })
-  const gold = new THREE.MeshStandardMaterial({ color: '#d8b25a', metalness: 1, roughness: 0.28, envMapIntensity: 1.2 })
+  const gold = new THREE.MeshStandardMaterial({ color: '#efb952', metalness: 0.88, roughness: 0.22, envMapIntensity: 1.05, emissive: '#603509' })
   // The art carries its own light, so a share of it is emissive and stays readable away from the key.
-  const artMaterial = () => new THREE.MeshStandardMaterial({ map: atlas.texture, emissiveMap: atlas.texture, emissive: '#ffffff', emissiveIntensity: 0.32, roughness: 0.62 })
+  const artMaterial = () => new THREE.MeshStandardMaterial({ map: atlas.texture, emissiveMap: atlas.texture, emissive: '#ffffff', emissiveIntensity: 0.32, roughness: 0.82, envMapIntensity: 0.58 })
   const spreadArt = artMaterial()
   const magicianArt = artMaterial()
 
@@ -259,7 +280,7 @@ const createScene: SceneFactory = (ctx) => {
   const deck = new THREE.Group()
   root.add(deck)
   const magicianGeometry = cardGeometry('magician')
-  const magician = new THREE.Mesh(magicianGeometry, [gold, gold, gold, gold, magicianArt, magicianArt])
+  const magician = new THREE.Mesh(magicianGeometry, [magicianArt, gold])
   deck.add(magician)
 
   // One voxel per opaque pixel of the 79 by 139 art, built once magician-voxels.png arrives. RGB is the pixel's
@@ -333,7 +354,7 @@ const createScene: SceneFactory = (ctx) => {
   // The spread: five cards that leave the deck for the chosen layout's slots.
   const spread = DEAL.map((frame) => {
     const geometry = cardGeometry(frame)
-    const mesh = new THREE.Mesh(geometry, [gold, gold, gold, gold, spreadArt, spreadArt])
+    const mesh = new THREE.Mesh(geometry, [spreadArt, gold])
     mesh.visible = false
     root.add(mesh)
     return { mesh, geometry, flip: 0, flipGoal: -1, lift: 0 }

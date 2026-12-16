@@ -46,16 +46,24 @@ function runLenis(): () => void {
   const raf = (time: number) => {
     rafId = 0
     lenis.raf(time)
+    // Queue the next position before subscribers schedule their draws.
+    // A moving pointer and a wheel gesture can then share a single paint.
+    if (lenis.isScrolling === 'smooth') schedule()
     updateScrollSignal(time)
     // Publish the final zero-velocity frame before sleeping.
-    if (lenis.isScrolling === 'smooth' || getScrollVelocity() !== 0) schedule()
+    if (getScrollVelocity() !== 0) schedule()
   }
+  // Use the same time curve for every wheel delta, including when a gesture
+  // crosses the edge of a pinned scene. Links retain the longer page travel.
+  const wheelEase = (t: number) => 1 - (1 - t) ** 3
   const scrollTo = lenis.scrollTo.bind(lenis)
-  lenis.scrollTo = (...args: Parameters<Lenis['scrollTo']>) => {
+  lenis.scrollTo = (target, options) => {
     // Advance the idle clock before starting an ease, or the time spent
     // asleep would be applied to its first frame and jump to the target.
     if (!rafId) lenis.raf(performance.now())
-    scrollTo(...args)
+    scrollTo(target, options?.programmatic === false
+      ? { ...options, duration: .32, easing: wheelEase }
+      : options)
     schedule()
   }
   const wake = () => {

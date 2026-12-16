@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { coveredBySketchbook, onSketchbookCover } from './hero/heroCover'
 import { applyNativeCursorSuppression, clearNativeCursorSuppression, shouldUseCustomCursor } from '../utils/nativeCursor'
 
 /** The reticle's dark underlay, drawn 1 px wider each side under its cross, ring, and dot. */
@@ -77,7 +78,7 @@ export default function Cursor() {
       clickImpulse.current > 0.01
 
     const requestTick = () => {
-      if (!frame && !document.hidden) {
+      if (!frame && !document.hidden && !coveredBySketchbook()) {
         frame = requestAnimationFrame(tick)
       }
     }
@@ -98,8 +99,9 @@ export default function Cursor() {
 
       const dx = pos.current.x - ringPos.current.x
       const dy = pos.current.y - ringPos.current.y
-      ringPos.current.x += dx * 0.25 * dt
-      ringPos.current.y += dy * 0.25 * dt
+      const follow = 1 - Math.exp(-.46 * dt)
+      ringPos.current.x += dx * follow
+      ringPos.current.y += dy * follow
 
       const px = pos.current.x
       const py = pos.current.y
@@ -299,20 +301,22 @@ export default function Cursor() {
       requestTick()
     }
 
+    // A control marked data-quiet-cursor gives no sign under the pointer. The hero's hidden entrance uses it.
+    const interactiveAt = (e: MouseEvent) => {
+      const control = (e.target as HTMLElement).closest('a, button, input, textarea, [data-cursor]')
+      return control && !control.hasAttribute('data-quiet-cursor')
+    }
+
     const onOver = (e: MouseEvent) => {
-      const target = e.target as HTMLElement
-      const interactive = target.closest('a, button, input, textarea, [data-cursor]')
-      if (interactive) hovering.current = true
+      if (interactiveAt(e)) hovering.current = true
     }
 
     const onOut = (e: MouseEvent) => {
-      const target = e.target as HTMLElement
-      const interactive = target.closest('a, button, input, textarea, [data-cursor]')
-      if (interactive) hovering.current = false
+      if (interactiveAt(e)) hovering.current = false
     }
 
     const handleVisibility = () => {
-      if (document.hidden) {
+      if (document.hidden || coveredBySketchbook()) {
         cancelAnimationFrame(frame)
         frame = 0
       } else {
@@ -323,6 +327,7 @@ export default function Cursor() {
       }
     }
 
+    const stopWatchingCover = onSketchbookCover(handleVisibility)
     let resizeTimer: ReturnType<typeof setTimeout> | null = null
     const debouncedResize = () => {
       if (resizeTimer) clearTimeout(resizeTimer)
@@ -361,6 +366,7 @@ export default function Cursor() {
       document.removeEventListener('mouseover', onOver)
       document.removeEventListener('mouseout', onOut)
       document.removeEventListener('visibilitychange', handleVisibility)
+      stopWatchingCover()
       clearNativeCursorSuppression()
     }
   }, [])

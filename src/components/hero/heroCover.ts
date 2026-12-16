@@ -1,6 +1,6 @@
 /**
  * A signal outside React that says whether an opaque sheet spans the whole
- * viewport: the hero's terminal, or a pinned chapter stage. While one covers,
+ * viewport, including the hero, pinned chapters and the sketchbook. While one covers,
  * the page background canvas beneath is invisible and skips painting.
  *
  * Each producer reports under its own key, and Background listens for changes
@@ -36,4 +36,20 @@ export function onHeroCover(listener: CoverListener) {
   return () => {
     listeners.delete(listener)
   }
+}
+
+// The sketchbook also covers the other WebGL canvases. They need its individual
+// signal even when the background is already covered by a pinned stage.
+const sketchbookListeners = new Set<CoverListener>()
+export const coveredBySketchbook = () => sources.has('sketchbook')
+
+export function setSketchbookCovering(next: boolean) {
+  if (coveredBySketchbook() === next) return
+  setCovering('sketchbook', next)
+  sketchbookListeners.forEach(listener => listener(next))
+}
+
+export function onSketchbookCover(listener: CoverListener) {
+  sketchbookListeners.add(listener)
+  return () => { sketchbookListeners.delete(listener) }
 }

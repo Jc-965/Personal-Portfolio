@@ -564,7 +564,7 @@ void main() {
   float dots = own * (core + .2 * exp(-r * r * 9.0)) + near * .22;
   float lit = mix(dots, near * .66 + own * .12, fine) * uPower;
   float unlit = mix(core * (1.0 - own), .42, fine);
-  gl_FragColor = vec4(uLit * lit + uOff * unlit, 1.0);
+  gl_FragColor = vec4(uLit * lit * (1.0 + .25 * core) + uOff * unlit, 1.0);
 }
 `
 
@@ -723,10 +723,10 @@ function pictogram(g: CanvasRenderingContext2D, tool: string, x: number, y: numb
 const scene: IslandFactory = (ctx) => {
   const world = createWorld(ctx, {
     look: {
-      keyFrom: [-0.45, 1, 0.25], key: '#fff3e6', keyPower: 1.4,
-      sky: '#eeeefc', ground: '#cfc9e4', fillPower: 0.58,
-      boxFrom: [-0.85, 0.45, 0.3], box: '#f2ecff', boxPower: 2.2,
-      room: 2.2, backdrop: '#000000', fog: [14, 40], ao: [0, 0.2, 0.3], poolDim: 0.5,
+      keyFrom: [-0.72, 0.94, 0.53], key: '#fff3e6', keyPower: 1.4,
+      sky: '#efeaff', ground: '#baaad9', fillPower: 0.41,
+      boxFrom: [0.88, 0.58, -0.52], box: '#c4b1ff', boxPower: 2.6,
+      room: 1.42, backdrop: '#000000', fog: [14, 40], ao: [0, 0.2, 0.3], poolDim: 0.5,
     },
     home: HOME,
     knots: KNOTS,
@@ -761,16 +761,16 @@ const scene: IslandFactory = (ctx) => {
   const gold = world.surface({ color: '#e2b558', roughness: 0.24, metalness: 1 })
   const smoked = world.surface({ color: '#15131b', opacity: 0.22, roughness: 0.1, coat: 0.22, shadow: 0 })
   const clear = world.surface({ color: '#f1efff', opacity: 0.1, roughness: 0.04, coat: 1, shadow: 0 })
-  const felt = world.surface({ color: '#d9d3f1', tone: '#c8c0e6', pattern: 'mottled', scale: 2.2, roughness: 0.95, bump: 0.42, shadow: 0.85 })
+  const felt = world.surface({ color: '#887da8', tone: '#655988', pattern: 'weave', scale: 40, roughness: 0.95, bump: 0.08, shadow: 0.85 })
   const paper = world.surface({ color: '#fbf8f0', tone: '#f0ebdf', pattern: 'paper', scale: 3, roughness: 0.8, bump: 0.05 })
   const tabbed = world.surface({ color: '#ffffff', roughness: 0.6, coat: 0.2 })
   const print = world.surface({ color: '#000000', map: atlas.texture, mapMode: 'print', roughness: 0.22, coat: 0.6, decal: true })
 
-  // The pad: pale lilac felt with rounded corners, and a row of stitches inside its edge.
+  // The pad: woven lilac felt with rounded corners, and a row of stitches inside its edge.
   put(world.scene, world.mesh(lying(rounded(4.34, 2.5, 0.42), 0.07, 0.02, 14, 3), felt), 0, -0.07, 0.02)
   const STITCHES = 150
   const hem = rounded(4.14, 2.3, 0.34).getSpacedPoints(STITCHES)
-  const stitches = world.instances(new THREE.BoxGeometry(0.046, 0.004, 0.011), world.surface({ color: '#a394e0', roughness: 0.85 }), STITCHES)
+  const stitches = world.instances(new THREE.BoxGeometry(0.046, 0.004, 0.011), world.surface({ color: '#e3cafc', roughness: 0.85 }), STITCHES)
   for (let i = 0; i < STITCHES; i++) {
     const from = hem[i]
     const to = hem[(i + 1) % STITCHES]
@@ -951,8 +951,8 @@ const scene: IslandFactory = (ctx) => {
     uniforms: {
       uDots: { value: dotTexture },
       uGrid: { value: new THREE.Vector2(TEX.w, TEX.h) },
-      uLit: { value: new THREE.Vector3(...linear(AMBER)).multiplyScalar(1.75) },
-      uOff: { value: new THREE.Vector3(0.05, 0.027, 0.008) },
+      uLit: { value: new THREE.Vector3(...linear(AMBER)).multiplyScalar(2.25) },
+      uOff: { value: new THREE.Vector3(0.029, 0.013, 0.004) },
       uPower: { value: 1 },
     },
   }))

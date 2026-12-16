@@ -388,12 +388,20 @@ void main() {
   float across = abs(fract(sheet.x / ${glsl(PANEL_W)} + 0.5) - 0.5) * ${glsl(PANEL_W)};
   float crease = max(iso(across, sw.x, 0.8) * step(0.01, sheet.x) * step(sheet.x, ${glsl(W - 0.01)}), iso(abs(sheet.y - ${glsl(D / 2)}), sw.y, 0.8));
 
+  // Screened pigments follow the contours. The index line has a fine unprinted lip on its
+  // uphill side, and the diagonal strokes fade before the sheet turns edge-on.
+  float ridge = iso(abs(level - nearest - .07), lw, 1.0) * index * step(.5, nearest);
+  float stroke = dot(sheet, vec2(36.0, -47.0));
+  float hatch = (1.0 - smoothstep(.035, .22, abs(fract(stroke) - .5))) * (1.0 - smoothstep(.23, .52, fwidth(stroke)));
   vec3 n = normalize(vNormal);
   vec3 albedo;
   float front = gl_FrontFacing ? 1.0 : 0.0;
   if (gl_FrontFacing) {
     albedo = texture2D(uFront, vUv).rgb;
-    albedo = mix(albedo, CONTOUR, contour * 0.8);
+    vec3 tint = mix(vec3(.52, .81, .66), vec3(1.15, .85, .62), smoothstep(.13, .72, h));
+    albedo *= mix(vec3(1.0), tint, smoothstep(.0, .08, h));
+    albedo += vec3(.29, .24, .14) * ridge;
+    albedo = mix(albedo, CONTOUR, contour * (.64 + .27 * index));
   } else {
     albedo = texture2D(uBack, vec2(1.0 - vUv.x, vUv.y)).rgb;
     n = -n;
@@ -407,7 +415,8 @@ void main() {
   float r2 = dot(toLamp, toLamp);
   float lamp = uLamp * max(dot(n, toLamp * inversesqrt(r2)), 0.0) / (1.0 + r2 * 9.0);
   // Valleys of the raised land take less sky, so the relief keeps its depth where the key light is flat.
-  float occlusion = 1.0 - 0.3 * uRaised * front * step(0.004, h) * (1.0 - smoothstep(0.0, 0.55, h));
+  albedo *= 1.0 - .34 * hatch * front * uRaised * (1.0 - smoothstep(.04, .51, key));
+  float occlusion = 1.0 - 0.44 * uRaised * front * step(0.004, h) * (1.0 - smoothstep(0.0, 0.55, h));
   vec3 lit = albedo * (hemi * occlusion + uKeyColor * key + uLampColor * lamp) * uLight;
   // A faint light from the viewer's side keeps a face turned away from the key (the half fold as it stands)
   // readable. Paper also takes a little more light at grazing angles, so an edge-on panel still reads against the
@@ -448,9 +457,9 @@ const FONT = {
 }
 const INK = {
   paper: '#efe4c6',
-  kraft: '#c39c69',
-  wood: '#c9dcaa',
-  water: '#b7d6df',
+  kraft: '#d4a468',
+  wood: '#9abf87',
+  water: '#66bac7',
   shore: '#3f7fa8',
   trail: '#b3422a',
   text: '#2a2015',
@@ -823,7 +832,10 @@ function pinGeometry() {
     geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3).fill(shade), 3))
     return geometry
   }
-  const merged = mergeGeometries([paint(head, 1), paint(dot, 0.12)])
+  // A raised enamel rim catches a sliver of light around the pin's dark centre.
+  const lip = new THREE.TorusGeometry(.163, .022, 5, 18).translate(0, c, r)
+  const merged = mergeGeometries([paint(head, 1), paint(dot, 0.06), paint(lip, 1.9)])
+  lip.dispose()
   head.dispose()
   dot.dispose()
   if (!merged) throw new Error('pin geometry failed to merge')
@@ -986,8 +998,8 @@ const createScene: SceneFactory = (ctx) => {
 
   // The troop pins and their shade.
   const pinGeo = pinGeometry()
-  const redPin = new THREE.MeshStandardMaterial({ color: INK.red, roughness: 0.32, vertexColors: true, envMapIntensity: 0.7 })
-  const azurePin = new THREE.MeshStandardMaterial({ color: INK.azure, roughness: 0.32, vertexColors: true, envMapIntensity: 0.7 })
+  const redPin = new THREE.MeshStandardMaterial({ color: INK.red, roughness: 0.23, vertexColors: true, envMapIntensity: 0.58 })
+  const azurePin = new THREE.MeshStandardMaterial({ color: INK.azure, roughness: 0.23, vertexColors: true, envMapIntensity: 0.58 })
   const shadeGeometry = new THREE.PlaneGeometry(1, 1)
   shadeGeometry.rotateX(-Math.PI / 2)
   const proxyGeometry = new THREE.SphereGeometry(PIN_H * 0.42, 8, 6)

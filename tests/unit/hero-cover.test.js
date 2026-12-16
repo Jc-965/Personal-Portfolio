@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { isHeroCovering, onHeroCover, setCovering, setHeroCovering } from '../../src/components/hero/heroCover.ts'
+import { coveredBySketchbook, isHeroCovering, onHeroCover, onSketchbookCover, setCovering, setHeroCovering, setSketchbookCovering } from '../../src/components/hero/heroCover.ts'
 
 test('the hero cover signal starts uncovered and notifies only on change', () => {
   assert.equal(isHeroCovering(), false)
@@ -28,5 +28,23 @@ test('the cover signal stays covered while any producer covers', () => {
   setCovering('teardown', false)
   assert.equal(isHeroCovering(), false)
   assert.deepEqual(seen, [true, false])
+  stop()
+})
+
+test('the sketchbook pauses a pinned scene without waking the background when it closes', () => {
+  const scene = []
+  const background = []
+  const stop = onHeroCover(value => background.push(value))
+  const stopScene = onSketchbookCover(value => scene.push(value))
+  setHeroCovering(true)
+  setSketchbookCovering(true)
+  setSketchbookCovering(true)
+  assert.equal(coveredBySketchbook(), true)
+  setSketchbookCovering(false)
+  assert.equal(coveredBySketchbook(), false)
+  assert.deepEqual(background, [true])
+  assert.deepEqual(scene, [true, false])
+  setHeroCovering(false)
+  stopScene()
   stop()
 })

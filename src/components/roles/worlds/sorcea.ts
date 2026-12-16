@@ -280,10 +280,10 @@ function paintSmear(g: CanvasRenderingContext2D, w: number, h: number, seed: num
 const scene: IslandFactory = (ctx) => {
   const world = createWorld(ctx, {
     look: {
-      keyFrom: [-0.5, 0.9, 0.55], key: '#fff0e2', keyPower: 1.3,
-      sky: '#f3e4de', ground: '#d9b8a8', fillPower: 0.6,
+      keyFrom: [-0.85, 0.85, 0.52], key: '#fff3e5', keyPower: 1.23,
+      sky: '#ffe8de', ground: '#ebc2ba', fillPower: 0.46,
       boxFrom: [0.4, 0.7, -0.6], box: '#ffe9df', boxPower: 2.4,
-      room: 2.2, backdrop: '#000000', fog: [14, 40], ao: [0, 0.2, 0.3], poolDim: 0.5,
+      room: 1.56, backdrop: '#000000', fog: [14, 40], ao: [0, 0.2, 0.3], poolDim: 0.5,
     },
     home: HOME,
     knots: KNOTS,
@@ -313,8 +313,8 @@ const scene: IslandFactory = (ctx) => {
     mesh.instanceMatrix.needsUpdate = true
   }
 
-  const terrazzo = world.surface({ color: '#ece3d8', tone: '#e2b3a2', third: '#cc9a80', pattern: 'terrazzo', scale: 7.5, roughness: 0.4, coat: 0.18, bump: 0.12, shadow: 0.8 })
-  const brass = world.surface({ color: '#d4ae68', roughness: 0.24, metalness: 1 })
+  const terrazzo = world.surface({ color: '#e1b9ac', tone: '#fbe3c9', third: '#ab635b', pattern: 'terrazzo', scale: 6, roughness: 0.48, coat: 0.18, bump: 0.12, shadow: 0.8 })
+  const brass = world.surface({ color: '#e2a354', roughness: 0.24, metalness: 1 })
   const lacquer = world.surface({ color: '#f2e7d9', roughness: 0.3, coat: 0.75 })
   const ceramic = world.surface({ color: '#f5f1ea', roughness: 0.2, coat: 0.9 })
   const pressed = world.surface({ color: '#ffffff', pattern: 'powder', scale: 0.5, roughness: 0.95, bump: 0.35 })

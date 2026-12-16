@@ -9,6 +9,7 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { lenisRef } from '../../scroll/lenisRef'
 import { pageScrollY } from '../../scroll/scrollSignal'
+import { coveredBySketchbook, onSketchbookCover } from '../hero/heroCover'
 import { sceneProgress } from '../hero/world'
 import { BUILD_WAIT, FORM_MS, FRAME_SLACK, RESERVE_TIMEOUT, createCopyMask, createGlyphCells } from '../stage/canvas'
 import { createComposite, setRooms } from '../stage/composite'
@@ -18,7 +19,7 @@ import { LABEL_DROP, type CardShot } from '../stage/labels'
 import { listenPointer, settle, type Interaction } from '../stage/interaction'
 import { EDGE_HOLD, actAt, actWindows, backdropAt, localOf, previewProgress, smoothRamp, smoother, totalSpan } from '../stage/timeline'
 import { whenIdle, whenScrollRests } from '../../utils/whenIdle'
-import { BITMAP_OPTIONS, TARGET_BAND, bitmapsFlip, createEnvironment, createProductTarget, createUploadQueue, settleLinks, timed, warmEnvironment, warmStage, type Environment } from '../stage/gpu'
+import { BITMAP_OPTIONS, ROOM_BITMAP_OPTIONS, TARGET_BAND, bitmapsFlip, createEnvironment, createProductTarget, createUploadQueue, settleLinks, timed, warmEnvironment, warmStage, type Environment } from '../stage/gpu'
 import { LAUNCH_MS, type ChapterView, type StageControl } from '../stage/stageHooks'
 import type { ChapterScene, ChapterStory, LoadedTexture, SceneFactory, SceneOutput } from './types'
 
@@ -164,7 +165,7 @@ function mount(
    * plate and a room share one texture.
    */
   const loaded = new Map<string, Loaded>()
-  const load = (src: string, options: { urgent?: boolean; pixelated?: boolean; journeyOnly?: boolean } = {}): Loaded => {
+  const load = (src: string, options: { urgent?: boolean; pixelated?: boolean; journeyOnly?: boolean; room?: boolean } = {}): Loaded => {
     const cacheKey = `${src}|${options.pixelated ? 'nearest' : 'mip'}`
     const cached = loaded.get(cacheKey)
     if (cached) return cached
@@ -200,7 +201,7 @@ function mount(
       }
       fetch(src, { signal: requests.signal })
         .then((response) => (response.ok ? response.blob() : Promise.reject(new Error(`${response.status} ${src}`))))
-        .then((blob) => createImageBitmap(blob, BITMAP_OPTIONS))
+        .then((blob) => createImageBitmap(blob, options.room ? ROOM_BITMAP_OPTIONS : BITMAP_OPTIONS))
         .then((bitmap) => {
           if (disposed || failed) { bitmap.close(); return }
           texture.flipY = false
@@ -263,7 +264,7 @@ function mount(
   const rooms: (Loaded | null)[] = story.backdrops.map(() => null)
   const requestRoom = (index: number | null) => {
     if (index === null || index < 0 || index >= rooms.length || rooms[index]) return
-    rooms[index] = load(story.backdrops[index].src, { urgent: index === actBackdrops[0], journeyOnly: index !== actBackdrops[0] })
+    rooms[index] = load(story.backdrops[index].src, { room: true, urgent: index === actBackdrops[0], journeyOnly: index !== actBackdrops[0] })
   }
   // The acts' rooms queue first, in act order, then any room only the scene shows (a hovered scene's).
   actBackdrops.forEach(requestRoom)
@@ -403,7 +404,7 @@ function mount(
 
   const draw = (now: number) => {
     raf = 0
-    if (disposed || failed || lost || (!visible && !flush) || document.hidden || !compiled) return
+    if (disposed || failed || lost || (!visible && !flush) || document.hidden || coveredBySketchbook() || !compiled) return
     if (lastPaint && now - lastPaint < frameInterval - FRAME_SLACK) { raf = requestAnimationFrame(draw); return }
     const dt = lastPaint ? Math.min(0.1, (now - lastPaint) / 1000) : 0
     lastPaint = now
@@ -563,6 +564,7 @@ function mount(
     lost = true
     fail('the WebGL context was lost')
   }
+  const stopWatchingCover = onSketchbookCover(covered => { if (covered) stop(); else start() })
   const onVisibility = () => { lastPaint = 0; if (document.hidden) stop(); else start() }
   control.current = {
     pulse: () => { pulseStart = performance.now(); start() },
@@ -643,6 +645,7 @@ function mount(
     window.removeEventListener('scroll', onScroll)
     window.removeEventListener('resize', onScroll)
     stopPointer()
+    stopWatchingCover()
     document.removeEventListener('visibilitychange', onVisibility)
     canvas.removeEventListener('webglcontextlost', onLost)
     owned.forEach((texture) => texture.dispose())

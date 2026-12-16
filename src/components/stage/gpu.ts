@@ -12,6 +12,9 @@ import { refreshInterval } from '../../utils/pacing'
  * sRGB texture: flipY, no premultiplication, and the browser's colour conversion.
  */
 export const BITMAP_OPTIONS: ImageBitmapOptions = { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'default' }
+// Rooms only supply the average colour under each ASCII cell. Start at the first mip level
+// of the 2400 × 1350 photos and let roomLod use the actual uploaded size.
+export const ROOM_BITMAP_OPTIONS: ImageBitmapOptions = { ...BITMAP_OPTIONS, resizeWidth: 1200, resizeQuality: 'high' }
 let flipProbe: Promise<boolean> | null = null
 
 /**
