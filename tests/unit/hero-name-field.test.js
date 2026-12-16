@@ -26,6 +26,21 @@ test('signedDistanceField of an empty mask is far outside everywhere', () => {
   for (const d of field) assert.ok(d > 100)
 })
 
+test('the name field matches the closest opposite texel across empty rows and thin strokes', () => {
+  const w = 17, h = 13
+  const mask = new Uint8Array(w * h)
+  for (const [x, y] of [[1, 1], [2, 1], [5, 3], [10, 4], [7, 7], [6, 9], [10, 9], [16, 12]]) mask[y * w + x] = 1
+  const field = signedDistanceField(mask, w, h)
+  for (let i = 0; i < mask.length; i++) {
+    let distance = Infinity
+    for (let j = 0; j < mask.length; j++) {
+      if (mask[i] === mask[j]) continue
+      distance = Math.min(distance, Math.hypot(i % w - j % w, Math.floor(i / w) - Math.floor(j / w)))
+    }
+    assert.ok(Math.abs(field[i] - (mask[i] ? -distance : distance)) < .00001)
+  }
+})
+
 test('encodeField maps the surface to mid grey and clamps beyond the spread', () => {
   const bytes = encodeField(new Float32Array([0, NAME_SPREAD, -NAME_SPREAD, NAME_SPREAD * 4, -NAME_SPREAD * 4, NAME_SPREAD / 2]))
   assert.equal(bytes[0], 128)
@@ -86,6 +101,13 @@ test('on a phone the plate spans the width under the raised gateway and stays on
   assert.ok(rightUv <= 0.9 * anchor.aspect + 1e-9, 'right edge inside the phone width')
   const topPx = (project([point[0], point[1] + slab.size[1] * 0.9, point[2]], 0, width / height, true)?.y ?? 0) * height
   assert.ok(topPx > 80, `plate top ${topPx} clears the header`)
+})
+
+test('portrait lettering stays below the dial even on a broad tablet', () => {
+  const anchor = anchorFor(768, 1024, 46, 799, true)
+  const { pos, size } = nameSlab(anchor)
+  const top = project([pos[0], pos[1] + size[1] / 2, pos[2]], 0, anchor.aspect, true)
+  assert.ok(top.y >= .5)
 })
 
 test('the ink anchor projects back onto the copy at rest and vanishes once the camera passes', () => {

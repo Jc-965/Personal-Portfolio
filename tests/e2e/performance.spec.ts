@@ -1,4 +1,67 @@
 import { expect, test } from '@playwright/test'
+import sharp from 'sharp'
+
+test('the ASCII opening rests after loading and redraws when the camera moves', async ({ page, isMobile }) => {
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype
+    const draw = gl.drawArrays
+    gl.drawArrays = function (...args) {
+      const canvas = this.canvas
+      if (canvas instanceof HTMLCanvasElement && canvas.classList.contains('hero__plot')) {
+        canvas.dataset.paints = String(Number(canvas.dataset.paints || 0) + 1)
+      }
+      return draw.apply(this, args)
+    }
+  })
+  await page.goto('/')
+  const canvas = page.locator('.hero--ready .hero__plot')
+  await expect(canvas).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForTimeout(450)
+  const restingPaints = async () => {
+    const count = await canvas.getAttribute('data-paints')
+    await page.waitForTimeout(400)
+    expect(await canvas.getAttribute('data-paints')).toBe(count)
+    return count
+  }
+  let atRest = await restingPaints()
+  if (!isMobile) {
+    await page.mouse.move(320, 210)
+    await expect.poll(() => canvas.getAttribute('data-paints')).not.toBe(atRest)
+    await page.waitForTimeout(1500)
+    atRest = await restingPaints()
+  }
+  await page.evaluate(() => window.scrollTo({ top: 240, behavior: 'instant' }))
+  await expect.poll(() => canvas.getAttribute('data-paints')).not.toBe(atRest)
+})
+
+test('the ASCII sunrise follows the mouse beyond the local glyph pull', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Touch scrolling does not steer the view.')
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto('/')
+  const hero = page.locator('.hero--ready')
+  await hero.evaluate(section => window.scrollTo({ top: section.getBoundingClientRect().height - innerHeight, behavior: 'instant' }))
+  // Track the centre of the bright amber glyphs while the cursor and its
+  // entire pull stay below this crop. Ignore small changes in antialiasing.
+  const sunX = async () => {
+    const clip = { x: 540, y: 220, width: 200, height: 180 }
+    const image = await page.screenshot({ clip, scale: 'css' })
+    const red = await sharp(image).extractChannel('red').raw().toBuffer()
+    let sum = 0
+    let count = 0
+    for (let i = 0; i < red.length; i++) {
+      if (red[i] <= 80) continue
+      sum += i % clip.width
+      count++
+    }
+    return sum / count
+  }
+  await page.mouse.move(100, 680)
+  await page.waitForTimeout(1500)
+  const start = await sunX()
+  await page.mouse.move(1180, 680)
+  await expect.poll(async () => start - await sunX()).toBeGreaterThan(8)
+})
 
 test('smooth scrolling wakes after idle for wheel input and navigation links', async ({ page, isMobile }) => {
   test.skip(isMobile, 'Touch devices keep native scrolling.')

@@ -4,11 +4,12 @@ import { beginPrograms, createTexture, uniformsOf, type PendingPrograms } from '
 import { buildGlyphAtlas } from './glyphAtlas'
 import { NAME_SPREAD, NAME_TEXTURE, nameSlab } from './nameField'
 import { buildNameField } from './nameTexture'
-import { PRESS_PUSH, PULL_DEPTH, PULL_RADIUS, createPointerFx, easePull, pressAt } from './pointerFx'
+import { PRESS_PUSH, PULL_DEPTH, PULL_RADIUS, createPointerFx, easeGlow, easeLook, easePull, pressAt, pullMoving } from './pointerFx'
 import { GLYPHS, SCENE, VERTEX } from './shaders'
-import { GLYPH_RAMP, gridFor, sceneProgress, arrivalProgress, smoothstep, type Grid } from './world'
-import { setHeroCovering } from './heroCover'
-import { pageScrollY } from '../../scroll/scrollSignal'
+import { ATLAS_GLYPHS, GLYPH_RAMP, PINE_SIZE, cameraAt, flightProgress, gateway, gridFor, inkScale, pineCell, pineSpot, sceneProgress, arrivalProgress, smoothstep, type Grid } from './world'
+import { coveredBySketchbook, onSketchbookCover, setHeroCovering } from './heroCover'
+import { onScroll as onScrollFrame, pageScrollY } from '../../scroll/scrollSignal'
+import { lenisRef } from '../../scroll/lenisRef'
 
 /**
  * Glyph size and row height of the character grid, in CSS pixels. The narrow
@@ -22,11 +23,10 @@ const NAME_GAP = 55
 const FONT_FAMILY = '"JetBrains Mono", "IBM Plex Mono", monospace'
 /** rAF timestamps jitter by a millisecond or two, so a frame counts as due this much before its interval ends. */
 const FRAME_SLACK = 3
-/** A pointer pan this close to its target has settled, and the scene paints at its ambient rate again. */
-const LOOK_REST = 1e-4
-/** The name is revealed from the left once the world has faded up. Seconds of scene time. */
-const REVEAL_DELAY = 0.35
-const REVEAL_DURATION = 1.4
+/** How far the sketchbook button reaches past the pine on each side, in character cells. */
+const PINE_MARGIN = { cols: 2, rows: 1 }
+/** Smallest width and height of the sketchbook button, in CSS pixels. */
+const PINE_MIN_HIT = 32
 
 interface AsciiWorldProps {
   /** Lines of the name separated by newlines. The scene draws them as a slab of lettering. */
@@ -49,9 +49,8 @@ interface WorldHost {
 /**
  * Builds the world on the linked programs and runs it. Returns its teardown, or null after falling back.
  *
- * Each frame is two passes: the scene at one texel per character cell into a texture, then glyphs onto the
- * canvas (see shaders.ts). Scroll position moves the camera and fades the hero out through custom properties on
- * the track.
+ * Scroll and pointer motion steer the camera. Each new view renders at one texel per cell.
+ * The glyph pass reuses that texture for local pulls and clicks while the camera is still.
  */
 function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: WorldHost): (() => void) | null {
   let scene: WebGLProgram | undefined
@@ -84,8 +83,8 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
     setHeroCovering(false)
     return null
   }
-  const sceneU = uniformsOf(gl, scene, ['uGrid', 'uTime', 'uProgress', 'uLook', 'uAspect', 'uNarrow', 'uName', 'uNamePos', 'uNameSize', 'uNameSpread', 'uNameReveal'] as const)
-  const glyphU = uniformsOf(gl, glyphs, ['uScene', 'uAtlas', 'uGrid', 'uCell', 'uOffset', 'uGlyphs', 'uPointer', 'uPull', 'uPullRadius', 'uPullDepth', 'uPress', 'uPressPush'] as const)
+  const sceneU = uniformsOf(gl, scene, ['uGrid', 'uGate', 'uPine', 'uCamera', 'uLook', 'uProgress', 'uAspect', 'uName', 'uNamePos', 'uNameSize', 'uNameSpread', 'uNameOpacity'] as const)
+  const glyphU = uniformsOf(gl, glyphs, ['uScene', 'uAtlas', 'uGrid', 'uCell', 'uOffset', 'uGlyphs', 'uAtlasCells', 'uPineGlow', 'uPointer', 'uPull', 'uPullRadius', 'uPullDepth', 'uPress', 'uPressPush'] as const)
   gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTexture, 0)
   gl.bindFramebuffer(gl.FRAMEBUFFER, null)
@@ -99,14 +98,18 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
   let disposed = false
   let lost = false
   let lastPaint = 0
-  let sceneTime = 0
   let trackHeight = 1
+  let viewportWidth = 1
   let viewportHeight = 1
   let trackTop = 0
   let scrollY = window.scrollY
   let progress = 0
+  let covered = coveredBySketchbook()
   let visible = true
-  let frameInterval = 1000 / 60
+  let nameOpacity = 1
+  /** The next section has started to arrive, so the stage no longer lines up with the fixed sheet. */
+  let arriving = false
+  let needsPaint = false
   /** The progress the last painted frame showed. */
   let paintedProgress = -1
   let lastFrame = 0
@@ -123,10 +126,20 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
   let fixedTerminal = false
   let covering = true
   let ready = false
-  const look = { x: 0, y: 0, targetX: 0, targetY: 0 }
+  let gate = gateway(1, false)
   const fx = createPointerFx()
   // Dev builds expose the pointer state for inspection.
   if (import.meta.env.DEV) (window as Window & { __heroFx?: unknown }).__heroFx = fx
+  // The way into the sketchbook is a small pine in the scene. The button over it is invisible and follows the
+  // pine's cells. `pineAt` is the cell under the pine's foot that the button was last moved to. `pineBox` is the
+  // button's centre and size in CSS pixels from the sheet's top left corner. Both are null while the pine is off
+  // the sheet.
+  const portal = track.querySelector<HTMLButtonElement>('.hero__gate')
+  let pine = pineSpot(1, false)
+  let pineAt: { col: number; row: number } | null = null
+  let pineBox: { x: number; y: number; width: number; height: number } | null = null
+  /** A fine pointer has moved over the page since the world last stopped. */
+  let pointerOn = false
   const copy = track.querySelector<HTMLElement>('.hero__copy')
   const titleLines = title.split('\n').filter(Boolean)
   const fonts: FontFaceSet | undefined = document.fonts
@@ -140,7 +153,17 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
   }
   let facesKnown = knowsFaces()
 
-  const stop = () => { cancelAnimationFrame(raf); raf = 0 }
+  const stop = () => {
+    cancelAnimationFrame(raf)
+    raf = 0
+    paintedLast = false
+    fx.press = null
+    fx.targetPull = fx.pull = 0
+    fx.targetGlow = fx.glow = 0
+    fx.lookX = fx.lookY = 0
+    pointerOn = false
+    paintedProgress = -1
+  }
   // Custom properties last written to the track. Scroll events keep arriving below the hero, where the values no
   // longer change, so an unchanged value is not written again.
   const written = new Map<string, string>()
@@ -155,9 +178,9 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
     const stationary = reduced || lost || viewportHeight <= 650
     const travel = stationary ? 0 : sceneProgress(y, trackHeight, viewportHeight)
     const arrival = stationary ? 0 : arrivalProgress(y, trackHeight, viewportHeight)
-    // The camera covers 58% of its path while the hero is pinned and the rest while the next section arrives, so
-    // it is still flying through the gate as the scene fades out.
-    progress = travel * .58 + arrival * .42
+    progress = flightProgress(travel, arrival, trackHeight / viewportHeight - 1)
+    arriving = arrival > 0
+    nameOpacity = 1 - smoothstep((travel - .065) / .26)
     // Until the next section arrives, the fixed terminal is an opaque sheet over the whole viewport, and the page
     // background beneath it can stop painting. It does not cover on short or reduced-motion layouts, where CSS
     // pins it to the section, or while a collapsed phone toolbar leaves a strip of page below it. The visual
@@ -166,12 +189,10 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
     const covers = trackHeight > 0 && fixedTerminal && !lost && !reduced && arrival === 0
       && viewportHeight + 0.01 >= (window.visualViewport?.height ?? window.innerHeight)
     setVar('--hero-scene-opacity', String(1 - smoothstep(arrival)))
-    // The introduction stays in place and fades out over the first 30% of the travel.
-    const copyOpacity = 1 - smoothstep(travel / .3)
-    setVar('--hero-copy-opacity', String(copyOpacity))
+    setVar('--hero-copy-opacity', String(nameOpacity))
     // The faded copy is inert, so it cannot be focused or selected. Setting inert to its current value still
     // rewrites the attribute and restyles the copy, so it is written only when it changes.
-    const inert = copyOpacity < .05
+    const inert = nameOpacity < .05
     if (copy && copy.inert !== inert) copy.inert = inert
     visible = y < trackHeight && scrollY + viewportHeight > trackTop
     if (covers !== covering) {
@@ -180,74 +201,91 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
     }
   }
 
+  // Top edge of the sheet in the viewport. A fixed sheet stays at the top, and a sheet pinned to the section
+  // scrolls with the page.
+  const sheetTop = () => (fixedTerminal ? 0 : trackTop - scrollY)
+  const overPine = () => {
+    if (!pointerOn || !pineBox) return false
+    const y = viewportHeight - fx.y - sheetTop()
+    return Math.abs(fx.x - pineBox.x) <= pineBox.width / 2 && Math.abs(y - pineBox.y) <= pineBox.height / 2
+  }
+  // Keep the button over the pine's cells. It is hidden while the trunk's column or every row of the pine is off
+  // the sheet, once the camera has passed the pine, and while the next section arrives.
+  const placePine = (camera: ReturnType<typeof cameraAt>) => {
+    if (!portal || !grid) return
+    const foot = arriving ? null : pineCell(pine, camera, fx.lookX, fx.lookY, grid)
+    if (!foot || foot.col < 0 || foot.col >= grid.cols || foot.row >= grid.rows || foot.row + PINE_SIZE.rows <= 0) {
+      pineAt = pineBox = null
+      if (!portal.hidden) portal.hidden = true
+      return
+    }
+    // The pine moves a whole cell at a time, so most frames leave the button where it is.
+    if (pineAt && pineAt.col === foot.col && pineAt.row === foot.row) return
+    pineAt = foot
+    pineBox = {
+      x: grid.offsetX + (foot.col + .5) * grid.cellW,
+      y: viewportHeight - grid.offsetY - (foot.row + PINE_SIZE.rows / 2) * grid.cellH,
+      width: Math.max(PINE_MIN_HIT, (PINE_SIZE.cols + 2 * PINE_MARGIN.cols) * grid.cellW),
+      height: Math.max(PINE_MIN_HIT, (PINE_SIZE.rows + 2 * PINE_MARGIN.rows) * grid.cellH),
+    }
+    portal.hidden = false
+    portal.style.left = pineBox.x + 'px'
+    portal.style.top = pineBox.y + 'px'
+    portal.style.width = pineBox.width + 'px'
+    portal.style.height = pineBox.height + 'px'
+  }
+
   const draw = (now: number) => {
     raf = 0
-    if (disposed || lost || !visible || document.hidden || !grid) return
-    if (!reduced) raf = requestAnimationFrame(draw)
-    // A frame that follows the scroll or the pointer paints at once, at the display's rate, so the flight never
-    // trails the page. A frame that carries only the scene's own motion waits for the ambient interval.
-    const steered = progress !== paintedProgress || Math.abs(look.targetX - look.x) > LOOK_REST || Math.abs(look.targetY - look.y) > LOOK_REST
-    // A GPU that cannot hold a paint on every display frame drops to every second one (createFollowGate).
+    if (disposed || lost || covered || !visible || document.hidden || !grid) return
+    // Sleep between inputs. When a slower GPU misses consecutive frames,
+    // skip the intermediate view, but always paint the last input.
     const holds = keepsUp(now, now - lastFrame, paintedLast)
     lastFrame = now
-    const gap = holds ? (steered ? 0 : frameInterval) : Math.max(frameInterval, refreshInterval() * 2)
-    paintedLast = reduced || now - lastPaint >= gap - FRAME_SLACK
-    if (!paintedLast) return
-    paintedProgress = progress
-    const dt = lastPaint ? Math.min(.1, (now - lastPaint) / 1000) : 0
+    if (!needsPaint) { paintedLast = false; return }
+    paintedLast = reduced || holds || now - lastPaint >= refreshInterval() * 2 - FRAME_SLACK
+    if (!paintedLast) { raf = requestAnimationFrame(draw); return }
+    const dt = lastPaint ? Math.min(.04, (now - lastPaint) / 1000) : 1 / 60
     lastPaint = now
-    if (!reduced) sceneTime += dt
-    const ease = reduced ? 1 : 1 - Math.exp(-dt * 5)
-    look.x += ((reduced ? 0 : look.targetX) - look.x) * ease
-    look.y += ((reduced ? 0 : look.targetY) - look.y) * ease
-    const reveal = reduced ? 1 : smoothstep((sceneTime - REVEAL_DELAY) / REVEAL_DURATION)
 
-    // Pass 1: the scene, one texel per character cell.
-    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
-    gl.viewport(0, 0, grid.cols, grid.rows)
-    gl.useProgram(scene!)
-    gl.uniform2f(sceneU.uGrid, grid.cols, grid.rows)
-    gl.uniform1f(sceneU.uTime, reduced ? 0 : sceneTime)
-    gl.uniform1f(sceneU.uProgress, progress)
-    gl.uniform2f(sceneU.uLook, look.x, look.y)
-    gl.uniform1f(sceneU.uAspect, (grid.cols * grid.cellW) / (grid.rows * grid.cellH))
-    gl.uniform1f(sceneU.uNarrow, narrow ? 1 : 0)
-    gl.activeTexture(gl.TEXTURE2)
-    gl.bindTexture(gl.TEXTURE_2D, nameTexture!)
-    gl.uniform1i(sceneU.uName, 2)
-    if (slab) {
-      gl.uniform3f(sceneU.uNamePos, slab.pos[0], slab.pos[1], slab.pos[2])
-      gl.uniform2f(sceneU.uNameSize, slab.size[0], slab.size[1])
-      gl.uniform1f(sceneU.uNameSpread, 2 * NAME_SPREAD * slab.size[0] / NAME_TEXTURE.width)
+    // The pointer steers the view independently of the scroll path, so the
+    // same movement pans the same distance even as the arch fills the screen.
+    const looking = !reduced && easeLook(fx, dt, viewportWidth, viewportHeight)
+    if (paintedProgress !== progress || looking) {
+      paintedProgress = progress
+      const camera = cameraAt(progress, gate, narrow)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
+      gl.viewport(0, 0, grid.cols, grid.rows)
+      gl.useProgram(scene!)
+      placePine(camera)
+      gl.uniform4f(sceneU.uCamera, camera.x, camera.y, camera.z, camera.tilt)
+      gl.uniform2f(sceneU.uLook, fx.lookX, fx.lookY)
+      gl.uniform1f(sceneU.uProgress, progress)
+      gl.uniform1f(sceneU.uNameOpacity, slab ? nameOpacity : 0)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     }
-    gl.uniform1f(sceneU.uNameReveal, slab ? reveal : -1)
-    gl.drawArrays(gl.TRIANGLES, 0, 3)
 
     // Pass 2: glyphs onto the canvas, displaced by the pointer pull and the press.
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.viewport(0, 0, canvas.width, canvas.height)
-    gl.clearColor(0, 0, 0, 0)
-    gl.clear(gl.COLOR_BUFFER_BIT)
     gl.useProgram(glyphs!)
-    gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, sceneTexture!)
-    gl.uniform1i(glyphU.uScene, 0)
-    gl.activeTexture(gl.TEXTURE1)
-    gl.bindTexture(gl.TEXTURE_2D, atlasTexture!)
-    gl.uniform1i(glyphU.uAtlas, 1)
-    gl.uniform2f(glyphU.uGrid, grid.cols, grid.rows)
-    gl.uniform2f(glyphU.uCell, grid.cellW * dpr, grid.cellH * dpr)
-    gl.uniform2f(glyphU.uOffset, grid.offsetX * dpr, grid.offsetY * dpr)
-    gl.uniform1f(glyphU.uGlyphs, GLYPH_RAMP.length)
-    easePull(fx, dt)
+    if (!reduced) easePull(fx, dt)
+    // The pine warms while the pointer is over its button. Reduced motion switches it without the ease.
+    fx.targetGlow = overPine() ? 1 : 0
+    let glowing = false
+    if (reduced) fx.glow = fx.targetGlow
+    else glowing = easeGlow(fx, dt)
     const press = reduced ? { x: 0, y: 0, radius: 0, strength: 0 } : pressAt(fx, now / 1000)
     gl.uniform2f(glyphU.uPointer, fx.px * dpr, fx.py * dpr)
-    gl.uniform1f(glyphU.uPull, fx.pull)
-    gl.uniform1f(glyphU.uPullRadius, PULL_RADIUS * dpr)
-    gl.uniform1f(glyphU.uPullDepth, PULL_DEPTH * dpr)
+    gl.uniform1f(glyphU.uPull, reduced ? 0 : fx.pull)
+    gl.uniform1f(glyphU.uPineGlow, fx.glow)
     gl.uniform4f(glyphU.uPress, press.x * dpr, press.y * dpr, press.radius * dpr, press.strength)
-    gl.uniform1f(glyphU.uPressPush, PRESS_PUSH * dpr)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
+    if (fx.press && now / 1000 - fx.press.startedAt > .9) fx.press = null
+    needsPaint = !reduced && (looking || pullMoving(fx) || !!fx.press || glowing)
+    // Sample the frame immediately after a paint. Sparse wheel events
+    // otherwise look like dropped frames and incorrectly halve the rate.
+    if (!reduced) raf = requestAnimationFrame(draw)
     // Adding a class the track already has still rewrites the attribute, so the first painted frame adds it once.
     if (!ready) {
       ready = true
@@ -255,7 +293,9 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
     }
   }
   const start = () => {
-    if (!raf && visible && !document.hidden && !lost && !disposed) raf = requestAnimationFrame(draw)
+    if (!visible || covered || document.hidden || lost || disposed) return
+    needsPaint = true
+    if (!raf) raf = requestAnimationFrame(draw)
   }
   const uploadName = () => {
     // Rebuild only when the lettering or the loaded typeface changes.
@@ -272,14 +312,14 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, field.width, field.height, 0, gl.RED, gl.UNSIGNED_BYTE, field.bytes)
   }
   const uploadAtlas = (cellW: number, cell: Cell) => {
-    // The atlas is a function of the cell, its scale, and the faces the ramp is drawn in. A face that loads later
+    // The atlas is a function of the cell, its scale, and the faces its glyphs are drawn in. A face that loads later
     // can change the glyphs without changing the cell, so the key holds each family's loaded state, and
     // onFontsLoaded clears it for every other face. Without the font set the atlas is rebuilt every time.
     const atlasScale = Math.ceil(dpr * 2)
-    const faces = fonts ? `${fonts.check('500 12px "JetBrains Mono"', GLYPH_RAMP)}:${fonts.check('500 12px "IBM Plex Mono"', GLYPH_RAMP)}` : ''
+    const faces = fonts ? `${fonts.check('500 12px "JetBrains Mono"', ATLAS_GLYPHS)}:${fonts.check('500 12px "IBM Plex Mono"', ATLAS_GLYPHS)}` : ''
     const key = `${cellW}:${cell.height}:${cell.fontPx}:${atlasScale}:${faces}`
     if (fonts && key === atlasKey) return
-    const atlas = buildGlyphAtlas(cellW, cell.height, cell.fontPx, atlasScale)
+    const atlas = buildGlyphAtlas(cellW, cell.height, cell.fontPx, atlasScale, ATLAS_GLYPHS)
     if (!atlas) return
     gl.activeTexture(gl.TEXTURE1)
     gl.bindTexture(gl.TEXTURE_2D, atlasTexture!)
@@ -297,21 +337,34 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
       updatePresentation()
       return
     }
+    viewportWidth = width
     viewportHeight = height
     fixedTerminal = getComputedStyle(wrap).position === 'fixed'
-    narrow = width < 768
-    const cell = narrow ? CELL.narrow : CELL.wide
+    // Stacking depends on the room above the name. A landscape phone needs the side-by-side shot.
+    narrow = width / height < .82
+    const small = width < 768 || height < 520
+    const cell = small ? CELL.narrow : CELL.wide
     trackHeight = track.offsetHeight
     trackTop = track.getBoundingClientRect().top + window.scrollY
-    frameInterval = 1000 / (narrow ? 30 : 60)
-    // The narrow layout renders its small glyphs at up to 3x. The wide layout caps at 2x.
-    dpr = Math.min(narrow ? 3 : 2, window.devicePixelRatio || 1)
-    canvas.width = Math.round(width * dpr)
-    canvas.height = Math.round(height * dpr)
+    dpr = inkScale(width, height, window.devicePixelRatio || 1)
+    const pixelWidth = Math.round(width * dpr)
+    const pixelHeight = Math.round(height * dpr)
+    if (canvas.width !== pixelWidth) canvas.width = pixelWidth
+    if (canvas.height !== pixelHeight) canvas.height = pixelHeight
     const ctx = document.createElement('canvas').getContext('2d')
     if (ctx) ctx.font = `500 ${cell.fontPx}px ${FONT_FAMILY}`
     const cellW = ctx?.measureText('M').width || cell.fontPx * .6
+    const previousGrid = grid
     grid = gridFor(width, height, cellW, cell.height)
+    gate = gateway(width / height, narrow)
+    pine = pineSpot(width / height, narrow)
+    pineAt = null
+    gl.useProgram(scene!)
+    gl.uniform4f(sceneU.uGate, gate.x, gate.y, gate.z, gate.scale)
+    gl.uniform2f(sceneU.uPine, pine[0], pine[2])
+    gl.uniform2f(sceneU.uGrid, grid.cols, grid.rows)
+    gl.uniform1f(sceneU.uAspect, (grid.cols * grid.cellW) / (grid.rows * grid.cellH))
+    gl.uniform1i(sceneU.uName, 2)
     uploadName()
     // The lettering lands on the introduction's left edge, just above its first line. The copy's position is
     // converted from CSS pixels to the camera's screen space (see SlabAnchor).
@@ -322,35 +375,78 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
       aspect: width / height,
       left: (copyLeft / width * 2 - 1) * (width / height),
       top: 1 - 2 * copyTop / height,
-      gap: 2 * NAME_GAP / height,
+      gap: 2 * Math.min(NAME_GAP, .068 * height) / height,
       ink: nameInk,
     })
-    gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, sceneTexture!)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, grid.cols, grid.rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+    if (slab) {
+      gl.uniform3f(sceneU.uNamePos, slab.pos[0], slab.pos[1], slab.pos[2])
+      gl.uniform2f(sceneU.uNameSize, slab.size[0], slab.size[1])
+      gl.uniform1f(sceneU.uNameSpread, 2 * NAME_SPREAD * slab.size[0] / NAME_TEXTURE.width)
+    }
+    if (previousGrid?.cols !== grid.cols || previousGrid.rows !== grid.rows) {
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, sceneTexture!)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, grid.cols, grid.rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+    }
     uploadAtlas(cellW, cell)
+    gl.useProgram(glyphs!)
+    gl.uniform1i(glyphU.uScene, 0)
+    gl.uniform1i(glyphU.uAtlas, 1)
+    gl.uniform2f(glyphU.uGrid, grid.cols, grid.rows)
+    gl.uniform2f(glyphU.uCell, grid.cellW * dpr, grid.cellH * dpr)
+    gl.uniform2f(glyphU.uOffset, grid.offsetX * dpr, grid.offsetY * dpr)
+    gl.uniform1f(glyphU.uGlyphs, GLYPH_RAMP.length)
+    gl.uniform1f(glyphU.uAtlasCells, ATLAS_GLYPHS.length)
+    gl.uniform1f(glyphU.uPullRadius, PULL_RADIUS * dpr)
+    gl.uniform1f(glyphU.uPullDepth, PULL_DEPTH * dpr)
+    gl.uniform1f(glyphU.uPressPush, PRESS_PUSH * dpr)
+    paintedProgress = -1
     scrollY = window.scrollY
     updatePresentation()
     lastPaint = 0
     start()
   }
   const onScroll = () => {
+    if (lenisRef.current?.isScrolling === 'smooth') return
     scrollY = pageScrollY()
     updatePresentation()
-    if (visible) start()
-    else stop()
+    if (!visible) stop()
+    else if (progress !== paintedProgress) start()
   }
+  // Follow Lenis when it writes the page position. Waiting for the native
+  // event here would leave the arch one frame behind the incoming section.
+  const stopWatchingScroll = onScrollFrame((_, __, time, position) => {
+    if (!lenisRef.current || position === scrollY) return
+    scrollY = position
+    updatePresentation()
+    if (!visible) { stop(); return }
+    if (progress === paintedProgress) return
+    cancelAnimationFrame(raf)
+    needsPaint = true
+    draw(time)
+  })
   const onPointer = (event: PointerEvent) => {
+    if (covered || !visible || !finePointer.matches || event.pointerType === 'touch') return
     fx.x = event.clientX
     fx.y = viewportHeight - event.clientY
-    fx.targetPull = finePointer.matches && visible ? 1 : 0
-    if (reduced || !finePointer.matches || !visible) return
-    look.targetX = (event.clientX / window.innerWidth - .5) * .065
-    look.targetY = -(event.clientY / window.innerHeight - .5) * .045
+    pointerOn = true
+    if (reduced) {
+      // Reduced motion has no pull and no pan, so the only reason to paint is the pine changing its glow.
+      if ((overPine() ? 1 : 0) !== fx.glow) start()
+      return
+    }
+    fx.targetPull = 1
+    start()
   }
-  const onPointerLeave = () => { fx.targetPull = 0 }
+  const onPointerLeave = () => {
+    fx.targetPull = 0
+    pointerOn = false
+    if (fx.pull || fx.glow) start()
+  }
   const onPress = (event: PointerEvent) => {
-    if (!visible) return
+    // A finger landing to start a scroll should not kick the lettering.
+    if (reduced || covered || !visible || event.pointerType === 'touch' || event.button !== 0) return
+    if (event.target instanceof Element && event.target.closest('a,button,input')) return
     fx.press = { x: event.clientX, y: viewportHeight - event.clientY, startedAt: performance.now() / 1000 }
     start()
   }
@@ -374,6 +470,14 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
       loadFaces(fonts)
     }
   }
+  const stopWatchingCover = onSketchbookCover(next => {
+    covered = next
+    if (covered) stop()
+    else {
+      paintedProgress = -1
+      start()
+    }
+  })
   const resizeObserver = new ResizeObserver(measure)
   resizeObserver.observe(wrap)
   resizeObserver.observe(track)
@@ -397,6 +501,8 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
   return () => {
     disposed = true
     stop()
+    stopWatchingScroll()
+    stopWatchingCover()
     resizeObserver.disconnect()
     fonts?.removeEventListener('loadingdone', onFontsLoaded)
     window.removeEventListener('scroll', onScroll)
@@ -411,8 +517,17 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
     track.classList.remove('hero--ready', 'hero--fallback', 'hero--world')
     setHeroCovering(false)
     if (copy) copy.inert = false
+    releaseGate(track)
     disposeGL()
   }
+}
+
+/** Shows the sketchbook button and clears its inline position and size, so the stylesheet places it again. */
+function releaseGate(track: HTMLElement) {
+  const gate = track.querySelector<HTMLButtonElement>('.hero__gate')
+  if (!gate) return
+  gate.hidden = false
+  gate.removeAttribute('style')
 }
 
 /**
@@ -429,7 +544,11 @@ export default function AsciiWorld({ title }: AsciiWorldProps) {
     const track = wrap?.closest<HTMLElement>('.hero')
     if (!wrap || !canvas || !track) return
     const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false, stencil: false, premultipliedAlpha: true, powerPreference: 'low-power' })
-    const fallback = () => { track.classList.remove('hero--ready', 'hero--world'); track.classList.add('hero--fallback') }
+    const fallback = () => {
+      track.classList.remove('hero--ready', 'hero--world')
+      track.classList.add('hero--fallback')
+      releaseGate(track)
+    }
     if (!gl) { fallback(); return }
 
     // Both programs link while the page goes on painting. The world starts once they are ready, so the first

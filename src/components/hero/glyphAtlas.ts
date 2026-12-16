@@ -1,9 +1,10 @@
 import { GLYPH_RAMP } from './world'
 
 /**
- * Draws the glyph ramp into one row of cells, white on transparent, at
+ * Draws the glyphs of `ramp` into one row of cells, white on transparent, at
  * `scale` times the on-screen cell so the GPU can sample it crisply. Cells
- * follow the ramp's code points, so a glyph outside the BMP still takes one cell.
+ * follow the string's code points, so a glyph outside the BMP still takes one cell.
+ * The hero passes its brightness ramp followed by the marks of its pine.
  */
 export function buildGlyphAtlas(cellW: number, cellH: number, fontPx: number, scale = 3, ramp: string = GLYPH_RAMP): HTMLCanvasElement | null {
   const glyphs = Array.from(ramp)

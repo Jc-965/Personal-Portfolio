@@ -17,6 +17,20 @@ export default defineConfig({
   plugins: [
     react(),
     {
+      // The hero's GLSL is a template literal, so its comments and
+      // indentation would ship in the entry chunk. Remove indentation and
+      // whole-line comments from that module. Neither carries meaning in
+      // TypeScript or GLSL, and the emptied lines keep every other line at
+      // its original number.
+      name: 'compact-hero-shaders',
+      apply: 'build',
+      enforce: 'pre',
+      transform(code, id) {
+        if (!id.endsWith('/src/components/hero/shaders.ts')) return null
+        return { code: code.replace(/^[ \t]+/gm, '').replace(/^\/\/.*$/gm, ''), map: null }
+      },
+    },
+    {
       name: 'public-directory-indexes',
       configureServer(server) {
         server.middlewares.use(projectsIndexRewrite)

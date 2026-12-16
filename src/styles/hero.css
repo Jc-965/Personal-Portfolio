@@ -44,7 +44,7 @@
   width: 100%;
   height: 100%;
   opacity: 0;
-  transition: opacity .7s ease;
+  transition: opacity .58s ease-out;
 }
 
 .hero--ready .hero__plot { opacity: 1; }
@@ -70,7 +70,8 @@
   border-radius: inherit;
 }
 .hero__fallback::after { inset: 12%; border-style: solid; }
-.hero--ready .hero__fallback { visibility: hidden; }
+/* Keep the stand-in ring from flashing while WebGL links its programs. */
+.js .hero:not(.hero--fallback) .hero__fallback { visibility: hidden; }
 
 .hero__copy {
   position: absolute;
@@ -96,7 +97,7 @@
 .hero__name span { display: block; }
 .hero__name span:last-child { color: #eab76a; }
 
-.hero--world .hero__name {
+.js .hero:not(.hero--fallback) .hero__name {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -116,8 +117,9 @@
   max-width: 44ch;
   text-wrap: pretty;
 }
-.hero__role { color: #f2e5cf; margin: 0; }
-.hero__claim { color: #bdae94; margin: 2px 0 0; }
+.hero__role { color: #f2e5cf; margin: 0; animation: hero-ink .58s .16s ease-out backwards; }
+.hero__claim { color: #bdae94; margin: 2px 0 0; animation: hero-ink .6s .26s ease-out backwards; }
+@keyframes hero-ink { from { opacity: 0; } }
 
 /* Printed.tsx sets data-s on each character as the print beam passes: pending, hot, warm, then set. */
 .hero__printed span { transition: color .9s ease, text-shadow .9s ease; }
@@ -125,7 +127,7 @@
 .hero__printed span[data-s="hot"] { color: #fff1d6; text-shadow: 0 0 14px rgba(234, 183, 106, .9); transition: none; }
 .hero__printed span[data-s="warm"] { color: #eab76a; text-shadow: 0 0 6px rgba(234, 183, 106, .35); transition: none; }
 
-/* A block cursor follows the last line once it has printed (is-done). */
+/* A small terminal cursor settles alongside the introduction. */
 .hero__claim::after {
   content: '';
   display: inline-block;
@@ -134,9 +136,10 @@
   margin-left: .35em;
   vertical-align: -.14em;
   background: #eab76a;
-  opacity: 0;
+  opacity: .56;
+  animation: hero-caret 1.6s .8s ease-in-out 2;
 }
-.hero__claim.is-done::after { opacity: 1; animation: blink 1.1s step-end infinite; }
+@keyframes hero-caret { 50% { opacity: .1; } }
 
 .hero--fallback { height: 100svh; }
 .hero--fallback .hero__terminal { position: absolute; }
@@ -159,7 +162,7 @@
   .hero__copy { opacity: 1; transform: none; }
   .hero__plot { transition: none; }
   .hero__printed span { transition: none; }
-  .hero__claim.is-done::after { animation: none; }
+  .hero__role, .hero__claim, .hero__claim::after { animation: none; }
 }
 
 /* On a short landscape screen the hero is one static screen with no scroll track. */
@@ -170,4 +173,27 @@
   .hero__copy { bottom: 24px; max-width: 440px; }
   .hero__name { font-size: clamp(2.8rem, 12vh, 4.5rem); margin-bottom: 14px; }
   .hero__role, .hero__claim { font-size: .8rem; line-height: 1.5; }
+}
+
+/* The way into the sketchbook is an invisible button. AsciiWorld.tsx keeps it over the small pine in the scene
+   and writes its position and size inline. Without WebGL there is no pine, and the button rests on the lower right
+   corner of the ring's box, where these rules put it. It stays on screen when the ring runs past the bottom edge. */
+.hero__gate {
+  position: absolute;
+  left: 91%;
+  top: min(calc(18% + min(45vw, 620px)), calc(100% - 48px));
+  width: 44px;
+  height: 44px;
+  translate: -50% -50%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  pointer-events: auto;
+  visibility: hidden;
+}
+.hero--ready .hero__gate, .hero--fallback .hero__gate { visibility: visible; }
+/* Nothing marks the button for a pointer. The pine is the clue, and keyboard focus draws a dashed ring around it. */
+.hero__gate:focus-visible { outline: 1px dashed #eab76a; outline-offset: 5px; }
+@media (max-width: 767px) {
+  .hero__gate { left: 85%; top: min(calc(15% + 70vw), calc(100% - 48px)); }
 }
