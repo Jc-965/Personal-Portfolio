@@ -39,7 +39,13 @@ Software Engineer · Computer Science @ Carnegie Mellon University (SCS) · Mach
   <img src="https://readme-typing-svg.demolab.com/?font=Space+Grotesk&weight=700&size=26&duration=1&pause=100000&color=E6EDF3&vCenter=true&repeat=false&width=440&height=44&lines=Hidden+sketchbook+world" alt="Hidden sketchbook world" />
 </h2>
 
-A hidden Three.js scene with procedurally generated terrain that you can sculpt and walk through. A post-processing pass makes it look drawn in pencil on paper.
+Click the small pine hidden in the ASCII hills beside the arch, run `ls -a` in the Toolkit terminal and open `.sketchbook/`, or use the Konami code. Skip the opening drawing at any time. A first visit asks whether to turn on nature sounds and music, and the two buttons at the top change that later. Press **M** to cycle through the three modes.
+
+- **Sculpt** changes the valley with five brushes. Drag to sculpt and right drag to turn the camera. Adjust size and strength, undo or redo a stroke, or turn on decay. Brush strokes last for the visit.
+- **Explore** follows the terrain on foot. Choose a point on the contour map or walk with WASD. Hold Shift to run, press Space to jump, and press F to whistle for the animals. Click the valley to look around and press Esc to release the pointer. On touchscreens, hold the walk button and drag to steer.
+- **Ridgeline** turns a row of peaks into a clarinet melody. Drag across the skyline or focus a note and use the arrow keys. Open Rhythm to pick a pattern, or click a beat for the next note length and right click for the previous one. Play the tune, then walk from its highest peak. The melody stays in local storage until you press Reset. Use Photo in either 3D mode to save a postcard with the melody. Ridgeline also works without WebGL.
+
+The eight clarinet notes in [clarinet.mp3](public/sounds/clarinet.mp3) are trimmed, normalized mono excerpts from [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e/Woodwinds/Clarinet/susLong) (CC0). The sound loads on the first press of Play clarinet.
 
 <div align="center">
 
@@ -152,7 +158,7 @@ A hidden Three.js scene with procedurally generated terrain that you can sculpt 
   <img src="https://readme-typing-svg.demolab.com/?font=Space+Grotesk&weight=700&size=26&duration=1&pause=100000&color=E6EDF3&vCenter=true&repeat=false&width=320&height=44&lines=Under+the+hood" alt="Under the hood" />
 </h2>
 
-- **Ray-marched ASCII hero:** a WebGL2 world of hills, a torus, and stars, evaluated at character resolution and drawn from a glyph atlas. The name is a signed-distance plate set into the scene. The pointer pulls nearby glyphs toward it, and a click pushes them outward the same way the background grid reacts to a click.
+- The **ray-marched ASCII hero** uses WebGL2 to fly through a ribbed arch above a valley of signal lights. The scene is evaluated at character resolution and drawn from a glyph atlas. The name is a signed-distance plate set into the scene. Moving the pointer pans the name and landscape together and pulls nearby glyphs inward. A click pushes them outward. The hero stops drawing once the motion settles.
 - **Background off the main thread:** the node network and grid render in a worker through OffscreenCanvas, and respond to the pointer and to device tilt.
 - **3D journeys:** each role and project opens a scroll-driven Three.js scene at its own URL, such as `/parkiwell` or `/cmumaps`. A static version is shown when WebGL is unavailable or reduced motion is on.
 - **Toolkit terminal:** a small shell (help, tree, ls, grep, whoami) with command history and tab completion.
