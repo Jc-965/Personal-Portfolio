@@ -26,8 +26,8 @@ export default function SoundAsk({ onAnswer }: { onAnswer: () => void }) {
         onClick={decline} />
       <section ref={dialogRef} tabIndex={-1} className="sound-ask" role="dialog" aria-modal="true"
         aria-labelledby="sound-ask-title" aria-describedby="sound-ask-text">
-        <h2 id="sound-ask-title">Shall I turn the sound on?</h2>
-        <p id="sound-ask-text">The valley has wind, water, and birds, and I wrote a quiet tune to go with them.</p>
+        <h2 id="sound-ask-title">Enable sound?</h2>
+        <p id="sound-ask-text">Explore the valley with ambient nature sounds and background music.</p>
         <div className="sound-ask__answers">
           <button type="button" className="sketch-btn sketch-btn--active" onClick={() => answer(true, true)}>
             <Pen name="music"/> Nature and music
@@ -37,7 +37,7 @@ export default function SoundAsk({ onAnswer }: { onAnswer: () => void }) {
           </button>
           <button type="button" className="sketch-btn" onClick={decline}>No sound</button>
         </div>
-        <p className="sound-ask__note">You can change this any time with the two buttons at the top.</p>
+        <p className="sound-ask__note">You can change these settings at any time with the two sound buttons at the top.</p>
       </section>
     </div>
   )

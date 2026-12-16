@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="An Android application prototype for Scout troop discovery and community service planning, combining a troop map, organization listings, and current news." />
+  <meta name="description" content="A native Android prototype for finding Scout troops and planning community service projects, with a troop map, organization listings, and a news feed." />
   <meta name="robots" content="max-image-preview:large" />
   <meta name="theme-color" content="#03070d" />
   <title>MyCommunity case study | Jesse Chen</title>
@@ -13,7 +13,7 @@
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Jesse Chen" />
   <meta property="og:title" content="MyCommunity case study | Jesse Chen" />
-  <meta property="og:description" content="An Android application prototype for Scout troop discovery and community service planning, combining a troop map, organization listings, and current news." />
+  <meta property="og:description" content="A native Android prototype for finding Scout troops and planning community service projects, with a troop map, organization listings, and a news feed." />
   <meta property="og:url" content="https://www.jc-965.com/projects/mycommunity/" />
   <meta property="og:image" content="https://www.jc-965.com/og-image.jpg" />
   <meta property="og:image:width" content="1200" />
@@ -21,10 +21,10 @@
   <meta property="og:image:alt" content="Jesse Chen portfolio" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="MyCommunity case study | Jesse Chen" />
-  <meta name="twitter:description" content="An Android application prototype for Scout troop discovery and community service planning, combining a troop map, organization listings, and current news." />
+  <meta name="twitter:description" content="A native Android prototype for finding Scout troops and planning community service projects, with a troop map, organization listings, and a news feed." />
   <meta name="twitter:image" content="https://www.jc-965.com/og-image.jpg" />
   <meta name="twitter:image:alt" content="Jesse Chen portfolio" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.jc-965.com/"},{"@type":"ListItem","position":2,"name":"Case studies","item":"https://www.jc-965.com/projects/"},{"@type":"ListItem","position":3,"name":"MyCommunity","item":"https://www.jc-965.com/projects/mycommunity/"}]},{"@type":"Article","@id":"https://www.jc-965.com/projects/mycommunity/#article","headline":"MyCommunity case study","description":"An Android application prototype for Scout troop discovery and community service planning, combining a troop map, organization listings, and current news.","image":"https://www.jc-965.com/og-image.jpg","url":"https://www.jc-965.com/projects/mycommunity/","mainEntityOfPage":"https://www.jc-965.com/projects/mycommunity/","author":{"@type":"Person","@id":"https://www.jc-965.com/#person","name":"Jesse Chen","url":"https://www.jc-965.com/"},"keywords":"Java, Android, Google Maps, Firebase, OkHttp/Gson/Glide"}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.jc-965.com/"},{"@type":"ListItem","position":2,"name":"Case studies","item":"https://www.jc-965.com/projects/"},{"@type":"ListItem","position":3,"name":"MyCommunity","item":"https://www.jc-965.com/projects/mycommunity/"}]},{"@type":"Article","@id":"https://www.jc-965.com/projects/mycommunity/#article","headline":"MyCommunity case study","description":"A native Android prototype for finding Scout troops and planning community service projects, with a troop map, organization listings, and a news feed.","image":"https://www.jc-965.com/og-image.jpg","url":"https://www.jc-965.com/projects/mycommunity/","mainEntityOfPage":"https://www.jc-965.com/projects/mycommunity/","author":{"@type":"Person","@id":"https://www.jc-965.com/#person","name":"Jesse Chen","url":"https://www.jc-965.com/"},"keywords":"Java, Android, Google Maps, Firebase, OkHttp/Gson/Glide"}]}</script>
 </head>
 <body style="--accent: #b38e5d">
   <a class="skip-link" href="#content">Skip to case study</a>
@@ -37,10 +37,10 @@
     <header class="project-hero">
       <p class="eyebrow">Scout troops and service · Android prototype</p>
       <h1>MyCommunity</h1>
-      <p class="lede">An Android application prototype for Scout troop discovery and community service planning, combining a troop map, organization listings, and current news.</p>
+      <p class="lede">A native Android prototype for finding Scout troops and planning community service projects, with a troop map, organization listings, and a news feed.</p>
     </header>
     <section class="meta" aria-label="Project facts"><div><span>APP SECTIONS</span><strong>4</strong></div>
-<div><span>SERVICE ORGANIZATIONS</span><strong>5</strong></div>
+<div><span>SERVICE ORGANIZATION LISTINGS</span><strong>5</strong></div>
 <div><span>BROWSING</span><strong>GUEST ACCESS</strong></div></section>
     <section class="panel">
       <p class="eyebrow">Role</p>
@@ -49,20 +49,20 @@
     <section class="panel">
       <p class="eyebrow">Challenge</p>
       <h2>Why it exists</h2>
-      <p>Families need a starting point for finding a troop, and leaders need ideas for service projects. MyCommunity combines a troop map, organization listings, and current news in one Android application. It remains a prototype. Live troop profiles require Firebase Authentication to be connected to the database access rules.</p>
+      <p>Families need a way to find Scout troops, and troop leaders need ideas for service projects. MyCommunity combines a troop map, service organization listings, and a news feed in one Android application. The project remains a prototype, and live troop profiles still require Firebase Authentication to be connected to the database access rules.</p>
     </section>
     <section class="panel">
       <p class="eyebrow">Approach</p>
       <h2>How it was built</h2>
-      <ol><li>Implemented mapping logic that converts Firebase troop records into labeled Google Maps markers, highlights the leader’s own troop, and fits the view to the available locations.</li>
+      <ol><li>Implemented mapping logic that converts Firebase troop records into labeled Google Maps markers, highlights the leader’s own troop, and adjusts the map to include the available locations.</li>
 <li>Added guest browsing, optional location permissions, and Google Sign-In for the troop profile form, which validates names, contact emails, and coordinates before submission.</li>
-<li>Paired five service-organization listings with a New York Times news feed loaded asynchronously through OkHttp and Gson, with Glide caching article images.</li></ol>
+<li>Paired five service organization listings with a New York Times news feed loaded asynchronously through OkHttp and Gson, with Glide caching article images.</li></ol>
     </section>
     <section class="panel">
       <p class="eyebrow">Outcomes</p>
       <h2>Where it stands</h2>
-      <ul class="outcomes"><li>Four sections for troop discovery and service planning</li>
-<li>Five service organizations to explore</li>
+      <ul class="outcomes"><li>Four sections for finding troops and planning service projects</li>
+<li>Five service organization listings</li>
 <li>A news feed with cached article images</li></ul>
       <div class="tags" aria-label="Technology used"><span>Java</span>
 <span>Android</span>

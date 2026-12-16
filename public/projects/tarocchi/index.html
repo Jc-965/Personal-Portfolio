@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="An interactive tarot game that combines branching scenes, illustrated environments, and AI-generated readings." />
+  <meta name="description" content="An interactive tarot game in which players explore illustrated scenes and receive an AI-generated reading based on their choices and the cards drawn." />
   <meta name="robots" content="max-image-preview:large" />
   <meta name="theme-color" content="#03070d" />
   <title>Tarocchi case study | Jesse Chen</title>
@@ -13,7 +13,7 @@
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Jesse Chen" />
   <meta property="og:title" content="Tarocchi case study | Jesse Chen" />
-  <meta property="og:description" content="An interactive tarot game that combines branching scenes, illustrated environments, and AI-generated readings." />
+  <meta property="og:description" content="An interactive tarot game in which players explore illustrated scenes and receive an AI-generated reading based on their choices and the cards drawn." />
   <meta property="og:url" content="https://www.jc-965.com/projects/tarocchi/" />
   <meta property="og:image" content="https://www.jc-965.com/projects/tarocchi/og.jpg" />
   <meta property="og:image:width" content="1200" />
@@ -21,10 +21,10 @@
   <meta property="og:image:alt" content="Tarocchi pixel-art oracle prompt" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Tarocchi case study | Jesse Chen" />
-  <meta name="twitter:description" content="An interactive tarot game that combines branching scenes, illustrated environments, and AI-generated readings." />
+  <meta name="twitter:description" content="An interactive tarot game in which players explore illustrated scenes and receive an AI-generated reading based on their choices and the cards drawn." />
   <meta name="twitter:image" content="https://www.jc-965.com/projects/tarocchi/og.jpg" />
   <meta name="twitter:image:alt" content="Tarocchi pixel-art oracle prompt" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.jc-965.com/"},{"@type":"ListItem","position":2,"name":"Case studies","item":"https://www.jc-965.com/projects/"},{"@type":"ListItem","position":3,"name":"Tarocchi","item":"https://www.jc-965.com/projects/tarocchi/"}]},{"@type":"Article","@id":"https://www.jc-965.com/projects/tarocchi/#article","headline":"Tarocchi case study","description":"An interactive tarot game that combines branching scenes, illustrated environments, and AI-generated readings.","image":"https://www.jc-965.com/projects/tarocchi/og.jpg","url":"https://www.jc-965.com/projects/tarocchi/","mainEntityOfPage":"https://www.jc-965.com/projects/tarocchi/","author":{"@type":"Person","@id":"https://www.jc-965.com/#person","name":"Jesse Chen","url":"https://www.jc-965.com/"},"keywords":"React & Vite, TypeScript, Tailwind CSS, CSS animation, Claude API, Express"}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.jc-965.com/"},{"@type":"ListItem","position":2,"name":"Case studies","item":"https://www.jc-965.com/projects/"},{"@type":"ListItem","position":3,"name":"Tarocchi","item":"https://www.jc-965.com/projects/tarocchi/"}]},{"@type":"Article","@id":"https://www.jc-965.com/projects/tarocchi/#article","headline":"Tarocchi case study","description":"An interactive tarot game in which players explore illustrated scenes and receive an AI-generated reading based on their choices and the cards drawn.","image":"https://www.jc-965.com/projects/tarocchi/og.jpg","url":"https://www.jc-965.com/projects/tarocchi/","mainEntityOfPage":"https://www.jc-965.com/projects/tarocchi/","author":{"@type":"Person","@id":"https://www.jc-965.com/#person","name":"Jesse Chen","url":"https://www.jc-965.com/"},"keywords":"React & Vite, TypeScript, Tailwind CSS, CSS animation, Claude API, Express"}]}</script>
 </head>
 <body style="--accent: #9c7fae">
   <a class="skip-link" href="#content">Skip to case study</a>
@@ -37,7 +37,7 @@
     <header class="project-hero">
       <p class="eyebrow">Interactive tarot game · HackCMU 2025</p>
       <h1>Tarocchi</h1>
-      <p class="lede">An interactive tarot game that combines branching scenes, illustrated environments, and AI-generated readings.</p>
+      <p class="lede">An interactive tarot game in which players explore illustrated scenes and receive an AI-generated reading based on their choices and the cards drawn.</p>
     </header>
     <figure class="project-image"><img src="/Tarocchi/tarocchi-1.webp" alt="Tarocchi pixel-art oracle prompt" width="1600" height="904" /><figcaption>A screen from Tarocchi</figcaption></figure>
     <section class="meta" aria-label="Project facts"><div><span>ILLUSTRATED SETTINGS</span><strong>5</strong></div>
@@ -45,19 +45,19 @@
 <div><span>TAROT CARDS</span><strong>78</strong></div></section>
     <section class="panel">
       <p class="eyebrow">Role</p>
-      <h2>Front-end engineer and interaction designer</h2>
+      <h2>Frontend engineer and interaction designer on a three-person team</h2>
     </section>
     <section class="panel">
       <p class="eyebrow">Challenge</p>
       <h2>Why it exists</h2>
-      <p>The goal was to make a tarot reading play like a short game, with room to explore before the cards are revealed. The final reading needed to connect the player’s question and choices to the cards drawn.</p>
+      <p>Tarocchi was built in two days at HackCMU 2025. The goal was to make a tarot reading play like a short game, with scenes to explore before the cards are revealed. The final reading needed to connect the player’s question and choices to the cards drawn.</p>
     </section>
     <section class="panel">
       <p class="eyebrow">Approach</p>
       <h2>How it was built</h2>
-      <ol><li>Implemented reducer-based state management for spread selection, randomized scene sequencing, and player choices from the opening prompt through the result.</li>
+      <ol><li>Implemented a React reducer that manages spread selection, randomized scene order, and player responses from the opening prompt through the result.</li>
 <li>Combined Sarah Seekins’s 78-card PixelTarot deck with five illustrated settings, CSS parallax, particle effects, and optional looping music.</li>
-<li>Routed the question, choices, and drawn cards through an Express backend to Claude. The cards are drawn at random, and the player’s responses supply the context for their interpretation.</li></ol>
+<li>Passed the question, choices, and drawn cards through an Express backend to Claude, which generates the reading. The cards are drawn at random, and the player’s responses provide the context for interpreting them.</li></ol>
     </section>
     <section class="panel">
       <p class="eyebrow">Outcomes</p>

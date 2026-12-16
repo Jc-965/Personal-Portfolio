@@ -26,11 +26,11 @@ const items: LifeItem[] = [
     subtitle: 'Developer & Treasurer',
     accent: '#3aa39b',
     stats: [
-      { label: 'STUDENTS', value: '2K+' },
+      { label: 'STUDENT USERS', value: '2K+' },
       { label: 'EVENTS', value: '50+' },
     ],
     bullets: [
-      'Designed app features with school administrators to address student and faculty needs.',
+      'Worked with school administrators to design app features for students and faculty.',
       'Managed the club’s finances and outreach as treasurer.',
     ],
   },
@@ -41,13 +41,13 @@ const items: LifeItem[] = [
     subtitle: 'Boy Scouts of America',
     accent: '#b38e5d',
     stats: [
-      { label: 'SERVICE HRS', value: '200+' },
+      { label: 'PROJECT HOURS', value: '200+' },
       { label: 'VOLUNTEERS', value: '15' },
     ],
     bullets: [
-      'Led the planning and construction of wooden signs and a large outdoor banner for a local elementary school.',
-      'Organized 15 volunteers and coordinated project logistics.',
-      'Mentored younger Scouts on leadership, communication, and responsibility.',
+      'Led a 200+ hour service project to build wooden signs and a large outdoor banner for a local elementary school.',
+      'Coordinated 15 volunteers and managed project logistics.',
+      'Mentored younger Scouts in the troop.',
     ],
   },
   {
@@ -58,12 +58,12 @@ const items: LifeItem[] = [
     accent: '#9c7fae',
     stats: [
       { label: 'YEARS', value: '4' },
-      { label: 'ANNUAL HRS', value: '200+' },
+      { label: 'REHEARSAL HRS / YR', value: '200+' },
     ],
     bullets: [
       'Perform with Carnegie Mellon’s All-University Orchestra.',
       'Selected for the California All-State Honor Band and performed as a soloist in high school.',
-      'Performed nationally with the Pasadena Symphony and Pops.',
+      'Performed with the Pasadena Symphony and Pops.',
     ],
   },
 ]

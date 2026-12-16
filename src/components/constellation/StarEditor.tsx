@@ -84,12 +84,12 @@ export default function StarEditor({
     <div className="constellation__editor">
       <div className="constellation__editor-header">
         <span className="constellation__editor-kicker">
-          {hasVisitStar ? 'Your star is live' : 'Placing your star'}
+          {hasVisitStar ? 'Your star is visible' : 'Placing your star'}
         </span>
         <span className="constellation__editor-hint">
           {isPhone
-            ? 'Drag your star, or double-tap the sky to send it there.'
-            : 'Drag your star, double-click the sky to send it there, or use the arrow keys.'}
+            ? 'Drag your star or double-tap a location to move it.'
+            : 'Drag your star, double-click a location, or use the arrow keys to move it.'}
         </span>
       </div>
 
@@ -117,7 +117,7 @@ export default function StarEditor({
               type="text"
               className={`constellation__message ${filterError || saveError ? 'is-error' : ''} ${isMessageLocked || isModeratingMessage ? 'is-submitted' : ''}`}
               placeholder={isMessageLocked && !message
-                ? 'No message yet. Your star is already up.'
+                ? 'No message yet.'
                 : 'Add a message to your star'}
               aria-label="Message for your star"
               maxLength={50}
@@ -171,12 +171,12 @@ export default function StarEditor({
                   exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.25 }}
                 >
-                  &#10003; saved to your star
+                  &#10003; Message saved
                 </m.span>
               )}
             </AnimatePresence>
             {(filterError || saveError === 'flagged') && (
-              <span className="constellation__filter-error">Message blocked by the filter. Try rewording.</span>
+              <span className="constellation__filter-error">This message could not be published. Try different wording.</span>
             )}
             {!filterError && saveError === 'unavailable' && (
               <span className="constellation__filter-error">Couldn&apos;t save your message. Try again.</span>

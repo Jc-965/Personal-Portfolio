@@ -17,12 +17,12 @@ export const TAROCCHI: ChapterStory = {
       lines: [
         'Tarocchi',
         'An interactive tarot game with branching scenes and AI-generated readings.',
-        'Players pose a question, choose a spread, and progress through illustrated scenes led by a pixel-art guide. Claude then interprets the randomly drawn cards in light of the question and the player’s choices.',
+        'Players choose a spread, ask a question, and move through illustrated scenes before the cards are read. Developed frontend features and interactive visual elements on a three-person team at HackCMU 2025.',
       ],
       callouts: [],
     },
-    // The relief is fully raised at 34% of the act, the loop is whole from 55% to 68%, and the voxels are home at
-    // 96%. The rest point sits on the loop.
+    // The relief is fully raised at 34% of the act, the loop is complete from 55% to 68%, and the voxels have
+    // returned by 96%. The rest point is within the loop.
     {
       key: 'magician',
       span: 2.6,
@@ -30,21 +30,21 @@ export const TAROCCHI: ChapterStory = {
       eyebrow: 'card artwork and animation',
       lines: [
         'The deck includes all 78 tarot cards, each with upright and reversed meanings.',
-        'Card art comes from Sarah Seekins’s PixelTarot deck. CSS transforms and keyframe animations produce the card tilt, drifting backgrounds, and particle effects.',
+        'The card art is Sarah Seekins’s PixelTarot deck. CSS transforms and keyframe animations provide card tilt, parallax backgrounds, and particle effects.',
       ],
       callouts: [
         { text: 'Hover to separate the pixels', anchor: 'head' },
         { text: 'Click to scatter the card', anchor: 'robe' },
       ],
     },
-    // The fifth card is face up at 78% of the act, and the spread rests there until the branches act takes it in.
+    // The fifth card is face up at 78% of the act, and the spread holds until the branches act begins.
     {
       key: 'spread',
       span: 2.8,
       backdrop: 0,
       eyebrow: 'reading spreads',
       lines: [
-        'Three spreads structure the reading around different questions.',
+        'The game offers three spreads, each with a different reading format.',
         'The Three-Card spread covers past, present, and future. The Compass spread examines influences behind and ahead, and the V spread compares two possible choices and their outcomes.',
       ],
       choices: [
@@ -60,14 +60,14 @@ export const TAROCCHI: ChapterStory = {
       backdrop: 1,
       eyebrow: 'branching narrative',
       lines: [
-        'Each reading follows a shuffled route through illustrated settings such as a castle and the countryside.',
-        'Every scene presents three choices. Reducer-based state management tracks the spread, scene sequence, and player responses and carries them into the final reading.',
+        'Each reading follows a randomized sequence of illustrated settings, such as a castle and the countryside.',
+        'Each scene presents three choices. A React reducer tracks the selected spread, randomized scene order, and player responses, which provide context for the final reading.',
       ],
       // gameReducer.ts chooses the scene count from the spread and carries every answer to the result.
       readout: [
         '3, 4, or 5 scenes per reading',
         'Scene order shuffled each time',
-        'Choices carried into the final reading',
+        'Choices provide context for the reading',
       ],
       callouts: [{ text: 'Hover to preview a setting', anchor: 'scene' }],
     },
@@ -77,8 +77,8 @@ export const TAROCCHI: ChapterStory = {
       backdrop: 0,
       eyebrow: 'AI-generated readings',
       lines: [
-        'An Express backend sends the question, the randomly drawn cards, and the player’s choices to Claude, which writes the reading in the guide’s voice.',
-        'Contributed front-end engineering and interaction design to a three-person team that built the game in two days at HackCMU 2025.',
+        'An Express backend passes the player’s question, choices, and drawn cards to Claude, which generates the final reading in the guide’s voice.',
+        'The team completed the game in two days.',
       ],
       callouts: [],
     },
@@ -106,11 +106,11 @@ export const TAROCCHI: ChapterStory = {
   tags: ['React', 'TypeScript', 'Vite', 'Tailwind CSS', 'Claude API', 'Express'],
   links: [{ label: 'View source', href: 'https://github.com/Rusty-Wild-Whales/Tarocchi' }],
   credit: 'Card art by Sarah Seekins (cheepixel.art)',
-  poster: { src: '/Tarocchi/chapter/poster.webp', alt: 'The Magician card from Tarocchi, its pixels lifted into a relief above the card' },
+  poster: { src: '/Tarocchi/chapter/poster.webp', alt: 'The Magician card from Tarocchi, with its pixels raised into a 3D relief.' },
   theme: {
     fontsHref: 'https://fonts.googleapis.com/css2?family=Jacquard+24&family=Alegreya:ital,wght@0,500;0,600;1,500&family=Pixelify+Sans:wght@500;600&display=swap',
     vars: {
-      // A pixel blackletter title, a sturdy old-book serif for the copy, and a pixel sans for labels and buttons.
+      // A pixel blackletter title face, a serif body face, and a pixel sans for labels and buttons.
       '--ch-title': '"Jacquard 24", serif',
       '--ch-title-scale': '1.2',
       '--ch-title-weight': '400',
@@ -123,7 +123,7 @@ export const TAROCCHI: ChapterStory = {
       '--ch-panel': 'rgba(20, 10, 34, 0.72)',
       '--ch-hairline': 'rgba(232, 194, 106, 0.38)',
     },
-    // A violet decode and edge floor, and the room's ink graded toward purple, for the reading table's candlelight.
+    // A violet glyph tint and a purple colour grade for the room backdrops.
     tint: [0.55, 0.36, 1.0],
     grade: [1.0, 0.86, 1.16],
   },

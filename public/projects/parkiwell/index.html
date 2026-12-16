@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="A mobile health platform for symptom tracking, medication adherence, and guided rehabilitation for people with Parkinson’s disease." />
+  <meta name="description" content="A mobile health application for symptom tracking, medication reminders, and guided speech and movement exercises for people with Parkinson’s disease." />
   <meta name="robots" content="max-image-preview:large" />
   <meta name="theme-color" content="#03070d" />
   <title>ParkiWell case study | Jesse Chen</title>
@@ -13,7 +13,7 @@
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Jesse Chen" />
   <meta property="og:title" content="ParkiWell case study | Jesse Chen" />
-  <meta property="og:description" content="A mobile health platform for symptom tracking, medication adherence, and guided rehabilitation for people with Parkinson’s disease." />
+  <meta property="og:description" content="A mobile health application for symptom tracking, medication reminders, and guided speech and movement exercises for people with Parkinson’s disease." />
   <meta property="og:url" content="https://www.jc-965.com/projects/parkiwell/" />
   <meta property="og:image" content="https://www.jc-965.com/og-image.jpg" />
   <meta property="og:image:width" content="1200" />
@@ -21,10 +21,10 @@
   <meta property="og:image:alt" content="Jesse Chen portfolio" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="ParkiWell case study | Jesse Chen" />
-  <meta name="twitter:description" content="A mobile health platform for symptom tracking, medication adherence, and guided rehabilitation for people with Parkinson’s disease." />
+  <meta name="twitter:description" content="A mobile health application for symptom tracking, medication reminders, and guided speech and movement exercises for people with Parkinson’s disease." />
   <meta name="twitter:image" content="https://www.jc-965.com/og-image.jpg" />
   <meta name="twitter:image:alt" content="Jesse Chen portfolio" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.jc-965.com/"},{"@type":"ListItem","position":2,"name":"Case studies","item":"https://www.jc-965.com/projects/"},{"@type":"ListItem","position":3,"name":"ParkiWell","item":"https://www.jc-965.com/projects/parkiwell/"}]},{"@type":"Article","@id":"https://www.jc-965.com/projects/parkiwell/#article","headline":"ParkiWell case study","description":"A mobile health platform for symptom tracking, medication adherence, and guided rehabilitation for people with Parkinson’s disease.","image":"https://www.jc-965.com/og-image.jpg","url":"https://www.jc-965.com/projects/parkiwell/","mainEntityOfPage":"https://www.jc-965.com/projects/parkiwell/","author":{"@type":"Person","@id":"https://www.jc-965.com/#person","name":"Jesse Chen","url":"https://www.jc-965.com/"},"keywords":"Flutter, Dart, Python, MediaPipe, Supabase, PostgreSQL (RLS)"}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.jc-965.com/"},{"@type":"ListItem","position":2,"name":"Case studies","item":"https://www.jc-965.com/projects/"},{"@type":"ListItem","position":3,"name":"ParkiWell","item":"https://www.jc-965.com/projects/parkiwell/"}]},{"@type":"Article","@id":"https://www.jc-965.com/projects/parkiwell/#article","headline":"ParkiWell case study","description":"A mobile health application for symptom tracking, medication reminders, and guided speech and movement exercises for people with Parkinson’s disease.","image":"https://www.jc-965.com/og-image.jpg","url":"https://www.jc-965.com/projects/parkiwell/","mainEntityOfPage":"https://www.jc-965.com/projects/parkiwell/","author":{"@type":"Person","@id":"https://www.jc-965.com/#person","name":"Jesse Chen","url":"https://www.jc-965.com/"},"keywords":"Flutter, Dart, Python, MediaPipe, Supabase, PostgreSQL (RLS)"}]}</script>
 </head>
 <body style="--accent: #6aa5af">
   <a class="skip-link" href="#content">Skip to case study</a>
@@ -35,13 +35,13 @@
   <a href="mailto:jcchen54@gmail.com">Contact</a>
 </nav>
     <header class="project-hero">
-      <p class="eyebrow">Mobile health platform · Independent project</p>
+      <p class="eyebrow">Mobile health application · Independent project</p>
       <h1>ParkiWell</h1>
-      <p class="lede">A mobile health platform for symptom tracking, medication adherence, and guided rehabilitation for people with Parkinson’s disease.</p>
+      <p class="lede">A mobile health application for symptom tracking, medication reminders, and guided speech and movement exercises for people with Parkinson’s disease.</p>
     </header>
-    <section class="meta" aria-label="Project facts"><div><span>REHABILITATION EXERCISES</span><strong>17</strong></div>
-<div><span>POSE LANDMARKS</span><strong>33</strong></div>
-<div><span>VIDEO UPLOADS</span><strong>0</strong></div></section>
+    <section class="meta" aria-label="Project facts"><div><span>MOTION COACH EXERCISES</span><strong>17</strong></div>
+<div><span>POSE LANDMARKS TRACKED</span><strong>33</strong></div>
+<div><span>CAMERA FRAMES UPLOADED</span><strong>0</strong></div></section>
     <section class="panel">
       <p class="eyebrow">Role</p>
       <h2>Sole designer and engineer</h2>
@@ -49,14 +49,14 @@
     <section class="panel">
       <p class="eyebrow">Challenge</p>
       <h2>Why it exists</h2>
-      <p>Managing Parkinson’s involves tracking symptoms, following medication schedules, and practicing exercises consistently, often with tremor, slowed movement, or unreliable connectivity. ParkiWell consolidates these routines in one application designed to remain usable under those constraints.</p>
+      <p>People managing Parkinson’s disease track symptoms, follow medication schedules, and practice speech and movement exercises, often with tremor, slowed movement, or an unreliable connection. ParkiWell brings these routines into one application that remains usable under those conditions.</p>
     </section>
     <section class="panel">
       <p class="eyebrow">Approach</p>
       <h2>How it was built</h2>
-      <ol><li>Designed symptom logging, medication reminders, weekly practice plans, and an optional peer community around accessibility requirements, including large touch targets, screen-reader support, and protection against accidental duplicate submissions.</li>
-<li>Built an on-device motion coach, currently in development, that tracks 33 MediaPipe body landmarks through the phone’s camera. A custom Dart engine counts repetitions, scores range of motion, tempo, smoothness, and symmetry, and delivers text, spoken, and haptic feedback, processing each frame in about 40 ms at the 95th percentile. Camera frames remain on the device.</li>
-<li>Architected an offline-first data layer with AES-256 encrypted local storage. A fault-tolerant synchronization protocol with versioned writes, conflict resolution, and idempotent replay reconciles changes with Supabase when connectivity returns, and PostgreSQL row-level security isolates each account.</li></ol>
+      <ol><li>Designed symptom logging, medication reminders, weekly practice plans, and an optional peer community for people with tremor and limited motor control. The interface uses large touch targets, screen-reader support, and duplicate-submission protection.</li>
+<li>Built an on-device motion coach, currently in development, that uses MediaPipe to track 33 body landmarks across 17 exercises. A custom Dart engine counts repetitions, scores range of motion, tempo, smoothness, and symmetry, and gives real-time spoken and haptic feedback. Frame processing takes about 40 ms at the 95th percentile, and camera frames remain on the device.</li>
+<li>Designed an offline-first data layer with AES-256 encrypted local storage. The synchronization engine uses versioned writes, conflict resolution, and idempotent replay to reconcile changes with Supabase when connectivity returns, and PostgreSQL row-level security isolates each account’s data.</li></ol>
     </section>
     <section class="panel">
       <p class="eyebrow">Outcomes</p>

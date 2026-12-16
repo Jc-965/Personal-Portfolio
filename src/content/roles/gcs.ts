@@ -9,7 +9,7 @@ export const GCS: RoleStory = {
       lines: [
         'Game Creation Society',
         'Core Developer',
-        'A local multiplayer game in Unreal Engine 5 built around physics-based movement, grappling, and trail-based combat, in which contact with an opponent’s trail eliminates a player.',
+        'Developed gameplay systems for a local multiplayer game in Unreal Engine 5 featuring physics-based movement, grappling, and trail-based combat.',
       ],
       callouts: [],
     },
@@ -18,10 +18,10 @@ export const GCS: RoleStory = {
       span: 2.6,
       eyebrow: 'gameplay systems',
       lines: [
-        'Implemented the grappling, tethering, and combat systems in Blueprints, the engine’s visual scripting language.',
-        'Integrated these mechanics with physics simulation, collision detection, and match-state management.',
+        'Implemented the grappling, tethering, and combat mechanics in Blueprints, Unreal Engine’s visual scripting system.',
+        'Integrated these mechanics with the engine’s physics simulation and collision detection.',
       ],
-      // The first value is the player the scene makes the active one by default.
+      // The first value is the scene's default active player.
       choices: [
         { label: 'Player 1', command: 'player', value: 'p1' },
         { label: 'Player 2', command: 'player', value: 'p2' },
@@ -36,10 +36,10 @@ export const GCS: RoleStory = {
       span: 1.8,
       eyebrow: 'gameplay state management',
       lines: [
-        'Synchronized physics interactions, collision feedback, and player elimination state, so that each trail collision updates the visual feedback and the round state together.',
+        'Integrated collision detection with match-state management so that contact with an opponent’s trail eliminates the player and updates the visual feedback.',
       ],
       callouts: [
-        { text: 'Trail contact eliminates a player', anchor: 'contact' },
+        { text: 'Trail collision detected', anchor: 'contact' },
         { text: 'Player elimination state', anchor: 'marker' },
       ],
     },
@@ -47,11 +47,11 @@ export const GCS: RoleStory = {
   restLocal: [0.62, 0.86, 0.7],
   panels: [],
   links: [],
-  // Hot magenta glyphs as the panel forms.
+  // Magenta glyph tint used during scene assembly.
   look: { tint: [1, 0.05, 0.62] },
   poster: {
     src: '/roles/gcs/poster.webp',
-    alt: 'A cel-shaded comic panel of a game arena: a cyan player and a magenta player on chunky platforms, each trailing a ribbon, under a yellow grapple ring, with ink outlines and halftone shadows',
+    alt: 'Comic-style illustration of a game arena with two players, each leaving a trail, below a grapple ring.',
   },
   scene: () => import('../../components/roles/worlds/gcs.ts'),
 }

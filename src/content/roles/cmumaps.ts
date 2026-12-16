@@ -9,7 +9,7 @@ export const CMUMAPS: RoleStory = {
       lines: [
         'CMUMaps',
         'Data & Software Engineer',
-        'CMUMaps is Carnegie Mellon’s campus navigation platform for locating buildings, floors, and entrances. Its map depends on accurate building geometry and facility data.',
+        'Developed geospatial data infrastructure for CMUMaps, Carnegie Mellon’s campus navigation platform, including building geometry, floor plans, and entrance locations.',
       ],
       callouts: [],
     },
@@ -18,8 +18,8 @@ export const CMUMAPS: RoleStory = {
       span: 2.6,
       eyebrow: 'geospatial data processing',
       lines: [
-        'Developed the Python geospatial ETL pipeline behind the map, which parses more than 15,000 OpenStreetMap nodes and ArcGIS facility records into building footprints, floor counts, and entrances for 74 campus buildings.',
-        'The pipeline converts facility floor-plan SVGs to GeoJSON and pairs each OpenStreetMap entrance with the nearest floor-plan node on every level.',
+        'Developed a Python geospatial ETL pipeline that processes more than 15,000 OpenStreetMap nodes alongside ArcGIS facility records. The pipeline generates building footprints, floor counts, and entrance coordinates for 74 campus buildings.',
+        'It also converts floor-plan SVGs to GeoJSON and matches each entrance to the nearest floor-plan node on every level.',
       ],
       readout: ['Building footprints', 'Floor counts', 'Entrance coordinates'],
       callouts: [
@@ -39,13 +39,13 @@ export const CMUMAPS: RoleStory = {
   restLocal: [0.62, 0.88, 0.92],
   // One label per building, in campus.json order. Wings that share a name carry their code's number.
   panels: ['Scott Hall', 'Mellon Institute', 'Porter Hall', 'Scaife Hall', 'Hamerschlag Hall', 'Wean Hall', 'Newell-Simon Hall', 'Hunt Library', 'Cohon University Center', 'Purnell Center for the Arts', 'Doherty Hall', 'Warner Hall', 'Cyert Hall', 'Roberts Engineering Hall', 'Baker Hall', 'Facilities Management Services Building', 'Collaborative Innovation Center', 'Hamburg Hall', 'Smith Hall', 'College of Fine Arts', 'Posner Hall', 'Margaret Morrison Carnegie Hall', 'Donner House', 'West Wing', 'Resnik House', 'Boss House', 'McGill House', 'Hamerschlag House', 'Scobell House', 'Welch House', 'Henderson House', 'Spirit House', 'Woodlawn Apartments', 'Roselawn Terrace 3', 'Roselawn Terrace 1', 'Roselawn Terrace 2', 'Margaret Morrison Apartments Greek Housing', 'Stever House', 'Mudge House', 'Gates & Hillman Centers', 'Greek Quad 1', 'Greek Quad 3', 'Greek Quad 2', 'Greek Quad 4', 'Alumni House', 'Greek Quad 5', 'Greek Quad 6', 'Bramer House', '4516 Henry (UTDC)', '300 S. Craig (Police)', '4616 Henry', 'Whitfield Hall', '407 S. Craig', '4615 Forbes (CTTEC)', 'Fairfax Apartments', '417 S. Craig', '205 S. Craig', '620 Henry', 'WQED Building', 'Morewood Gardens', 'Neville Apartments', 'Fifth Neville Apartments', 'Clyde House', 'Highlands Apartments', '4721 Fifth Ave (CDFD)', 'Tepper Building', 'Residence on Fifth', 'TCS Hall', 'Ansys Hall', 'Morewood E-Tower', 'Hall of the Arts', 'Fifth and Clyde House', 'Forbes Beeler Apartments'],
-  // Cream card glyphs as the model forms.
+  // Cream glyph tint used during scene assembly.
   look: { tint: [0.86, 0.79, 0.62] },
   links: [],
   credit: 'Map data © OpenStreetMap contributors',
   poster: {
     src: '/roles/cmumaps/poster.webp',
-    alt: 'A cut-paper model of Carnegie Mellon’s campus on a green cutting mat: buildings stacked from card layers, one per floor, on grey card streets and green card lawns, with red map pins at the entrances and a craft knife and a steel ruler beside it',
+    alt: 'Cut-paper model of Carnegie Mellon’s campus, with each building stacked one layer per floor and pins marking the entrances.',
   },
   scene: () => import('../../components/roles/worlds/cmumaps.ts'),
 }

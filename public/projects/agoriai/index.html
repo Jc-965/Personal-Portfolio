@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="A student career network for sharing interview experiences, discussing internships, and connecting with peers through configurable identity disclosure." />
+  <meta name="description" content="A career network where students share interview experiences and discuss internships while controlling how much of their identity they reveal." />
   <meta name="robots" content="max-image-preview:large" />
   <meta name="theme-color" content="#03070d" />
   <title>Agoriai case study | Jesse Chen</title>
@@ -13,7 +13,7 @@
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Jesse Chen" />
   <meta property="og:title" content="Agoriai case study | Jesse Chen" />
-  <meta property="og:description" content="A student career network for sharing interview experiences, discussing internships, and connecting with peers through configurable identity disclosure." />
+  <meta property="og:description" content="A career network where students share interview experiences and discuss internships while controlling how much of their identity they reveal." />
   <meta property="og:url" content="https://www.jc-965.com/projects/agoriai/" />
   <meta property="og:image" content="https://www.jc-965.com/projects/agoriai/og.jpg" />
   <meta property="og:image:width" content="1200" />
@@ -21,10 +21,10 @@
   <meta property="og:image:alt" content="Agoriai Nexus map showing connections between students and companies" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Agoriai case study | Jesse Chen" />
-  <meta name="twitter:description" content="A student career network for sharing interview experiences, discussing internships, and connecting with peers through configurable identity disclosure." />
+  <meta name="twitter:description" content="A career network where students share interview experiences and discuss internships while controlling how much of their identity they reveal." />
   <meta name="twitter:image" content="https://www.jc-965.com/projects/agoriai/og.jpg" />
   <meta name="twitter:image:alt" content="Agoriai Nexus map showing connections between students and companies" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.jc-965.com/"},{"@type":"ListItem","position":2,"name":"Case studies","item":"https://www.jc-965.com/projects/"},{"@type":"ListItem","position":3,"name":"Agoriai","item":"https://www.jc-965.com/projects/agoriai/"}]},{"@type":"Article","@id":"https://www.jc-965.com/projects/agoriai/#article","headline":"Agoriai case study","description":"A student career network for sharing interview experiences, discussing internships, and connecting with peers through configurable identity disclosure.","image":"https://www.jc-965.com/projects/agoriai/og.jpg","url":"https://www.jc-965.com/projects/agoriai/","mainEntityOfPage":"https://www.jc-965.com/projects/agoriai/","author":{"@type":"Person","@id":"https://www.jc-965.com/#person","name":"Jesse Chen","url":"https://www.jc-965.com/"},"keywords":"React 19, TypeScript, D3, Bun/Elysia, Drizzle, PostgreSQL"}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.jc-965.com/"},{"@type":"ListItem","position":2,"name":"Case studies","item":"https://www.jc-965.com/projects/"},{"@type":"ListItem","position":3,"name":"Agoriai","item":"https://www.jc-965.com/projects/agoriai/"}]},{"@type":"Article","@id":"https://www.jc-965.com/projects/agoriai/#article","headline":"Agoriai case study","description":"A career network where students share interview experiences and discuss internships while controlling how much of their identity they reveal.","image":"https://www.jc-965.com/projects/agoriai/og.jpg","url":"https://www.jc-965.com/projects/agoriai/","mainEntityOfPage":"https://www.jc-965.com/projects/agoriai/","author":{"@type":"Person","@id":"https://www.jc-965.com/#person","name":"Jesse Chen","url":"https://www.jc-965.com/"},"keywords":"React 19, TypeScript, D3, Bun/Elysia, Drizzle, PostgreSQL"}]}</script>
 </head>
 <body style="--accent: #4c8bff">
   <a class="skip-link" href="#content">Skip to case study</a>
@@ -37,33 +37,33 @@
     <header class="project-hero">
       <p class="eyebrow">Student career network · TartanHacks 2026</p>
       <h1>Agoriai</h1>
-      <p class="lede">A student career network for sharing interview experiences, discussing internships, and connecting with peers through configurable identity disclosure.</p>
+      <p class="lede">A career network where students share interview experiences and discuss internships while controlling how much of their identity they reveal.</p>
     </header>
     <figure class="project-image"><img src="/Agoriai/nexus.webp" alt="Agoriai Nexus map showing connections between students and companies" width="1600" height="904" /><figcaption>A screen from Agoriai</figcaption></figure>
     <section class="meta" aria-label="Project facts"><div><span>BUILD TIME</span><strong>36 HOURS</strong></div>
-<div><span>VISIBILITY LEVELS</span><strong>4</strong></div>
-<div><span>NAME DISCLOSURE</span><strong>MUTUAL CONSENT</strong></div></section>
+<div><span>IDENTITY VISIBILITY LEVELS</span><strong>4</strong></div>
+<div><span>REAL-NAME SHARING</span><strong>MUTUAL CONSENT</strong></div></section>
     <section class="panel">
       <p class="eyebrow">Role</p>
-      <h2>Full-stack engineer and product designer</h2>
+      <h2>Full-stack engineer and product designer on a hackathon team</h2>
     </section>
     <section class="panel">
       <p class="eyebrow">Challenge</p>
       <h2>Why it exists</h2>
-      <p>Students often want to ask career questions and learn from peers before attaching their real names to a conversation. Agoriai places those discussions alongside company information and a way to find peers with relevant experience.</p>
+      <p>Students may prefer to ask career questions anonymously, particularly when discussing interviews and internship experiences. Agoriai combines anonymous career discussions with company information and tools for finding peers with relevant experience.</p>
     </section>
     <section class="panel">
       <p class="eyebrow">Approach</p>
       <h2>How it was built</h2>
-      <ol><li>Enforced four visibility levels for post and comment authors on the server. Direct messages use a separate request-and-acceptance flow before either participant’s real name is disclosed.</li>
-<li>Rendered students and companies as a force-directed D3 network with links weighted by connections and company posts. Hovering a node highlights its related people and companies.</li>
-<li>Connected the React frontend to 36 API endpoints on Bun and Elysia, with Drizzle ORM managing the PostgreSQL schema. The moderation filter normalizes disguised text before screening it, and session tokens are stored as hashes.</li></ol>
+      <ol><li>Enforced four identity visibility levels for posts and comments on the server. In direct messages, users can request to exchange real names, and both participants must agree before their identities are revealed.</li>
+<li>Visualized students and companies as a force-directed D3 graph, with links weighted by connections and company posts. Hovering over a node highlights its related people and companies.</li>
+<li>Connected the React frontend to 36 API endpoints built with Bun and Elysia, with Drizzle ORM managing the PostgreSQL schema. A custom moderation filter normalizes disguised text before screening it, and session tokens are stored as hashes.</li></ol>
     </section>
     <section class="panel">
       <p class="eyebrow">Outcomes</p>
       <h2>Where it stands</h2>
-      <ul class="outcomes"><li>Four server-enforced visibility levels for posts and comments</li>
-<li>Mutual consent required for name disclosure in messages</li>
+      <ul class="outcomes"><li>Four server-enforced identity visibility levels for posts and comments</li>
+<li>Mutual consent required before real names are shared in messages</li>
 <li>An interactive graph of student and company connections</li></ul>
       <div class="tags" aria-label="Technology used"><span>React 19</span>
 <span>TypeScript</span>

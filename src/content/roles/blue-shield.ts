@@ -9,7 +9,7 @@ export const BLUE_SHIELD: RoleStory = {
       lines: [
         'Blue Shield of California',
         'Software Engineer Intern',
-        'Contributed to the security, reliability, and billing features of Blue Shield of California’s member-facing Android application.',
+        'Developed authentication testing infrastructure and redesigned billing and payment features for Blue Shield of California’s member-facing Android application.',
       ],
       callouts: [],
     },
@@ -18,11 +18,11 @@ export const BLUE_SHIELD: RoleStory = {
       span: 2.2,
       eyebrow: 'API security and authentication',
       lines: [
-        'Developed an automated request-replay engine that assessed service-token validation across more than 220 API endpoints, uncovering authentication flaws in an app with more than 500,000 users.',
-        'Eliminated client-side credential exposure by migrating authentication and credential management to the backend.',
+        'Developed an automated request-replay engine to test service-token validation across more than 220 API endpoints, identifying authentication flaws in an application with more than 500,000 users.',
+        'Migrated authentication and credential management to the backend, eliminating client-side credential exposure.',
       ],
       callouts: [
-        { text: 'Replay with and without the token', anchor: 'replay' },
+        { text: 'Requests replayed with and without the token', anchor: 'replay' },
         { text: 'Backend credential management', anchor: 'safe' },
       ],
     },
@@ -42,12 +42,12 @@ export const BLUE_SHIELD: RoleStory = {
   ],
   restLocal: [0.62, 0.96, 0.95],
   panels: [],
-  // Blue-white glyphs, the colour of enamel under a cobalt rim, as the fitting forms.
+  // Blue-white glyph tint used during scene assembly.
   look: { tint: [0.6, 0.76, 1.0] },
   links: [],
   poster: {
     src: '/roles/blue-shield/poster.webp',
-    alt: 'A clinical fitting in white enamel, cobalt, and chrome on a pale tray: a large Android phone in a dock with twelve status lights and glass cards of its billing and payment screens in a row beside it, a cobalt cabinet of 220 small white drawers with a scanner on a rail and a few drawers open and glowing red, a brass key on the phone, and a cobalt safe lettered BACKEND',
+    alt: '3D illustration of an Android phone, billing screens, API authentication tests, and backend credential storage.',
   },
   scene: () => import('../../components/roles/worlds/blue-shield.ts'),
 }
