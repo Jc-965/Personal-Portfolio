@@ -1,0 +1,363 @@
+/* Layered inks on a single sheet. The view boxes share their coordinates with the score.
+   The sun, swifts, canoe and foreground keep their proportions on narrow paper. */
+.ridge, .ridge-score { position: absolute; inset: 0; }
+.ridge-score { touch-action: none; }
+.ridge {
+  z-index: 1;
+  overflow: hidden;
+  --ridge-ink: #183742;
+  --ridge-red: #b8391b;
+  --ridge-paper: #fff3d6;
+  background: #f9e4be;
+  color: var(--ridge-ink);
+  container-type: size;
+}
+.ridge-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(#f8edd5, #ffe1b7 24%, #ffbc7f 50%, #ffe6c2 67%);
+  animation: ridge-print .7s ease-out;
+}
+@keyframes ridge-print { from { opacity: .2; } }
+.ridge-art > * { position: absolute; }
+.ridge-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='176' height='176'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.58' type='fractalNoise' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath fill='%23888' filter='url(%23n)' d='M0 0h176v176H0z'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+  opacity: .51;
+}
+.ridge-sun {
+  left: 79%;
+  top: 29%;
+  translate: -50% -50%;
+  width: min(23cqh, 23cqw);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: linear-gradient(#da4c2c, #ef6236 52%, #ff9350);
+}
+.ridge-clouds { overflow: visible; inset: 0 0 auto; width: 100%; height: 50%; opacity: .83; animation: ridge-wind 67s ease-in-out infinite alternate; }
+@keyframes ridge-wind { from { transform: translateX(-2.5%); } to { transform: translateX(2.5%); } }
+.ridge-distant { width: 100%; top: 30%; height: 37%; }
+.ridge-peaks { width: 100%; top: 25%; height: 42%; }
+.ridge-hills { width: 100%; top: 38.75%; height: 28.25%; }
+.ridge-lake { width: 100%; top: calc(67% - .5px); bottom: 0; height: calc(33% + .5px); }
+.ridge-shores { width: 100%; top: 45%; height: 45%; }
+
+.ridge-swifts {
+  left: 17%;
+  top: 26%;
+  width: clamp(90px, 13cqw, 230px);
+  aspect-ratio: 2.5;
+  animation: ridge-glide 34s linear -8s infinite;
+}
+.ridge-swifts svg { position: absolute; overflow: visible; fill: #283f43; animation: ridge-bank 6.5s ease-in-out infinite; }
+.ridge-swifts g { transform-origin: 48% 62%; animation: ridge-flight 6.5s ease-in-out infinite; }
+@keyframes ridge-glide {
+  0% { transform: translate(calc(-18cqw - 100%), -3cqh); }
+  24% { transform: translate(0); }
+  46% { transform: translate(24cqw, -6cqh); }
+  80% { transform: translate(62cqw, 2cqh); }
+  100% { transform: translate(86cqw, -5cqh); }
+}
+@keyframes ridge-bank {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: translateY(-7px) rotate(13deg); }
+}
+@keyframes ridge-flight {
+  0%, 24%, 100% { transform: scaleY(.86); }
+  5%, 15% { transform: scaleY(-.66); }
+  10%, 20% { transform: scaleY(1.19); }
+  65% { transform: scaleY(.41); }
+}
+
+/* High water and slack water pass one another under the sun. */
+.ridge-reflection { fill: #487584; opacity: .32; }
+.ridge-glitter { fill: #fff4d3; animation: ridge-lap 4.6s ease-in-out infinite alternate; }
+.ridge-glitter + .ridge-glitter { fill: #ffb369; animation-duration: 3.7s; animation-direction: alternate-reverse; }
+@keyframes ridge-lap { from { transform: translateX(-9px); opacity: .48; } to { transform: translateX(8px); opacity: 1; } }
+
+.ridge-canoe {
+  left: 51%;
+  top: 78%;
+  width: clamp(82px, 11cqw, 19cqh);
+  translate: -50% -60%;
+  overflow: visible;
+  animation: ridge-drift 27s ease-in-out infinite alternate;
+}
+.ridge-hull { transform-origin: 48% 60%; animation: ridge-rock 5.4s ease-in-out infinite; }
+.ridge-paddle { transform-origin: 49% 40%; animation: ridge-stroke 5.4s ease-in-out infinite; }
+.ridge-wake { transform-origin: 43% 60%; animation: ridge-wake 5.4s ease-out infinite; }
+@keyframes ridge-drift { from { transform: translateX(-5cqw); } to { transform: translateX(6cqw); } }
+@keyframes ridge-rock { 28% { transform: translateY(1px) rotate(-1deg); } 70% { transform: translateY(-1px) rotate(.8deg); } }
+@keyframes ridge-stroke {
+  0%, 100% { transform: rotate(0); }
+  28% { transform: rotate(-37deg); }
+  52% { transform: rotate(4deg); }
+  74% { transform: rotate(12deg); }
+}
+@keyframes ridge-wake {
+  from { transform: scaleX(.7); opacity: .36; }
+  35% { opacity: 1; }
+  to { transform: translateX(-19px) scaleX(1.3); opacity: .36; }
+}
+.ridge-pine, .ridge-reeds { bottom: -1px; fill: #132f39; }
+.ridge-pine { left: -1%; width: min(26cqw, 39cqh); }
+.ridge-reeds { right: -1%; width: min(24cqw, 42cqh); }
+.ridge-crown { transform-origin: 12% 55%; animation: ridge-bough 9s ease-in-out infinite alternate; }
+@keyframes ridge-bough { to { transform: skewX(-1.4deg) rotate(1deg); } }
+
+/* Each curve runs left to right. Reveal its own bounds so a non-scaling stroke
+   never repeats a dash at the far end on wide screens. */
+.ridge-slurs { inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--ridge-red); }
+.ridge-slurs path {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 2.5px;
+  stroke-linecap: round;
+  opacity: 0;
+}
+.ridge-slurs [data-drawing] {
+  opacity: 1;
+  animation: ridge-write linear both;
+}
+.ridge-slurs [data-played] { opacity: .78; transition: opacity .36s; }
+@keyframes ridge-write {
+  from { clip-path: inset(-8px 100% -8px -8px) fill-box; }
+  to { clip-path: inset(-8px 0 -8px -8px) fill-box; }
+}
+.ridge-rings {
+  width: clamp(72px, 14cqw, 246px);
+  translate: -50% -50%;
+  fill: none;
+  stroke: #fff2c3;
+  stroke-width: 2.2;
+}
+.ridge-rings path { opacity: 0; transform-origin: center; }
+.ridge-rings[data-sounding] path { animation: ridge-echo var(--decay) ease-out; }
+.ridge-rings[data-sounding] path + path { animation-delay: .16s; }
+@keyframes ridge-echo {
+  from { opacity: .85; transform: scale(.08); }
+  20% { opacity: 1; }
+  to { opacity: 0; transform: scale(1.18); }
+}
+
+/* The visible head and its stem are anchored on the exact pitch. The whole column is draggable. */
+.ridge .ridge-note {
+  --tone: var(--ridge-ink);
+  position: absolute;
+  translate: -50% -50%;
+  width: 24px;
+  height: 24px;
+  color: var(--tone);
+  pointer-events: none;
+}
+.ridge .ridge-note input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
+.ridge-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: 21px;
+  height: 16px;
+  rotate: -24deg;
+  border: 3px solid currentColor;
+  border-radius: 55% 49%;
+  background: var(--ridge-paper);
+  box-shadow: 0 0 0 2px var(--ridge-paper);
+  transition: scale .17s, color .16s, background-color .16s;
+}
+.ridge-note::before {
+  content: '';
+  position: absolute;
+  left: calc(50% + 8px);
+  bottom: 53%;
+  height: clamp(14px, 2.4cqh, 35px);
+  width: 2px;
+  background: currentColor;
+  box-shadow: 0 0 0 1px #ffeed0b3;
+  transform-origin: bottom;
+  transition: scale .22s;
+}
+.ridge .ridge-note span {
+  position: absolute;
+  left: 50%;
+  bottom: calc(61% + clamp(14px, 2.4cqh, 35px));
+  translate: -50% 0;
+  font: 500 clamp(18px, 1.58vw, 26px)/1.24 var(--print);
+  white-space: nowrap;
+  -webkit-text-stroke: 4px var(--ridge-paper);
+  paint-order: stroke fill;
+  transition: translate .22s, color .2s;
+}
+.ridge-note sup { font-size: .65em; vertical-align: .36em; }
+.ridge-note small { margin-left: 1px; font-size: .72em; }
+.ridge-note[data-rest] .ridge-knob { border: 2px dashed; background: var(--ridge-paper); }
+.ridge-note[data-near], .ridge-note:focus-within, .ridge-note[data-held], .ridge-note[data-playing] {
+  --tone: var(--ridge-red);
+  z-index: 2;
+}
+.ridge-note[data-near] .ridge-knob, .ridge-note:focus-within .ridge-knob { scale: 1.18; }
+.ridge-note:focus-within .ridge-knob { outline: 2px solid var(--ridge-ink); outline-offset: 3px; }
+.ridge-note[data-held] .ridge-knob, .ridge-note[data-playing]:not([data-rest]) .ridge-knob {
+  background: var(--ridge-red);
+  scale: 1.28;
+}
+.ridge-note[data-held] span, .ridge-note[data-playing] span { translate: -50% -4px; }
+.ridge-note[data-held]::before, .ridge-note[data-playing]::before { scale: 1 1.17; }
+.ridge-note[data-played]:not([data-rest]) .ridge-knob { color: var(--ridge-red); }
+.ridge-knob[data-settle] { animation: ridge-release .35s ease-out; }
+@keyframes ridge-release { from { scale: 1.28; } 55% { scale: .96; } }
+
+/* Leave the middle of the print clear. */
+.sketchbook-overlay .ridge-desk {
+  left: 50%;
+  bottom: max(var(--inset), 4cqh);
+  translate: -50% 0;
+  padding: 7px;
+  background: var(--ridge-paper);
+  border: 1px solid #3d4d45a1;
+  border-radius: 4px 3px 5px 3px;
+  box-shadow: 0 3px 0 #cbbd9d, 0 4px 0 #173440b5, 0 9px 20px #162f3c24;
+}
+.ridge-controls { display: flex; align-items: center; }
+.ridge-controls button:first-child { min-width: 162px; }
+.ridge .ridge-controls .sketch-btn { padding-inline: clamp(9px, 1.3vw, 26px); }
+.ridge .ridge-controls .sketch-btn--active::before { background: var(--ridge-red); }
+.ridge-play-icon { width: 16px; }
+.ridge .ridge-controls [aria-expanded="true"]::before { background: #ede0be; }
+.ridge-instructions {
+  position: absolute;
+  top: max(86px, 11.7cqh);
+  left: 50%;
+  translate: -50% 0;
+  text-align: center;
+  font: 700 clamp(20px, 2vw, 26px)/1.12 var(--hand);
+  pointer-events: none;
+}
+.ridge-instructions p { text-wrap: balance; }
+
+/* A ruled insert unfolds above the keys. Its width follows the controls, even on the standalone sheet. */
+.ridge-editor {
+  width: 0;
+  min-width: 100%;
+  max-height: calc(42cqh - 62px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 7px 8px;
+  margin-bottom: 5px;
+  border-bottom: 1px solid #17364040;
+  animation: ridge-unfold .24s ease-out;
+}
+@keyframes ridge-unfold { from { opacity: 0; transform: translateY(6px); } }
+.ridge-timing, .ridge-timing label { display: flex; align-items: center; }
+.ridge-timing label { margin-left: auto; gap: 10px; font-variant-numeric: tabular-nums; }
+.ridge-timing input { accent-color: var(--ridge-red); width: clamp(70px, 15vw, 155px); }
+.ridge .ridge-timing .sketch-btn { min-width: 34px; padding-inline: 6px; font: 500 22px var(--print); color: var(--ridge-red); }
+.ridge-patterns {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 4px 0;
+  gap: 2px;
+  border-block: 1px solid #17364040;
+}
+.ridge .ridge-patterns .sketch-btn { min-width: 0; min-height: 32px; padding: 2px; font-size: 19px; }
+.ridge-patterns .sketch-btn:last-child { grid-column: span 2; }
+.ridge-patterns .sketch-btn--active::before { background: var(--ridge-ink); }
+.ridge-editor p { margin-block: 7px; font-size: 16px; text-align: center; text-wrap: balance; }
+.ridge-beats { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; row-gap: 4px; }
+.ridge[data-dense] .ridge-beats { grid-auto-flow: row; grid-template-columns: repeat(8, 1fr); }
+.ridge .ridge-beats button {
+  position: relative;
+  min-width: 0;
+  min-height: 46px;
+  padding: 2px 0 9px;
+  border-inline-start: 1px solid #17364033;
+  background: #a57d3914;
+  font: 700 22px/1 var(--hand);
+  -webkit-touch-callout: none;
+  transition: background-color .16s;
+}
+.ridge-beats small { display: block; font: 500 12px/1 var(--print); }
+.ridge-beats b { font-weight: inherit; }
+.ridge-beats button::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: calc(var(--length) * (100% - 8px));
+  translate: -50%;
+  border-top: 2px solid currentColor;
+  transition: width .15s;
+}
+.ridge-beats button[data-rest] b { text-decoration: line-through; }
+.ridge-beats button[data-rest]::after { border-top-style: dotted; }
+@media (hover: hover) {
+  .ridge-beats button:hover { background: #f5c88c; }
+}
+.ridge-beats button[data-playing] { background: var(--ridge-red); color: var(--ridge-paper); transition: none; }
+.ridge[data-still] .ridge-art, .ridge[data-still] .ridge-art * { animation-play-state: paused !important; }
+
+@media (max-aspect-ratio: 1/1) {
+  .ridge-pine { width: 37cqw; left: -6%; }
+  .ridge-reeds { width: 29cqw; }
+  .ridge-swifts { left: 12%; }
+}
+@media (max-width: 740px) {
+  .sketchbook-overlay .ridge-desk { width: calc(100% - var(--inset) * 2); bottom: max(var(--inset), env(safe-area-inset-bottom)); padding: 4px; }
+  .ridge-controls { flex-wrap: wrap; justify-content: space-around; }
+  .ridge-controls button:first-child { min-width: 6em; }
+  .ridge-controls .field-pen { display: none; }
+  .ridge-timing, .ridge-editor p { font-size: 14px; }
+  .ridge .ridge-timing .sketch-btn { min-height: 35px; }
+  .ridge .ridge-patterns .sketch-btn { font-size: clamp(15px, 4.4vw, 17px); }
+  .ridge .ridge-beats button { font-size: 18px; min-height: 41px; }
+  .ridge .ridge-controls .sketch-btn { font-size: clamp(15px, 4.6vw, 20px); padding-inline: clamp(3px, 1.3vw, 10px); gap: 3px; }
+  .ridge-play-icon { width: 12px; }
+  .ridge-instructions { width: 61%; top: max(77px, 11cqh); font-size: 18px; }
+  .ridge .ridge-note span { bottom: calc(60% + 15px); font-size: 17px; -webkit-text-stroke-width: 3px; }
+  .ridge-knob { width: 17px; height: 13px; border-width: 2.5px; }
+  .ridge-note::before { left: calc(50% + 6px); height: 15px; }
+  .ridge[data-dense] .ridge-note span { font-size: 15px; }
+  .ridge[data-dense] .ridge-note:not([data-held], [data-playing], :focus-within) small { display: none; }
+  .ridge[data-dense] .ridge-knob { width: 14px; height: 11px; }
+  .ridge[data-dense] .ridge-note::before { left: calc(50% + 5px); }
+}
+@media (max-height: 670px) {
+  .ridge-instructions { display: none; }
+}
+@media (max-height: 520px) {
+  .ridge-editor p { display: none; }
+  .ridge .ridge-timing .sketch-btn, .ridge .ridge-beats button { min-height: 34px; }
+  .ridge-patterns { margin-bottom: 5px; }
+  .ridge .ridge-controls .sketch-btn { font-size: clamp(15px, 4.6vw, 17px); padding-inline: 5px; min-height: 35px; }
+  .ridge-controls button:first-child { min-width: 6.2em; }
+  .ridge .ridge-note span { display: none; }
+  .ridge-note::before { height: 12px; }
+  .ridge .ridge-desk { bottom: 10px; }
+}
+@media (min-width: 560px) and (max-height: 520px) {
+  .sketchbook-overlay .ridge-desk { padding: 4px; }
+  .ridge-controls { justify-content: center; }
+  .ridge-desk:has(.ridge-editor:not([hidden])) { width: min(640px, 96vw); }
+  .ridge-editor {
+    display: grid;
+    grid-template-columns: 46% 1fr;
+    column-gap: 10px;
+    align-items: center;
+    max-height: calc(44cqh - 60px);
+    padding: 0 3px 3px;
+  }
+  .ridge-timing { font-size: 14px; }
+  .ridge-timing input { width: 64px; }
+  .ridge-patterns { grid-column: 2; grid-row: 1 / 3; margin: 0; border: none; }
+  .ridge .ridge-patterns .sketch-btn { font-size: 15px; }
+  .ridge .ridge-beats button { font-size: 16px; padding-block: 0 6px; }
+  .ridge-beats button::after { bottom: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ridge *, .ridge *::before, .ridge *::after { animation: none !important; transition: none !important; }
+  .ridge-slurs [data-drawing] { visibility: hidden; }
+}
