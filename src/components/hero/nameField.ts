@@ -53,7 +53,9 @@ export function nameSlab(anchor: SlabAnchor): NameSlab {
   const inkLeft = anchor.left * toWorld
   const rightLimit = (anchor.narrow ? RIGHT_EDGE.narrow : RIGHT_EDGE.wide) * anchor.aspect * toWorld
   const inkFraction = 1 - anchor.ink.left / texW
-  const width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, (rightLimit - inkLeft) / inkFraction))
+  // On a short portrait screen the width alone could put the first line through the dial.
+  const aboveCopy = (-anchor.top - anchor.gap) * toWorld * texW / texH
+  const width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, anchor.narrow ? aboveCopy : Infinity, (rightLimit - inkLeft) / inkFraction))
   const height = width * texH / texW
   const inkBottom = CAMERA.y + (anchor.top + anchor.gap - rig.tilt) * toWorld
   return {
@@ -77,66 +79,61 @@ export function inkAnchor(slab: NameSlab, ink: { left: number; bottom: number })
 }
 
 /**
- * Unsigned distance from every texel to the nearest set texel, by the 8SSEDT
- * sweep: each texel holds the offset to its nearest set texel, and a forward
- * and a backward pass relax it against its eight neighbours.
- */
-function distanceToSet(set: Uint8Array, width: number, height: number): Float32Array {
-  const far = 1e6
-  const dx = new Float64Array(width * height)
-  const dy = new Float64Array(width * height)
-  for (let i = 0; i < set.length; i++) {
-    dx[i] = set[i] ? 0 : far
-    dy[i] = set[i] ? 0 : far
-  }
-  const consider = (i: number, j: number, ox: number, oy: number) => {
-    const cx = dx[j] + ox
-    const cy = dy[j] + oy
-    if (cx * cx + cy * cy < dx[i] * dx[i] + dy[i] * dy[i]) {
-      dx[i] = cx
-      dy[i] = cy
-    }
-  }
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = y * width + x
-      if (x > 0) consider(i, i - 1, 1, 0)
-      if (y > 0) {
-        consider(i, i - width, 0, 1)
-        if (x > 0) consider(i, i - width - 1, 1, 1)
-        if (x < width - 1) consider(i, i - width + 1, -1, 1)
-      }
-    }
-    for (let x = width - 2; x >= 0; x--) consider(y * width + x, y * width + x + 1, -1, 0)
-  }
-  for (let y = height - 1; y >= 0; y--) {
-    for (let x = width - 1; x >= 0; x--) {
-      const i = y * width + x
-      if (x < width - 1) consider(i, i + 1, -1, 0)
-      if (y < height - 1) {
-        consider(i, i + width, 0, -1)
-        if (x < width - 1) consider(i, i + width + 1, -1, -1)
-        if (x > 0) consider(i, i + width - 1, 1, -1)
-      }
-    }
-    for (let x = 1; x < width; x++) consider(y * width + x, y * width + x - 1, 1, 0)
-  }
-  const out = new Float32Array(width * height)
-  for (let i = 0; i < out.length; i++) out[i] = Math.hypot(dx[i], dy[i])
-  return out
-}
-
-/**
- * Signed distance in texels: negative inside the lettering, positive outside.
- * `mask` holds a non-zero byte for every texel covered by a letter.
+ * Exact separable Euclidean distance transform. Sweep each row for the
+ * closest mark, then find the nearest row in each column. Two passes share
+ * their scratch buffers, one for ink and one for the surrounding paper.
  */
 export function signedDistanceField(mask: Uint8Array, width: number, height: number): Float32Array {
-  const inverse = new Uint8Array(mask.length)
-  for (let i = 0; i < mask.length; i++) inverse[i] = mask[i] ? 0 : 1
-  const outside = distanceToSet(mask, width, height)
-  const inside = distanceToSet(inverse, width, height)
   const field = new Float32Array(mask.length)
-  for (let i = 0; i < field.length; i++) field[i] = outside[i] - inside[i]
+  const horizontal = new Float32Array(mask.length)
+  const rows = new Int32Array(height)
+  const starts = new Float64Array(height)
+  const far = 1e6
+
+  for (const ink of [true, false]) {
+    for (let start = 0; start < mask.length; start += width) {
+      const end = start + width
+      let last = -Infinity
+      for (let i = start; i < end; i++) {
+        if (!!mask[i] === ink) last = i
+        horizontal[i] = i - last
+      }
+      last = Infinity
+      for (let i = end - 1; i >= start; i--) {
+        if (!horizontal[i]) last = i
+        const dx = Math.min(horizontal[i], last - i)
+        horizontal[i] = dx * dx
+      }
+    }
+    for (let x = 0; x < width; x++) {
+      // Row r contributes dx² + (y - r)². Keep the lower envelope of
+      // these parabolas and the y at which each becomes the closest.
+      let top = -1
+      for (let r = 0; r < height; r++) {
+        const cost = horizontal[r * width + x]
+        if (cost === Infinity) continue
+        let cross = -Infinity
+        while (top >= 0) {
+          const prev = rows[top]
+          cross = .5 * (r + prev + (cost - horizontal[prev * width + x]) / (r - prev))
+          if (cross > starts[top]) break
+          top--
+        }
+        rows[++top] = r
+        starts[top] = top ? cross : -Infinity
+      }
+      let nearest = 0
+      for (let y = 0; y < height; y++) {
+        const i = y * width + x
+        if (!!mask[i] === ink) continue
+        while (nearest < top && starts[nearest + 1] <= y) nearest++
+        const row = rows[nearest]
+        const dy = y - row
+        const d = top < 0 ? far : Math.sqrt(horizontal[row * width + x] + dy * dy)
+        field[i] = ink ? d : -d
+      }
+    }
+  }
   return field
 }
 
