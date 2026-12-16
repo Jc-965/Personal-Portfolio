@@ -10,7 +10,6 @@ import { Pen } from './FieldArt'
 import WorldAtlas from './WorldAtlas'
 import { activeWorld } from './terrainCache'
 import { WORLDS, type World } from './worlds'
-import { isApplePlatform } from './controls.ts'
 import SketchCounter from './SketchCounter'
 import SketchbookTutorial from './SketchbookTutorial'
 import SoundAsk from './SoundAsk'
@@ -267,8 +266,7 @@ export default function SketchbookScene({
     : touchInput
       ? (sculptEnabled ? ['Drag to sculpt', 'Two fingers to turn and zoom'] : ['Drag to look', 'Pinch to zoom'])
       : sculptEnabled
-        ? [['Drag', 'sculpt'], ['Shift', 'smooth'], [isApplePlatform() ? 'Option' : 'Alt', 'reverse'],
-            ['Right drag', 'turn'], ['Scroll', 'zoom'], ['WASD', 'move']]
+        ? [['Drag', 'sculpt'], ['1 to 5', 'brush'], ['Right drag', 'turn'], ['Scroll', 'zoom'], ['WASD', 'move']]
         : [['Drag', 'turn'], ['Scroll', 'zoom'], ['WASD', 'move'], ['R / C', 'height'], ['M', 'switch']]
 
   return (

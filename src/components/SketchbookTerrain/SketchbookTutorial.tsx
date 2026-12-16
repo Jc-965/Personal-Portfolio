@@ -15,7 +15,6 @@ interface Page {
 function guidePages(touch: boolean): Page[] {
   // The key names printed on the visitor's keyboard.
   const apple = isApplePlatform()
-  const alt = apple ? 'Option' : 'Alt'
   const undo = apple ? 'Cmd Z' : 'Ctrl Z'
   return [
     {
@@ -31,7 +30,7 @@ function guidePages(touch: boolean): Page[] {
       ] : [
         ['mouse', <>Drag to sculpt. Right drag turns the camera, and so does <kbd>Space</kbd> with a drag. Scroll to zoom.</>],
         ['swap', <>Pan with <kbd>W A S D</kbd>, turn with <kbd>Q E</kbd>, and rise or sink with <kbd>R C</kbd>. Click the view name for another angle.</>],
-        ['pencil', <>Pick a brush, or press <kbd>1</kbd> to <kbd>5</kbd>. <kbd>Shift</kbd> smooths, and <kbd>{alt}</kbd> digs where you would raise.</>],
+        ['pencil', <>Pick a brush, or press <kbd>1</kbd> to <kbd>5</kbd>. Smooth softens sharp edges, and Dig lowers the land.</>],
         ['time', <><kbd>[</kbd> and <kbd>]</kbd> resize the brush. Undo with <kbd>{undo}</kbd>, or turn on decay to let the hills settle.</>],
       ],
     },

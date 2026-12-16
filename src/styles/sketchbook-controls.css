@@ -18,10 +18,6 @@
   font-size: 19px;
   text-transform: capitalize;
 }
-/* Shift or Alt borrows another brush for as long as it is held. That brush takes an amber swipe and the
-   selected one fades. */
-.sketchbook-overlay .sketch-brush[data-held]::before { background: var(--amber); }
-.sketch-brushes:has([data-held]) .sketch-btn--active::before { opacity: .45; }
 
 .sketchbook-overlay .sketch-tool-row { grid-template-columns: 1fr 1fr auto; }
 

@@ -7,7 +7,7 @@ import TrailMap from './TrailMap'
 import { readRidge } from '../ridgeProfile'
 import { Pen } from './FieldArt'
 import { placePines } from './placement.ts'
-import Terrain, { type BrushModifier } from './Terrain'
+import Terrain from './Terrain'
 import TerrainPopulation from './TerrainPopulation'
 import Water from './Water'
 import Backcountry from './Backcountry'
@@ -114,12 +114,6 @@ const BRUSH_HINTS: Record<BrushMode, string> = {
   noise: 'Add crags and terraces',
 }
 
-// The brush that a held modifier key switches to, or null when the key changes nothing for this brush.
-const heldBrush = (mode: BrushMode, modifier: BrushModifier | null): BrushMode | null => {
-  if (modifier === 'smooth') return mode === 'smooth' ? null : 'smooth'
-  if (modifier === 'invert') return mode === 'raise' ? 'lower' : mode === 'lower' ? 'raise' : null
-  return null
-}
 
 function WhistleIcon() {
   return (
@@ -193,8 +187,6 @@ export default function SketchbookCanvas({
   const [brushStrength, setBrushStrength] = useState(0.2)
   const marker = useRef<SVGGElement>(null)
   const [radius, setRadius] = useState(DEFAULT_BRUSH_RADIUS)
-  // The brush that Shift or Alt is switching to while it is held. The panel marks it.
-  const [brushModifier, setBrushModifier] = useState<BrushModifier | null>(null)
   const [ridge, setRidge] = useState(readRidge)
   const summit = ridge && summitX(ridge)
   const [decayEnabled, setDecayEnabled] = useState(false)
@@ -234,7 +226,6 @@ export default function SketchbookCanvas({
       undo: () => restore('undo'),
       redo: () => restore('redo'),
       whistle: blowWhistle,
-      onBrushModifierChange: setBrushModifier,
     },
     onExplorePointerLockChange,
     onCursorChange,
@@ -323,7 +314,6 @@ export default function SketchbookCanvas({
   } as CSSProperties
   const brushSliderStyle = { '--sketch-slider-fill': `${brushStrength * 100}%` } as CSSProperties
   const decaySliderStyle = { '--sketch-slider-fill': `${decayAmount * 100}%` } as CSSProperties
-  const heldMode = heldBrush(brushMode, brushModifier)
   const commandKey = isApplePlatform() ? 'Cmd' : 'Ctrl'
   // Every slider releases the brush while it is dragged.
   const sliderGuards = {
@@ -376,7 +366,6 @@ export default function SketchbookCanvas({
           brushEnabled={!capturing && !interactionBlocked && interactionMode === 'sculpt' && sculptEnabled}
           brushActiveRef={input.brushActiveRef}
           brushMode={brushMode}
-          brushModifierRef={input.brushModifierRef}
           radius={radius}
           brushStrength={brushStrength}
           deformation={deformation}
@@ -499,14 +488,12 @@ export default function SketchbookCanvas({
 
             {sculptEnabled && (
               <>
-                {/* Every brush is on show. Shift or Alt marks the brush it switches to while it is held. */}
                 <div className="sketch-side-panel__section sketch-brushes" role="group" aria-label="Brush">
                   {BRUSH_MODES.map((mode, index) => (
                     <button
                       key={mode}
                       className={`sketch-btn sketch-brush ${brushMode === mode ? 'sketch-btn--active' : ''}`}
                       aria-pressed={brushMode === mode}
-                      data-held={heldMode === mode || undefined}
                       title={`${BRUSH_HINTS[mode]} (${index + 1})`}
                       onClick={() => setBrushMode(mode)}
                     >
