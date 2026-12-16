@@ -16,21 +16,20 @@ export const MYCOMMUNITY: ChapterStory = {
       backdrop: 0,
       lines: [
         'MyCommunity',
-        'An Android prototype for Scout troop discovery and community service planning.',
-        'MyCommunity combines a troop map, service-organization listings, and current news in a single Android application. It is designed to help families locate troops and to give leaders a starting point for service projects.',
+        'An Android prototype for finding Scout troops and planning community service projects.',
+        'The application provides a troop map, service organization listings, troop profiles, and a news feed. Designed and developed independently in Java.',
       ],
       callouts: [],
     },
-    // The creases open from 6% to 41% of the act, the half fold from 38% to 54%, and the land rises from 50% to
-    // 78%. The rest point sits on the risen land.
+    // The creases open from 6% to 41% of the act, the half fold from 38% to 54%, and the terrain rises from 50% to
+    // 78%. The rest point is after the terrain has risen.
     {
       key: 'unfold',
       span: 2.8,
       backdrop: 1,
-      eyebrow: 'troop discovery',
+      eyebrow: 'troop map',
       lines: [
-        'The troop map is available to guests without an account.',
-        'Built on the Google Maps SDK, the map treats location access as optional, so families can explore before signing in or sharing their location.',
+        'The troop map uses the Google Maps SDK and supports guest browsing without an account or location permissions.',
       ],
       callouts: [{ text: 'Hover over the map to explore it', anchor: 'summit' }],
     },
@@ -39,10 +38,10 @@ export const MYCOMMUNITY: ChapterStory = {
       key: 'troops',
       span: 2.8,
       backdrop: null,
-      eyebrow: 'geospatial troop mapping',
+      eyebrow: 'troop profiles and markers',
       lines: [
-        'Troop profiles associate each troop’s name and contact details with a map location.',
-        'The mapping layer converts Firebase troop records into Google Maps markers, fits them to the viewport, and highlights the leader’s own troop. A Firebase listener is designed to refresh the markers when records change.',
+        'Each troop profile includes its name, contact information, and map location.',
+        'The mapping layer converts Firebase troop records into Google Maps markers, highlights the leader’s own troop, and adjusts the view to fit them. A Firebase listener is designed to refresh the markers when records change.',
         'The troops shown here are sample data.',
       ],
       choices: [
@@ -59,16 +58,16 @@ export const MYCOMMUNITY: ChapterStory = {
       backdrop: 0,
       eyebrow: 'service planning',
       lines: [
-        'Service-organization listings and a news feed support service-project planning.',
-        'Troop leaders sign in with Google to maintain a profile with the troop’s description, contact email, and location.',
+        'Service organization listings and a news feed give leaders a starting point for planning service projects.',
+        'Troop leaders sign in with Google to manage a profile containing the troop’s description, contact email, and location.',
       ],
       // BaseActivity's navigation, VolunteerActivity's five static listings, and the profile sign-in flow.
       readout: [
-        '4 sections for troops and service',
-        '5 service organizations to explore',
+        '4 app sections',
+        '5 service organization listings',
         'Google Sign-In for troop profiles',
       ],
-      callouts: [{ text: 'Hover to explore a screen', anchor: 'sign' }],
+      callouts: [{ text: 'Hover over a sign to preview its screen', anchor: 'sign' }],
     },
     {
       key: 'close',
@@ -76,9 +75,8 @@ export const MYCOMMUNITY: ChapterStory = {
       backdrop: 0,
       eyebrow: 'implementation',
       lines: [
-        'Developed as a native Android application in Java.',
         'Google Maps provides the map layer, and Firebase provides the troop data model and listeners. The news feed loads New York Times stories through OkHttp and Gson, and Glide caches article images.',
-        'The app remains a prototype. Live troop data requires Firebase Authentication to be connected to the database access rules.',
+        'MyCommunity remains a prototype. Live troop data requires Firebase Authentication to be connected to the database access rules.',
       ],
       callouts: [],
     },
@@ -107,7 +105,7 @@ export const MYCOMMUNITY: ChapterStory = {
   ],
   tags: ['Java', 'Android', 'Google Maps', 'Firebase', 'Google Sign-In', 'OkHttp', 'Gson', 'Glide'],
   links: [],
-  poster: { src: '/MyCommunity/chapter/poster.webp', alt: 'A paper trail map unfolded into raised terrain, with red troop pins and one azure pin standing on it' },
+  poster: { src: '/MyCommunity/chapter/poster.webp', alt: '3D illustration of a paper trail map unfolded into terrain, with pins marking troop locations.' },
   theme: {
     fontsHref: 'https://fonts.googleapis.com/css2?family=Big+Shoulders+Stencil+Display:wght@700;800&family=Bitter:ital,wght@0,400;0,600;1,400&family=Overpass+Mono:wght@400;600&display=swap',
     vars: {
@@ -123,7 +121,7 @@ export const MYCOMMUNITY: ChapterStory = {
       '--ch-panel': 'rgba(16, 24, 14, 0.74)',
       '--ch-hairline': 'rgba(226, 119, 74, 0.4)',
     },
-    // A moss-green decode and edge floor, and the room's ink graded warm, for a campsite at dusk.
+    // A moss-green glyph tint and a warm colour grade for the room backdrops.
     tint: [0.42, 0.6, 0.18],
     grade: [1.08, 1.0, 0.8],
   },

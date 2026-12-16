@@ -52,7 +52,7 @@ test('the sketchbook guide can be skipped, reopened and completed without leavin
   const button = (name: string) => book.getByRole('button', { name, exact: true })
   await expect(book.locator('.sketchbook-scene--visible')).toBeVisible({ timeout: 15_000 })
   // A first visit is asked about sound before the guide opens. The answer is saved, and the guide follows.
-  const soundAsk = book.getByRole('dialog', { name: 'Shall I turn the sound on?' })
+  const soundAsk = book.getByRole('dialog', { name: 'Enable sound?' })
   await expect(soundAsk.getByRole('button')).toHaveText([/Nature and music/, /Nature only/, /No sound/])
   await expect(button('Nature and music')).toBeFocused()
   await expect(book.getByRole('dialog', { name: 'Shape the hills' })).toHaveCount(0)
@@ -160,7 +160,7 @@ test('the ParkiWell teardown keeps its whole story in the DOM', async ({ page })
   const chapter = await showChapterStart(page, 'parkiwell')
   await expect(chapter.getByRole('heading', { name: 'ParkiWell', exact: true })).toBeVisible()
   for (const text of [
-    'A mobile health platform for people with Parkinson’s disease.',
+    'A mobile health application for people with Parkinson’s disease.',
     '48-point minimum touch targets',
     'Medication schedule',
     'Automatic sync when connectivity returns',

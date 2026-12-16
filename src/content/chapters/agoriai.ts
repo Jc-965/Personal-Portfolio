@@ -17,22 +17,21 @@ export const AGORIAI: ChapterStory = {
       backdrop: 0,
       lines: [
         'agoriai',
-        'A student career network with configurable identity disclosure.',
-        'Agoriai combines interview experiences, internship discussions, and company information in one platform. Students participate under a generated alias and decide when to disclose their identity.',
+        'A student career network with user-controlled identity visibility.',
+        'Students share interview experiences, discuss internships, and look up companies under generated aliases, choosing how much of their identity to disclose. Built in 36 hours at TartanHacks 2026, with contributions to full-stack development and product design.',
       ],
       callouts: [],
     },
-    // SwiftCedar is out of the graph at 24% of the act and the messages pane is in place at 40%. Without a click
-    // the pane breaks on its own from 74%. The rest point comes before that, with both in view.
+    // SwiftCedar leaves the graph at 24% of the act, and the messages pane is in place at 40%. Without a click the
+    // pane breaks from 74%. The rest point is before that, with both in view.
     {
       key: 'identity',
       span: 2.8,
       backdrop: null,
-      eyebrow: 'identity disclosure controls',
+      eyebrow: 'identity visibility',
       lines: [
-        'Four visibility levels control which identity details accompany each post and comment.',
-        'The levels range from an alias alone to a field of interest, school, or real name, and the server enforces the selected level whenever it returns a post or comment.',
-        'Direct messaging supports mutual identity disclosure through a request-and-acceptance flow.',
+        'Each post and comment has one of four visibility levels, from an alias alone to a field of interest, school, or real name. The server enforces the selected level whenever it returns a post or comment.',
+        'In direct messages, users can request to exchange real names. Both participants must agree before their identities are revealed.',
       ],
       choices: [
         { label: 'Alias only', command: 'tier', value: 'anonymous' },
@@ -42,7 +41,7 @@ export const AGORIAI: ChapterStory = {
       ],
       callouts: [
         { text: 'Select a visibility level', anchor: 'orb' },
-        { text: 'Click to preview mutual disclosure', anchor: 'glass' },
+        { text: 'Click the glass to exchange names', anchor: 'glass' },
       ],
     },
     // The two components are apart at 40% of the act, and the readout finishes typing at about 48%.
@@ -53,7 +52,7 @@ export const AGORIAI: ChapterStory = {
       eyebrow: 'network visualization',
       lines: [
         'The Nexus maps relationships between students and companies.',
-        'A force-directed D3 layout draws related students and companies together, surfacing peers with experience at a given company.',
+        'A force-directed D3 graph places connected students and companies near each other, helping users find peers with experience at a specific company.',
       ],
       readout: [
         'Students and companies as nodes',
@@ -65,8 +64,8 @@ export const AGORIAI: ChapterStory = {
         { text: 'Click to trace a connection', anchor: 'pluck' },
       ],
     },
-    // The graph has sunk into its tables at 30% of the act, and the scrolled request completes its round trip at
-    // 64%. The rest point holds the finished trip with its tables lit.
+    // The graph-to-database transition completes at 30% of the act and the request animation at 64%. The rest point
+    // holds the completed state.
     {
       key: 'stack',
       span: 2.8,
@@ -74,7 +73,7 @@ export const AGORIAI: ChapterStory = {
       eyebrow: 'system architecture',
       lines: [
         'The platform pairs a React 19 frontend with a Bun and Elysia API backed by PostgreSQL.',
-        'Thirty-six API endpoints serve discussions, company search, messaging, and identity requests. Drizzle ORM defines the schema, and session tokens are stored as hashes.',
+        'The backend provides 36 endpoints for discussions, company search, messaging, and identity requests. Drizzle ORM defines the schema, and session tokens are stored as hashes.',
       ],
       choices: [
         { label: 'Discussions', command: 'request', value: 'posts' },
@@ -89,8 +88,7 @@ export const AGORIAI: ChapterStory = {
       backdrop: 0,
       eyebrow: 'content moderation',
       lines: [
-        'A custom moderation filter screens posts, comments, tags, and messages before storage, normalizing the misspellings, hidden characters, and letter substitutions that evade simple word lists.',
-        'Contributed full-stack engineering and product design to a team project built in 36 hours at TartanHacks 2026. The source code is public.',
+        'A custom moderation filter screens posts, comments, tags, and messages before they are stored. It normalizes misspellings, hidden characters, and letter substitutions that would evade a simple word list.',
       ],
       callouts: [],
     },
@@ -115,13 +113,13 @@ export const AGORIAI: ChapterStory = {
   ],
   tags: ['React 19', 'TypeScript', 'D3', 'Tailwind CSS', 'Bun', 'Elysia', 'Drizzle ORM', 'PostgreSQL'],
   links: [{ label: 'View source', href: 'https://github.com/Rusty-Wild-Whales/Agoriai' }],
-  poster: { src: '/Agoriai/chapter/poster.webp', alt: 'The Agoriai Nexus graph as a constellation: glass solids for companies and glowing orbs for students, joined by lines of light' },
+  poster: { src: '/Agoriai/chapter/poster.webp', alt: '3D rendering of the Agoriai Nexus graph, with companies and students as nodes joined by weighted links.' },
   theme: {
     fontsHref: 'https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Manrope:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap',
     // The app's own faces: Fraunces for the lowercase wordmark and Manrope for its interface (frontend/src/index.css).
     vars: {
       '--ch-title': '"Fraunces", Georgia, serif',
-      // Fraunces sets narrower than the default mono title, so the wordmark scales up to hold the same measure.
+      // Fraunces is narrower than the default mono title face, so the wordmark is scaled up to keep the same width.
       '--ch-title-scale': '1.18',
       '--ch-title-weight': '600',
       '--ch-title-tracking': '-0.025em',
@@ -133,8 +131,8 @@ export const AGORIAI: ChapterStory = {
       '--ch-panel': 'rgba(8, 15, 34, 0.76)',
       '--ch-hairline': 'rgba(96, 150, 255, 0.42)',
     },
-    // An electric blue decode and edge floor (#4c8bff, the project's accent, lifted a little for the glyphs), and
-    // the rooms' ink graded toward blue so the hall's screens and the quad's dusk read cold.
+    // The glyph tint is a brighter variant of the project accent (#4c8bff), and the room backdrops use a cool blue
+    // colour grade.
     tint: [0.1, 0.3, 1.0],
     grade: [0.84, 0.97, 1.2],
   },

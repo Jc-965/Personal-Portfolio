@@ -18,10 +18,10 @@ export const SCOTTYLABS_AI: RoleStory = {
       span: 2.6,
       eyebrow: 'AI agent architecture',
       lines: [
-        'Designed a LangGraph agent with dynamic MCP tool selection. A planning step binds only the tool groups each request requires, reducing input tokens by 44%.',
+        'Implemented dynamic MCP tool selection in LangGraph, reducing input token usage by 44% by binding only the tool groups relevant to each request.',
         'The agent graph coordinates model calls, tool execution, and memory recall, and marks tool output as untrusted before the model reads it.',
       ],
-      // The first value is the cartridge the scene seats by default.
+      // The first value is the scene's default cartridge.
       choices: [
         { label: 'Maps', command: 'tool', value: 'maps' },
         { label: 'Courses', command: 'tool', value: 'courses' },
@@ -29,15 +29,15 @@ export const SCOTTYLABS_AI: RoleStory = {
         { label: 'Transit', command: 'tool', value: 'transit' },
       ],
       readout: ['Dynamic tool selection', 'Frame batching: 88% fewer re-renders'],
-      callouts: [{ text: 'Select a cartridge to bind its tool', anchor: 'tool' }],
+      callouts: [{ text: 'Select a cartridge to preview a tool group', anchor: 'tool' }],
     },
     {
       key: 'impact',
       span: 2.2,
       eyebrow: 'agent security and memory',
       lines: [
-        'Engineered a deterministic streaming guard against prompt and secret leakage, with zero failures across more than 550,000 tests.',
-        'Implemented persistent agent memory with background fact extraction, pgvector retrieval, and user-controlled deletion.',
+        'Developed a deterministic streaming guard against prompt and secret leakage, with zero failures across more than 550,000 tests.',
+        'Implemented persistent agent memory using background fact extraction, pgvector retrieval, and user-controlled deletion.',
       ],
       callouts: [
         { text: 'Deterministic streaming guard', anchor: 'guard' },
@@ -46,12 +46,12 @@ export const SCOTTYLABS_AI: RoleStory = {
   ],
   restLocal: [0.62, 0.9, 0.96],
   panels: [],
-  // Lilac glyphs as the device forms.
+  // Lilac glyph tint used during scene assembly.
   look: { tint: [0.66, 0.5, 1] },
   links: [],
   poster: {
     src: '/roles/scottylabs-ai/poster.webp',
-    alt: 'A warm white desk device named Bark on a lilac pad: a pixel Scottish terrier on its amber dot display, a violet dial, a green maps cartridge plugged into its slot with three more in a rack, a guard bar with a clear tube and two counters, a caddy of memory cards, and a tartan strap with a terrier tag',
+    alt: '3D illustration of Bark as a desk device, with a pixel Scottish terrier on its display, four MCP tool cartridges, a streaming guard, and memory cards.',
   },
   scene: () => import('../../components/roles/worlds/scottylabs-ai.ts'),
 }

@@ -22,9 +22,9 @@ const HELP = [
   'grep <term>     find tools matching a term',
   'cd <dir>        change directory, cd .. to return',
   'echo <text>     print text',
-  'whoami          who runs this shell',
-  'pwd             where you are',
-  'clear           wipe the screen',
+  'whoami          print the current user',
+  'pwd             print the working directory',
+  'clear           clear the screen',
 ]
 
 /** Runs one command line against the skills tree. Returns the lines it prints, or a shell action. */
@@ -82,7 +82,7 @@ export function runCommand(input: string, groups: SkillGroup[], profile: { name:
       return 'clear'
     case 'exit':
     case 'logout':
-      return [{ kind: 'text', text: 'there is no leaving. try help', tone: 'muted' }]
+      return [{ kind: 'text', text: 'Type help to see available commands.', tone: 'muted' }]
     default:
       return [{ kind: 'text', text: `zsh: command not found: ${command}`, tone: 'error' }]
   }

@@ -744,7 +744,7 @@ export default function Constellation() {
           <span className="section__eyebrow-icon">&#9670;</span>
           Visitors
         </p>
-        <h2>Leave your mark in the constellation</h2>
+        <h2>Visitor constellation</h2>
       </m.header>
 
       <div className="constellation__stats">
@@ -765,22 +765,22 @@ export default function Constellation() {
         {connectionStatus === 'syncing' && (
           <span className="constellation__syncing" role="status">
             <span className="constellation__syncing-dot" aria-hidden="true" />
-            syncing live sky
+            Syncing stars
           </span>
         )}
         {connectionStatus === 'offline' && (
           <span className="constellation__offline" role="status">
             <span className="constellation__offline-dot" aria-hidden="true" />
-            offline view, live stars unavailable
+            Offline. Live updates are unavailable.
           </span>
         )}
       </div>
 
       <p className="constellation__intro">
-        You already have a star in this sky, and everyone visiting can see it.
-        Drag it to move it, or double-{isPhone ? 'tap' : 'click'} an empty patch of sky to send
-        it there. You can also change its color and add a message.
-        {' '}When the sky reaches {MERGE_THRESHOLD} regular stars, they merge into {MEGA_STAR_COUNT} mega stars in the densest areas.
+        Each visitor receives a star in this shared constellation.
+        Drag your star to move it, or double-{isPhone ? 'tap' : 'click'} an empty area of the sky to move
+        it there. You can change its color and leave a message.
+        {' '}When the sky reaches {MERGE_THRESHOLD} stars, they are merged into {MEGA_STAR_COUNT} larger stars in the densest areas.
       </p>
 
       <m.div
@@ -794,7 +794,7 @@ export default function Constellation() {
           ref={canvasRef}
           className="constellation__canvas"
           aria-label={hasVisitStar
-            ? 'Constellation sky. Drag your star to move it, double-click or double-tap open sky to send it there, or use the arrow keys. Hold Shift to move in larger steps.'
+            ? 'Constellation sky. Drag your star, double-click or double-tap an empty area, or use the arrow keys to move it. Hold Shift to move in larger steps.'
             : 'Constellation sky. Your star is being placed automatically.'}
           tabIndex={0}
           data-cursor-drag

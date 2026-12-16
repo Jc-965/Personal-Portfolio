@@ -2,11 +2,9 @@
   "profile": {
     "name": "Jesse Chen",
     "fullName": "Jesse (Zexi) Chen",
-    "eyebrow": "Jesse Chen // Carnegie Mellon SCS",
-    "headline": "Software engineer building AI systems, mobile apps, and interactive software.",
-    "role": "Software engineer, Carnegie Mellon SCS.",
-    "claim": "Secure mobile, AI, and full-stack systems.",
-    "description": "Computer science student at Carnegie Mellon who builds AI systems, mobile apps, and interactive software.",
+    "role": "Computer Science at Carnegie Mellon.",
+    "claim": "AI, mobile, and full-stack engineering.",
+    "description": "Computer science student at Carnegie Mellon University working on AI systems, mobile development, and full-stack engineering.",
     "email": "jcchen54@gmail.com",
     "github": "https://github.com/Jc-965",
     "linkedin": "https://www.linkedin.com/in/jessec2/"
@@ -20,7 +18,7 @@
       "track": "AI Agents",
       "period": "Apr 2026 – Present",
       "location": "Pittsburgh, PA",
-      "summary": "Lead 25 engineers as architect and principal author of Bark, Carnegie Mellon’s campus AI assistant. Designed its LangGraph agent with dynamic MCP tool selection, reducing input tokens by 44%, and engineered its deterministic streaming guard and persistent memory.",
+      "summary": "Lead 25 engineers as architect and principal author of Bark, Carnegie Mellon’s campus AI assistant. Designed its LangGraph agent with dynamic MCP tool selection, reducing input token usage by 44%, and developed its deterministic streaming guard and persistent memory.",
       "stack": [
         "LangGraph",
         "FastAPI",
@@ -40,7 +38,7 @@
       "track": "Android Engineering",
       "period": "Jun 2026 – Aug 2026",
       "location": "Long Beach, CA",
-      "summary": "Developed a request-replay engine that assessed service-token validation across 220+ API endpoints, uncovering authentication flaws in an Android app with 500K+ users. Redesigned and shipped the billing and payment workflows.",
+      "summary": "Developed an automated request-replay engine to test service-token validation across 220+ API endpoints, identifying authentication flaws in a member-facing Android app with 500K+ users. Redesigned and shipped the billing and payment workflows and resolved 12 crash and data-integrity risks.",
       "stack": [
         "Android",
         "Kotlin",
@@ -58,7 +56,7 @@
       "track": "Mobile Engineering",
       "period": "Jan 2026 – May 2026",
       "location": "Remote",
-      "summary": "Developed and modernized 12 core screens across six production releases of a Flutter skincare app with 10K+ users. Engineered debounced search across 80K+ products, built CIELAB shade matching, and reduced homepage load time by about 75%.",
+      "summary": "Developed and redesigned 12 core screens across six production releases of a Flutter skincare app serving 10K+ users. Implemented debounced search across 80K+ products and CIELAB-based shade matching, and reduced homepage load time by about 75%.",
       "stack": [
         "Flutter",
         "Dart",
@@ -76,7 +74,7 @@
       "track": "Geospatial Data",
       "period": "Sep 2025 – Apr 2026",
       "location": "Pittsburgh, PA",
-      "summary": "Developed the Python geospatial ETL pipeline behind CMUMaps (12K+ users). It converts 15K+ OpenStreetMap nodes and ArcGIS facility records into footprints, floor counts, and entrances for 74 campus buildings.",
+      "summary": "Developed a Python geospatial ETL pipeline for CMUMaps, Carnegie Mellon’s campus navigation platform with 12K+ users. The pipeline processes 15K+ OpenStreetMap nodes and ArcGIS facility records into building footprints, floor counts, and entrance coordinates for 74 campus buildings.",
       "stack": [
         "Python",
         "OpenStreetMap",
@@ -95,7 +93,7 @@
       "track": "Game Systems",
       "period": "Sep 2025 – Dec 2025",
       "location": "Pittsburgh, PA",
-      "summary": "Implemented grappling, tethering, and combat systems for a local multiplayer game in Unreal Engine 5, integrating physics simulation, collision detection, and player elimination state.",
+      "summary": "Developed grappling, tethering, and combat mechanics for a local multiplayer game in Unreal Engine 5. Implemented the systems in Blueprints and integrated them with physics simulation, collision detection, and match-state management.",
       "stack": [
         "Unreal Engine 5",
         "Blueprints",
@@ -112,7 +110,7 @@
       "track": "Teaching",
       "period": "Jun 2025 – Feb 2026",
       "location": "Remote",
-      "summary": "Designed and taught a project-based programming curriculum in Python, C++, and JavaScript, focused on algorithms and competitive problem solving.",
+      "summary": "Designed and taught project-based programming lessons in Python, C++, and JavaScript, with an emphasis on algorithms and competitive problem-solving.",
       "stack": [
         "Python",
         "C++",
@@ -129,7 +127,7 @@
       "track": "Research",
       "period": "Jun 2023 – Aug 2024",
       "location": "Pomona, CA",
-      "summary": "Developed a computer vision model for exercise-form assessment in Parkinson’s care, achieving 95.4% mean accuracy in controlled video trials. First-authored a peer-reviewed paper on a mobile Parkinson’s care platform.",
+      "summary": "Developed a computer vision model that assesses exercise form for people with Parkinson’s disease, achieving 95.4% mean accuracy in controlled video trials. First-authored a peer-reviewed paper on a mobile Parkinson’s care platform.",
       "stack": [
         "Python",
         "ML/CV",
@@ -143,15 +141,15 @@
     {
       "id": "parkiwell",
       "name": "ParkiWell",
-      "tag": "Mobile health platform · Independent project",
+      "tag": "Mobile health application · Independent project",
       "accent": "#6aa5af",
       "accentRgb": "106, 165, 175",
       "kind": "media",
-      "lead": "A mobile health platform for symptom tracking, medication adherence, and guided rehabilitation for people with Parkinson’s disease.",
+      "lead": "A mobile health application for symptom tracking, medication reminders, and guided speech and movement exercises for people with Parkinson’s disease.",
       "bullets": [
-        "Independently designed and built ParkiWell, which combines symptom logs, medication reminders, weekly speech and movement practice plans, and peer support in an accessible Flutter application.",
-        "The motion coach, currently in development, uses on-device MediaPipe pose tracking to count repetitions and score range of motion, tempo, smoothness, and symmetry across 17 exercises, processing each frame in about 40 ms at the 95th percentile.",
-        "Health records are stored locally with AES-256 encryption and synchronized to Supabase through a fault-tolerant protocol with versioned writes, conflict resolution, and idempotent replay. PostgreSQL row-level security isolates each account’s data."
+        "Independently designed and built an accessible, offline-first Flutter application that combines symptom tracking, medication reminders, weekly speech and movement practice plans, and peer support.",
+        "The on-device motion coach, currently in development, uses MediaPipe pose tracking to count repetitions and score range of motion, tempo, smoothness, and symmetry across 17 exercises. Frame processing takes about 40 ms at the 95th percentile.",
+        "Health records are stored locally with AES-256 encryption. An offline-first synchronization engine uses versioned writes, conflict resolution, and idempotent replay to synchronize records with Supabase when connectivity returns, and PostgreSQL row-level security isolates each account’s data."
       ],
       "tech": [
         "Flutter",
@@ -163,25 +161,25 @@
       ],
       "stats": [
         {
-          "label": "REHABILITATION EXERCISES",
+          "label": "MOTION COACH EXERCISES",
           "value": "17"
         },
         {
-          "label": "POSE LANDMARKS",
+          "label": "POSE LANDMARKS TRACKED",
           "value": "33"
         },
         {
-          "label": "VIDEO UPLOADS",
+          "label": "CAMERA FRAMES UPLOADED",
           "value": "0"
         }
       ],
       "caseStudy": {
         "role": "Sole designer and engineer",
-        "challenge": "Managing Parkinson’s involves tracking symptoms, following medication schedules, and practicing exercises consistently, often with tremor, slowed movement, or unreliable connectivity. ParkiWell consolidates these routines in one application designed to remain usable under those constraints.",
+        "challenge": "People managing Parkinson’s disease track symptoms, follow medication schedules, and practice speech and movement exercises, often with tremor, slowed movement, or an unreliable connection. ParkiWell brings these routines into one application that remains usable under those conditions.",
         "approach": [
-          "Designed symptom logging, medication reminders, weekly practice plans, and an optional peer community around accessibility requirements, including large touch targets, screen-reader support, and protection against accidental duplicate submissions.",
-          "Built an on-device motion coach, currently in development, that tracks 33 MediaPipe body landmarks through the phone’s camera. A custom Dart engine counts repetitions, scores range of motion, tempo, smoothness, and symmetry, and delivers text, spoken, and haptic feedback, processing each frame in about 40 ms at the 95th percentile. Camera frames remain on the device.",
-          "Architected an offline-first data layer with AES-256 encrypted local storage. A fault-tolerant synchronization protocol with versioned writes, conflict resolution, and idempotent replay reconciles changes with Supabase when connectivity returns, and PostgreSQL row-level security isolates each account."
+          "Designed symptom logging, medication reminders, weekly practice plans, and an optional peer community for people with tremor and limited motor control. The interface uses large touch targets, screen-reader support, and duplicate-submission protection.",
+          "Built an on-device motion coach, currently in development, that uses MediaPipe to track 33 body landmarks across 17 exercises. A custom Dart engine counts repetitions, scores range of motion, tempo, smoothness, and symmetry, and gives real-time spoken and haptic feedback. Frame processing takes about 40 ms at the 95th percentile, and camera frames remain on the device.",
+          "Designed an offline-first data layer with AES-256 encrypted local storage. The synchronization engine uses versioned writes, conflict resolution, and idempotent replay to reconcile changes with Supabase when connectivity returns, and PostgreSQL row-level security isolates each account’s data."
         ],
         "outcomes": [
           "Offline symptom and medication tracking with encrypted local storage",
@@ -231,11 +229,11 @@
       "accent": "#4c8bff",
       "accentRgb": "76, 139, 255",
       "kind": "media",
-      "lead": "A student career network for sharing interview experiences, discussing internships, and connecting with peers through configurable identity disclosure.",
+      "lead": "A career network where students share interview experiences and discuss internships while controlling how much of their identity they reveal.",
       "bullets": [
-        "Students participate under a generated alias and choose one of four visibility levels for each post and comment. Direct messages disclose real names only through a mutual request-and-acceptance flow.",
-        "The Nexus renders a force-directed D3 graph of students and companies, with links weighted by connections and company posts to surface peers with relevant experience.",
-        "Contributed full-stack engineering and product design to a team that built the platform in 36 hours at TartanHacks 2026 with React, a Bun and Elysia API, and PostgreSQL. A custom moderation filter normalizes misspellings, hidden characters, and letter substitutions before screening content."
+        "Students participate under a generated alias and choose one of four identity visibility levels for each post and comment. In direct messages, both participants must agree before their real names are revealed.",
+        "The Nexus uses a force-directed D3 graph of students and companies, with links weighted by connections and company posts, to help students find peers with relevant experience.",
+        "Built by a team in 36 hours at TartanHacks 2026, with contributions to full-stack development and product design. The platform combines a React frontend with a Bun and Elysia API backed by PostgreSQL."
       ],
       "tech": [
         "React 19",
@@ -251,11 +249,11 @@
           "value": "36 HOURS"
         },
         {
-          "label": "VISIBILITY LEVELS",
+          "label": "IDENTITY VISIBILITY LEVELS",
           "value": "4"
         },
         {
-          "label": "NAME DISCLOSURE",
+          "label": "REAL-NAME SHARING",
           "value": "MUTUAL CONSENT"
         }
       ],
@@ -287,16 +285,16 @@
         }
       ],
       "caseStudy": {
-        "role": "Full-stack engineer and product designer",
-        "challenge": "Students often want to ask career questions and learn from peers before attaching their real names to a conversation. Agoriai places those discussions alongside company information and a way to find peers with relevant experience.",
+        "role": "Full-stack engineer and product designer on a hackathon team",
+        "challenge": "Students may prefer to ask career questions anonymously, particularly when discussing interviews and internship experiences. Agoriai combines anonymous career discussions with company information and tools for finding peers with relevant experience.",
         "approach": [
-          "Enforced four visibility levels for post and comment authors on the server. Direct messages use a separate request-and-acceptance flow before either participant’s real name is disclosed.",
-          "Rendered students and companies as a force-directed D3 network with links weighted by connections and company posts. Hovering a node highlights its related people and companies.",
-          "Connected the React frontend to 36 API endpoints on Bun and Elysia, with Drizzle ORM managing the PostgreSQL schema. The moderation filter normalizes disguised text before screening it, and session tokens are stored as hashes."
+          "Enforced four identity visibility levels for posts and comments on the server. In direct messages, users can request to exchange real names, and both participants must agree before their identities are revealed.",
+          "Visualized students and companies as a force-directed D3 graph, with links weighted by connections and company posts. Hovering over a node highlights its related people and companies.",
+          "Connected the React frontend to 36 API endpoints built with Bun and Elysia, with Drizzle ORM managing the PostgreSQL schema. A custom moderation filter normalizes disguised text before screening it, and session tokens are stored as hashes."
         ],
         "outcomes": [
-          "Four server-enforced visibility levels for posts and comments",
-          "Mutual consent required for name disclosure in messages",
+          "Four server-enforced identity visibility levels for posts and comments",
+          "Mutual consent required before real names are shared in messages",
           "An interactive graph of student and company connections"
         ],
         "image": "/Agoriai/nexus.webp"
@@ -309,11 +307,11 @@
       "accent": "#9c7fae",
       "accentRgb": "156, 127, 174",
       "kind": "media",
-      "lead": "An interactive tarot game that combines branching scenes, illustrated environments, and AI-generated readings.",
+      "lead": "An interactive tarot game in which players explore illustrated scenes and receive an AI-generated reading based on their choices and the cards drawn.",
       "bullets": [
-        "Players choose a spread, pose a question, and progress through a shuffled sequence of illustrated settings. Each scene presents three choices that inform the final reading.",
-        "Reducer-based React state tracks the spread, scene order, and player responses. An Express backend sends that context and the randomly drawn cards to Claude, which writes the reading in the guide’s voice.",
-        "CSS animations produce parallax backgrounds, particle effects, and card tilt, with optional background music. Contributed front-end engineering and interaction design to a team of three that built the game in two days at HackCMU 2025."
+        "Players choose a card spread, ask a question, and move through a randomized sequence of illustrated scenes. Each scene presents three choices that provide context for the final reading.",
+        "A React reducer tracks the selected spread, randomized scene order, and player responses. An Express backend passes the question, choices, and drawn cards to Claude to generate the final reading.",
+        "Developed frontend features and interactive visual elements as part of a three-person team at HackCMU 2025. CSS transforms and keyframe animations provide card tilt, parallax backgrounds, and particle effects."
       ],
       "tech": [
         "React & Vite",
@@ -365,12 +363,12 @@
         }
       ],
       "caseStudy": {
-        "role": "Front-end engineer and interaction designer",
-        "challenge": "The goal was to make a tarot reading play like a short game, with room to explore before the cards are revealed. The final reading needed to connect the player’s question and choices to the cards drawn.",
+        "role": "Frontend engineer and interaction designer on a three-person team",
+        "challenge": "Tarocchi was built in two days at HackCMU 2025. The goal was to make a tarot reading play like a short game, with scenes to explore before the cards are revealed. The final reading needed to connect the player’s question and choices to the cards drawn.",
         "approach": [
-          "Implemented reducer-based state management for spread selection, randomized scene sequencing, and player choices from the opening prompt through the result.",
+          "Implemented a React reducer that manages spread selection, randomized scene order, and player responses from the opening prompt through the result.",
           "Combined Sarah Seekins’s 78-card PixelTarot deck with five illustrated settings, CSS parallax, particle effects, and optional looping music.",
-          "Routed the question, choices, and drawn cards through an Express backend to Claude. The cards are drawn at random, and the player’s responses supply the context for their interpretation."
+          "Passed the question, choices, and drawn cards through an Express backend to Claude, which generates the reading. The cards are drawn at random, and the player’s responses provide the context for interpreting them."
         ],
         "outcomes": [
           "Three spreads of three, four, or five cards",
@@ -387,10 +385,10 @@
       "accent": "#b38e5d",
       "accentRgb": "179, 142, 93",
       "kind": "code",
-      "lead": "An Android application prototype for Scout troop discovery and community service planning, combining a troop map, organization listings, and current news.",
+      "lead": "A native Android prototype for finding Scout troops and planning community service projects, with a troop map, organization listings, and a news feed.",
       "bullets": [
-        "Four sections cover a troop map, service organizations, current news, and troop profiles. Guest access allows families to explore the app without an account.",
-        "The mapping layer converts Firebase troop records into Google Maps markers, fits them to the viewport, and highlights the leader’s own troop. Location access is optional.",
+        "The application provides a troop map, service organization listings, troop profiles, and a news feed. Guests can browse without an account.",
+        "The mapping layer converts Firebase troop records into Google Maps markers, highlights the leader’s own troop, and adjusts the map to include the available locations. Location permissions are optional.",
         "Developed natively in Java, with Google Sign-In for troop profiles. The news feed loads New York Times stories through OkHttp and Gson, and Glide caches article images."
       ],
       "tech": [
@@ -406,7 +404,7 @@
           "value": "4"
         },
         {
-          "label": "SERVICE ORGANIZATIONS",
+          "label": "SERVICE ORGANIZATION LISTINGS",
           "value": "5"
         },
         {
@@ -423,15 +421,15 @@
       ],
       "caseStudy": {
         "role": "Android engineer",
-        "challenge": "Families need a starting point for finding a troop, and leaders need ideas for service projects. MyCommunity combines a troop map, organization listings, and current news in one Android application. It remains a prototype. Live troop profiles require Firebase Authentication to be connected to the database access rules.",
+        "challenge": "Families need a way to find Scout troops, and troop leaders need ideas for service projects. MyCommunity combines a troop map, service organization listings, and a news feed in one Android application. The project remains a prototype, and live troop profiles still require Firebase Authentication to be connected to the database access rules.",
         "approach": [
-          "Implemented mapping logic that converts Firebase troop records into labeled Google Maps markers, highlights the leader’s own troop, and fits the view to the available locations.",
+          "Implemented mapping logic that converts Firebase troop records into labeled Google Maps markers, highlights the leader’s own troop, and adjusts the map to include the available locations.",
           "Added guest browsing, optional location permissions, and Google Sign-In for the troop profile form, which validates names, contact emails, and coordinates before submission.",
-          "Paired five service-organization listings with a New York Times news feed loaded asynchronously through OkHttp and Gson, with Glide caching article images."
+          "Paired five service organization listings with a New York Times news feed loaded asynchronously through OkHttp and Gson, with Glide caching article images."
         ],
         "outcomes": [
-          "Four sections for troop discovery and service planning",
-          "Five service organizations to explore",
+          "Four sections for finding troops and planning service projects",
+          "Five service organization listings",
           "A news feed with cached article images"
         ]
       }

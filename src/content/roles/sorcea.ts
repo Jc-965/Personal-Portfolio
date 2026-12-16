@@ -9,7 +9,7 @@ export const SORCEA: RoleStory = {
       lines: [
         'Sorcea Labs',
         'Software Engineer Intern',
-        'Developed and modernized 12 core screens across six production releases of Sorcea, a Flutter skincare application with more than 10,000 users. Reduced homepage load time by approximately 75% through concurrent data fetching, feed prefetching, and TTL caching.',
+        'Developed and redesigned 12 core screens across six production releases of Sorcea, a Flutter skincare application with more than 10,000 users. Reduced homepage load time by approximately 75% through concurrent data fetching, feed prefetching, and TTL caching.',
       ],
       callouts: [],
     },
@@ -18,7 +18,7 @@ export const SORCEA: RoleStory = {
       span: 2.6,
       eyebrow: 'perceptual color matching',
       lines: [
-        'Built an image-based shade-matching pipeline that samples skin tone and ranks cosmetic shades by CIELAB color distance to recommend the closest matches.',
+        'Built a shade-matching pipeline that samples product swatch images and ranks shades by CIELAB color distance from the user’s skin tone.',
       ],
       // The first value is the scene's DEFAULT_TONE in components/roles/worlds/sorcea.ts.
       choices: [
@@ -28,7 +28,7 @@ export const SORCEA: RoleStory = {
         { label: 'Deep brown', command: 'tone', value: '#6B4430' },
       ],
       callouts: [
-        { text: 'Select a skin tone to sample', anchor: 'loupe' },
+        { text: 'Choose a skin tone', anchor: 'loupe' },
         { text: 'Closest CIELAB match', anchor: 'match' },
       ],
     },
@@ -37,7 +37,7 @@ export const SORCEA: RoleStory = {
       span: 2,
       eyebrow: 'search performance',
       lines: [
-        'Engineered debounced search across more than 80,000 products, reducing API requests by over 70% while preventing stale results.',
+        'Implemented debounced search across more than 80,000 products, reducing API requests by over 70% and discarding outdated responses.',
       ],
       // The first value is the scene's DEFAULT_QUERY in components/roles/worlds/sorcea.ts.
       choices: [
@@ -53,12 +53,12 @@ export const SORCEA: RoleStory = {
   ],
   restLocal: [0.62, 0.92, 0.96],
   panels: [],
-  // Warm blush glyphs as the still life forms.
+  // Blush glyph tint used during scene assembly.
   look: { tint: [0.87, 0.5, 0.4] },
   links: [],
   poster: {
     src: '/roles/sorcea/poster.webp',
-    alt: 'A cosmetics still life on a terrazzo slab: a palette of eighteen foundation shades with a brass ring on the closest match, a ceramic tile with a fresh swatch, a brass loupe on a portrait card, a phone open on a search screen, glass tubes of serum, a rail of glass beads lettered with keystroke and request counters, a dropper bottle, and an open jar of cream',
+    alt: '3D illustration of cosmetic shade matching and product search, featuring a foundation palette, skin-tone sample, and mobile search interface.',
   },
   scene: () => import('../../components/roles/worlds/sorcea.ts'),
 }
