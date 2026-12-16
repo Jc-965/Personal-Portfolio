@@ -28,7 +28,7 @@ function silhouette() {
 export default function Flock({ isMobile }: { isMobile: boolean }) {
   const count = isMobile ? 8 : 14
   const mesh = useRef<THREE.InstancedMesh>(null)
-  const geometry = useMemo(silhouette, [])
+  const geometry = useMemo(() => silhouette(), [])
   const material = useMemo(() => new THREE.MeshBasicMaterial({ color: '#25232c', side: THREE.DoubleSide, fog: false }), [])
   const flock = useMemo(() => {
     const random = seededRandom(activeWorld().seed * 31 + 5)
