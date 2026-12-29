@@ -14,9 +14,9 @@
   width: 90%;
   max-width: 420px;
   padding: 32px 28px 28px;
-  border: 1px solid rgba(0, 255, 255, 0.2);
+  border: 1px solid rgba(234, 183, 106, 0.2);
   background:
-    linear-gradient(180deg, rgba(5, 11, 20, 0.96), rgba(2, 7, 15, 0.98));
+    linear-gradient(180deg, rgba(18, 14, 10, 0.97), rgba(11, 8, 6, 0.98));
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
   overflow: hidden;
 }
@@ -30,7 +30,7 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  border: 1px solid rgba(0, 255, 255, 0.12);
+  border: 1px solid rgba(234, 183, 106, 0.12);
   border-radius: 0;
   background: transparent;
   color: var(--text-muted);
@@ -39,9 +39,9 @@
 }
 
 .email-popup__close:hover {
-  border-color: rgba(0, 255, 255, 0.3);
+  border-color: rgba(234, 183, 106, 0.3);
   color: var(--accent-cyan);
-  background: rgba(0, 255, 255, 0.06);
+  background: rgba(234, 183, 106, 0.06);
 }
 
 .email-popup__header {
@@ -55,7 +55,7 @@
   font-family: var(--font-mono);
   font-size: 0.85rem;
   color: var(--accent-cyan);
-  text-shadow: 0 0 8px rgba(0, 255, 255, 0.4);
+  text-shadow: 0 0 8px rgba(234, 183, 106, 0.4);
 }
 
 .email-popup__title {
@@ -92,9 +92,9 @@
 .email-popup__textarea {
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid rgba(0, 255, 255, 0.12);
+  border: 1px solid rgba(234, 183, 106, 0.12);
   border-radius: 0;
-  background: rgba(0, 255, 255, 0.03);
+  background: rgba(234, 183, 106, 0.03);
   font-family: var(--font-mono);
   font-size: 0.82rem;
   color: var(--text-primary);
@@ -114,8 +114,8 @@
 
 .email-popup__input:focus,
 .email-popup__textarea:focus {
-  border-color: rgba(0, 255, 255, 0.35);
-  box-shadow: 0 0 12px rgba(0, 255, 255, 0.08);
+  border-color: rgba(234, 183, 106, 0.35);
+  box-shadow: 0 0 12px rgba(234, 183, 106, 0.08);
 }
 
 .email-popup__input:disabled,
@@ -130,9 +130,9 @@
   justify-content: center;
   gap: 8px;
   padding: 10px 20px;
-  border: 1px solid rgba(0, 255, 255, 0.3);
+  border: 1px solid rgba(234, 183, 106, 0.3);
   border-radius: 0;
-  background: rgba(0, 255, 255, 0.1);
+  background: rgba(234, 183, 106, 0.1);
   font-family: var(--font-mono);
   font-size: 0.78rem;
   font-weight: 600;
@@ -148,10 +148,10 @@
 .email-popup__submit::after { content: ' ]'; opacity: 0.7; }
 
 .email-popup__submit:hover:not(:disabled) {
-  background: rgba(0, 255, 255, 0.18);
-  border-color: rgba(0, 255, 255, 0.5);
-  box-shadow: 0 0 20px rgba(0, 255, 255, 0.15);
-  text-shadow: 0 0 8px rgba(0, 255, 255, 0.5);
+  background: rgba(234, 183, 106, 0.18);
+  border-color: rgba(234, 183, 106, 0.5);
+  box-shadow: 0 0 20px rgba(234, 183, 106, 0.15);
+  text-shadow: 0 0 8px rgba(234, 183, 106, 0.5);
 }
 
 .email-popup__submit:disabled {

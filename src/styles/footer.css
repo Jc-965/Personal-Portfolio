@@ -4,6 +4,11 @@
   --ink: #f2e5cf;
   --ink-2: #bdae94;
   --accent: #eab76a;
+  /* The contact form opens inside the footer and reads these. */
+  --accent-cyan: #eab76a;
+  --text-primary: #f2e5cf;
+  --text-muted: #bdae94;
+  --bg-primary: #0d0a07;
   position: relative;
   z-index: 1;
   height: 100svh;
