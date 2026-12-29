@@ -64,14 +64,14 @@ export interface IslandFrame {
    */
   view: number
   /**
-   * How far the world's parts are from the row's arrangement to the story's, 0 to 1. The stage holds it while the
-   * camera travels and eases it once the world has landed, so a world flies as the visitor last saw it. A part that
-   * differs between the two arrangements is a mix by this amount.
+   * How far the world's parts are from the row's arrangement to the story's, 0 to 1. The stage moves it
+   * in the middle of a flight, while the world is drawn as glyphs. A part that differs between the two arrangements
+   * is a mix by this amount.
    */
   parts: number
   /** The journey progress the camera frames: 0 to 1 for the act with this key. */
   framing(key: string): number
-  /** The story progress the parts show: 0 to 1 for the act with this key. A row that is still settling holds it. */
+  /** The story progress the parts show: 0 to 1 for the act with this key. A close holds it where it was. */
   local(key: string): number
   /** Pointer over the island's own rectangle in normalised device coordinates, and whether it is inside. */
   pointer: { x: number; y: number; inside: boolean }
