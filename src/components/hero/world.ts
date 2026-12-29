@@ -6,6 +6,16 @@
 /** Dark to bright. Index 0 is the empty cell. */
 export const GLYPH_RAMP = ' .·:-=+*#%@'
 
+/** The font stack the glyphs and the lettering are drawn with. */
+export const FONT_FAMILY = '"JetBrains Mono", "IBM Plex Mono", monospace'
+
+/**
+ * Glyph size and row height of the character grid, in CSS pixels. The narrow
+ * layout's width limits the size of the lettering, so it uses a finer grid to
+ * give the name enough rows to stay legible.
+ */
+export const CELL = { wide: { fontPx: 8, height: 10 }, narrow: { fontPx: 5.5, height: 6.5 } } as const
+
 /** The marks of the pine that stands in the scene. They are not part of the brightness ramp. */
 export const PINE_MARKS = '^/|\\'
 /** Every glyph in the hero's atlas, in cell order: the ramp, then the pine's marks. */
@@ -107,6 +117,15 @@ export function cameraAt(progress: number, gate: ReturnType<typeof gateway>, nar
     z,
     tilt: (narrow ? RIG.narrow : RIG.wide).tilt * offset,
   }
+}
+
+/**
+ * Where the lettering is seen from while the scene camera is at `camera`. The name moves as if it stood at the depth
+ * of the arch, so the camera's travel is scaled down by the slab's share of that depth.
+ */
+export function nameEye(camera: { x: number; y: number; z: number }, slabZ: number, gateZ: number): [number, number, number] {
+  const share = (slabZ - CAMERA.startZ) / (gateZ - CAMERA.startZ)
+  return [camera.x * share, CAMERA.y + (camera.y - CAMERA.y) * share, CAMERA.startZ + (camera.z - CAMERA.startZ) * share]
 }
 
 export interface Projected {
