@@ -51,6 +51,11 @@
 }
 .nav__menu a.nav__contact { margin-left: 16px; gap: 12px; color: var(--text-primary); border-bottom: 1px solid rgba(234, 183, 106, 0.45); }
 .nav__contact span { color: var(--accent); }
+.nav__goto { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text-secondary); font: 0.7rem var(--font-mono); cursor: pointer; }
+.nav__goto kbd { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--border-card); font: inherit; color: var(--accent); transition: border-color 0.2s, background 0.2s; }
+.nav__goto:hover kbd { border-color: var(--accent); background: rgba(234, 183, 106, 0.1); }
+.nav__goto-word { display: none; }
+.nav__goto:focus-visible { outline-color: var(--accent); }
 .nav__toggle { display: none; }
 .nav__caption { display: none; }
 @media (prefers-reduced-motion: reduce) {
@@ -127,6 +132,9 @@
   }
   .nav__menu a { min-height: 42px; padding: 10px 0 10px 1.6em; font-size: 0.8rem; }
   /* In the panel the current section carries a slash pair instead of the underline. */
+  .nav__goto { justify-content: space-between; min-height: 42px; padding: 0 0 0 1.6em; font-size: 0.8rem; }
+  .nav__goto kbd { display: none; }
+  .nav__goto-word { display: inline; }
   .nav__menu a::before { content: '//'; position: absolute; left: 0; color: var(--accent); opacity: 0; }
   .nav__menu a.is-active::after { display: none; }
   .nav__menu a.is-active::before { opacity: 1; }

@@ -303,7 +303,7 @@ function Teardown({ story }: { story: TeardownStory }) {
                     {a.lines.slice(1).map((line, i) => (
                       <p key={line} className={`teardown__line${i === 0 ? ' teardown__lede' : ''}`}>{line}</p>
                     ))}
-                    <button type="button" className="teardown__open" onClick={open} inert={view !== 'preview'}>
+                    <button type="button" className="teardown__open" data-journey={story.id} onClick={open} inert={view !== 'preview'}>
                       [ open the teardown <span aria-hidden="true">→</span> ]
                     </button>
                   </>

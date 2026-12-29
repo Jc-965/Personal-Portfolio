@@ -1,5 +1,14 @@
-import { useState, useEffect, useRef, type MouseEvent } from 'react'
+import { Suspense, lazy, useCallback, useState, useEffect, useEffectEvent, useRef, type MouseEvent } from 'react'
 import { pageScrollY } from '../scroll/scrollSignal'
+
+const loadGoTo = () => import('./goto/GoTo')
+const GoTo = lazy(loadGoTo)
+const warmGoTo = () => { loadGoTo().catch(() => undefined) }
+
+/** True while the visitor is typing somewhere, or the sketchbook, which has its own keys, is open. */
+const keysAreTaken = (target: EventTarget | null) =>
+  document.documentElement.classList.contains('sketchbook-mode') ||
+  (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)))
 
 const links = [
   { href: '#top', label: 'Home' },
@@ -10,8 +19,11 @@ const links = [
   { href: '#contact', label: 'Contact' },
 ]
 
-/** Space a section anchor leaves above itself for the fixed header, in px. */
-const anchorOffset = () => (window.innerWidth <= 768 ? 80 : 96)
+/** Hashes that a page load scrolls to. The navigation leaves the constellation out. */
+const ANCHORS = new Set(['#journey', '#projects', '#life', '#skills', '#constellation', '#contact'])
+
+/** Space a section anchor leaves above itself for the fixed header, in px. The ending fills the screen and leaves none. */
+const anchorOffset = (href: string) => (href === '#contact' ? 0 : window.innerWidth <= 768 ? 80 : 96)
 
 /** How long after a click the scroll counts as landed if it never reaches its target, in ms. */
 const LAND_TIMEOUT_MS = 1700
@@ -21,6 +33,8 @@ export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [hidden, setHidden] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+  const [finding, setFinding] = useState(false)
+  const closeGoTo = useCallback(() => setFinding(false), [])
   const lastY = useRef(0)
   const activeRef = useRef('#top')
   const hiddenRef = useRef(false)
@@ -59,7 +73,7 @@ export default function Navbar() {
         // Hold the clicked link while the page travels, and keep holding it after
         // landing until the reader scrolls at least 40px away on their own.
         if (lock.landedAt === null) {
-          const target = lock.href === '#top' ? 0 : (sectionMetrics.find(s => `#${s.id}` === lock.href)?.top ?? -1) - anchorOffset()
+          const target = lock.href === '#top' ? 0 : (sectionMetrics.find(s => `#${s.id}` === lock.href)?.top ?? -1) - anchorOffset(lock.href)
           if (target >= 0 && Math.abs(scrollY - Math.max(0, target)) < 8) lock.landedAt = scrollY
         }
         if (lock.landedAt === null || Math.abs(scrollY - lock.landedAt) < 40) {
@@ -138,16 +152,42 @@ export default function Navbar() {
     }
   }, [menuOpen])
 
+  // `/` or Command+K (Ctrl+K elsewhere) opens the go-to prompt.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const command = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k'
+      const slash = event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey
+      if ((!command && !slash) || keysAreTaken(event.target)) return
+      event.preventDefault()
+      setFinding(true)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   const handleClick = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
+    goTo(href)
+  }
+
+  /**
+   * Scrolls to a section and marks it in the navigation. `arriving` jumps there without a scroll, for a page loaded
+   * at a section's address.
+   */
+  const goTo = (href: string, arriving = false) => {
+    // An open journey hides every section of the home page.
+    if (/(roles|journey)-open/.test(document.documentElement.className)) {
+      window.location.assign(`/${href}`)
+      return
+    }
     scrollTimers.current.forEach(window.clearTimeout)
     scrollTimers.current = []
     setMenuOpen(false)
     activeRef.current = href
     setActive(href)
     spyLock.current = { href, landedAt: null }
-    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches || arriving ? 'instant' : 'smooth'
     if (href === '#top') {
       window.scrollTo({ top: 0, behavior })
       window.history.replaceState(null, '', window.location.pathname)
@@ -159,7 +199,7 @@ export default function Navbar() {
       const target = document.querySelector(href)
       if (!target) return
 
-      const top = target.getBoundingClientRect().top + window.scrollY - anchorOffset()
+      const top = target.getBoundingClientRect().top + window.scrollY - anchorOffset(href)
       window.scrollTo({ top, behavior: scrollBehavior })
     }
 
@@ -168,11 +208,36 @@ export default function Navbar() {
     scrollToTarget()
     scrollTimers.current = [
       window.setTimeout(() => scrollToTarget(), 550),
-      window.setTimeout(() => scrollToTarget('auto'), 1250),
+      window.setTimeout(() => scrollToTarget('instant'), 1250),
       window.setTimeout(landSpyLock, LAND_TIMEOUT_MS),
     ]
     window.history.replaceState(null, '', href)
   }
+
+  // The sections render after the browser has looked for the address's hash, so a load at `/#projects` moves here.
+  // A reload keeps the scroll position that the browser restores.
+  const arrive = useEffectEvent(() => {
+    const { hash } = window.location
+    const [entry] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+    if (entry?.type === 'navigate' && ANCHORS.has(hash)) goTo(hash, true)
+  })
+  useEffect(() => { arrive() }, [])
+
+  // A visitor who starts scrolling during a move takes over, so the pending aims must not pull the page back.
+  useEffect(() => {
+    const takeOver = () => {
+      if (!scrollTimers.current.length) return
+      scrollTimers.current.forEach(window.clearTimeout)
+      scrollTimers.current = []
+      if (spyLock.current && spyLock.current.landedAt === null) spyLock.current.landedAt = window.scrollY
+    }
+    window.addEventListener('wheel', takeOver, { passive: true })
+    window.addEventListener('touchmove', takeOver, { passive: true })
+    return () => {
+      window.removeEventListener('wheel', takeOver)
+      window.removeEventListener('touchmove', takeOver)
+    }
+  }, [])
 
   const toggleMenu = () => {
     hiddenRef.current = false
@@ -212,6 +277,7 @@ export default function Navbar() {
   }, [menuOpen])
 
   return (
+    <>
     <header ref={headerRef} className={`nav ${hidden ? 'nav--hidden' : ''} ${scrolled ? 'nav--scrolled' : ''} ${menuOpen ? 'nav--open' : ''}`}>
       <button
         ref={toggleRef}
@@ -241,7 +307,18 @@ export default function Navbar() {
             {l.href === '#contact' && <span aria-hidden="true">↗</span>}
           </a>
         ))}
+        <button type="button" className="nav__goto" data-target-cursor="off" aria-label="Search the site" aria-keyshortcuts="/ Meta+K Control+K"
+          onPointerEnter={warmGoTo} onFocus={warmGoTo} onClick={() => { setMenuOpen(false); setFinding(true) }}>
+          <span className="nav__goto-word">Search</span>
+          <kbd aria-hidden="true">/</kbd>
+        </button>
       </nav>
     </header>
+    {finding && (
+      <Suspense fallback={null}>
+        <GoTo onClose={closeGoTo} onSection={goTo} />
+      </Suspense>
+    )}
+    </>
   )
 }

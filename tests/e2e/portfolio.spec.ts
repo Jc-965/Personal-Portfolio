@@ -7,7 +7,7 @@ test('portfolio renders immediately with recruiter contact paths', async ({ page
   // The contact links are in the footer.
   await expect(page.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', /github\.com/)
   await expect(page.getByRole('link', { name: 'LinkedIn' })).toHaveAttribute('href', /linkedin\.com/)
-  await expect(page.getByRole('button', { name: 'message', exact: true })).toBeVisible()
+  await expect(page.locator('#contact').getByRole('button', { name: 'message' })).toBeVisible()
 
   await page.locator('#projects').scrollIntoViewIfNeeded()
   await expect(page.getByRole('heading', { name: 'Agoriai' })).toBeVisible()
@@ -45,6 +45,8 @@ test('first load does not fetch constellation, sketchbook, or project feature ch
 test('the sketchbook guide can be skipped, reopened and completed without leaving the valley', async ({ page, isMobile }) => {
   await page.route('**/api/sketch-visit', route => route.fulfill({ json: { count: 1 } }))
   await page.goto('/')
+  // The load event can come before React has attached the key listener.
+  await expect(page.locator('.hero--ready')).toBeAttached()
   for (const key of ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']) {
     await page.keyboard.press(key)
   }
