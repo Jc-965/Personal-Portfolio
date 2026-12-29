@@ -1,4 +1,4 @@
-import { GLYPH_RAMP } from './world'
+import { FONT_FAMILY, GLYPH_RAMP } from './world'
 
 /**
  * Draws the glyphs of `ramp` into one row of cells, white on transparent, at
@@ -19,7 +19,7 @@ export function buildGlyphAtlas(cellW: number, cellH: number, fontPx: number, sc
   if (!ctx) return null
   ctx.clearRect(0, 0, canvas.width, canvas.height)
   ctx.fillStyle = '#ffffff'
-  ctx.font = `500 ${fontPx * scale}px "JetBrains Mono", "IBM Plex Mono", monospace`
+  ctx.font = `500 ${fontPx * scale}px ${FONT_FAMILY}`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   glyphs.forEach((glyph, i) => ctx.fillText(glyph, i * w + w / 2, h / 2))

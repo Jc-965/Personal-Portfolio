@@ -7,7 +7,7 @@ test('portfolio renders immediately with recruiter contact paths', async ({ page
   // The contact links are in the footer.
   await expect(page.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', /github\.com/)
   await expect(page.getByRole('link', { name: 'LinkedIn' })).toHaveAttribute('href', /linkedin\.com/)
-  await expect(page.getByRole('button', { name: 'Send an email' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'message', exact: true })).toBeVisible()
 
   await page.locator('#projects').scrollIntoViewIfNeeded()
   await expect(page.getByRole('heading', { name: 'Agoriai' })).toBeVisible()

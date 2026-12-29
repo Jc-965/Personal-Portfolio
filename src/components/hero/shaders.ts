@@ -32,6 +32,9 @@ void main() {
  * - uProgress: scroll progress along the camera path, 0 to 1.
  * - uName: signed distance field of the lettering, with the edge at 0.5. uNamePos and uNameSize: the slab's centre
  *   and size in world units. uNameSpread: the world distance that the field's range of 0 to 1 spans.
+ * - uNameEye: where the lettering is seen from. The slab is a few units ahead of the opening camera while the arch is
+ *   24 away, so it has its own eye (nameEye in world.ts).
+ * - uNameHalo: how much the scene darkens around the letters, 0 to 1, where they stand in front of bright lines.
  * - uNameOpacity: fades the lettering with the introduction.
  * - uPine: world x and z of the pine's foot. The shader reads the ground's height there itself.
  *
@@ -48,9 +51,11 @@ uniform float uProgress;
 uniform float uAspect;
 uniform sampler2D uName;
 uniform vec3 uNamePos;
+uniform vec3 uNameEye;
 uniform vec2 uNameSize;
 uniform float uNameSpread;
 uniform float uNameOpacity;
+uniform float uNameHalo;
 const float PI = 3.14159265;
 const float FAR = 85.0;
 uniform vec4 uGate;
@@ -134,6 +139,9 @@ vec2 geometry(vec3 p) {
   return res;
 }
 
+// The darkening at this cell from the lettering beside it, set by lettering().
+float veil = 0.;
+
 // Sample the extruded name at its face and rear edge. The short side walls stay darker than the
 // face, leaving the counters open.
 vec2 lettering(vec3 ro, vec3 rd) {
@@ -142,7 +150,10 @@ vec2 lettering(vec3 ro, vec3 rd) {
   vec2 uv = (ro.xy + rd.xy * t - uNamePos.xy) / uNameSize + .5;
   if (any(lessThan(uv, vec2(0))) || any(greaterThan(uv, vec2(1.)))) return vec2(0, 1);
   vec2 back = uv + rd.xy * .19 / (rd.z * uNameSize);
-  float sd = (textureLod(uName, vec2(uv.x, 1.0 - uv.y), 0.0).r - .5) * uNameSpread;
+  float edge = textureLod(uName, vec2(uv.x, 1.0 - uv.y), 0.0).r;
+  float sd = (edge - .5) * uNameSpread;
+  // The field is .5 at the letters' edge and rises to 1 away from them.
+  veil = uNameHalo * (1. - smoothstep(.62, .9, edge));
   float wall = textureLod(uName, vec2(back.x, 1.0 - back.y), 0.0).r;
   float face = 1.0 - smoothstep(-.68, .42, sd * uGrid.y / t);
   float light = max(face * (.86 + .04 * uv.y), .36 * step(wall, .5));
@@ -235,11 +246,7 @@ void main() {
   uv.x *= uAspect;
   vec3 ro = uCamera.xyz;
   vec3 rd = normalize(vec3(uv + uLook * vec2(${f(LOOK_PAN.x)}, ${f(LOOK_PAN.y)}) - vec2(0, uCamera.w), ${f(CAMERA.focal)}));
-  // Project the lettering at the depth of the arch. Keep its local distance field
-  // in the original units by scaling the camera travel into the slab's space.
-  vec3 start = vec3(0, ${f(CAMERA.y)}, ${f(CAMERA.startZ)});
-  float scale = (uNamePos.z - start.z) / (uGate.z - start.z);
-  vec2 name = lettering(mix(start, ro, scale), rd);
+  vec2 name = lettering(uNameEye, rd);
   if (name.x > .05) {
     fragColor = vec4(name.x, 1, 5.0 / 8.0, name.y);
     return;
@@ -347,6 +354,7 @@ void main() {
       depth = .98;
     }
   }
+  light *= 1. - veil;
   fragColor = vec4(light, depth, material / 8., material > 5.5 ? mark / 255. : 1.);
 }`
 

@@ -6,21 +6,14 @@ import { NAME_SPREAD, NAME_TEXTURE, nameSlab } from './nameField'
 import { buildNameField } from './nameTexture'
 import { PRESS_PUSH, PULL_DEPTH, PULL_RADIUS, createPointerFx, easeGlow, easeLook, easePull, pressAt, pullMoving } from './pointerFx'
 import { GLYPHS, SCENE, VERTEX } from './shaders'
-import { ATLAS_GLYPHS, GLYPH_RAMP, PINE_SIZE, cameraAt, flightProgress, gateway, gridFor, inkScale, pineCell, pineSpot, sceneProgress, arrivalProgress, smoothstep, type Grid } from './world'
+import { ATLAS_GLYPHS, CELL, FONT_FAMILY, GLYPH_RAMP, PINE_SIZE, cameraAt, flightProgress, gateway, gridFor, inkScale, nameEye, pineCell, pineSpot, sceneProgress, arrivalProgress, smoothstep, type Grid } from './world'
 import { coveredBySketchbook, onSketchbookCover, setHeroCovering } from './heroCover'
 import { onScroll as onScrollFrame, pageScrollY } from '../../scroll/scrollSignal'
 import { lenisRef } from '../../scroll/lenisRef'
 
-/**
- * Glyph size and row height of the character grid, in CSS pixels. The narrow
- * layout's width limits the size of the lettering, so it uses a finer grid to
- * give the name enough rows to stay legible.
- */
-const CELL = { wide: { fontPx: 8, height: 10 }, narrow: { fontPx: 5.5, height: 6.5 } }
-type Cell = (typeof CELL)['wide']
+type Cell = (typeof CELL)[keyof typeof CELL]
 /** Clearance between the lettering and the introduction, in CSS pixels. */
 const NAME_GAP = 55
-const FONT_FAMILY = '"JetBrains Mono", "IBM Plex Mono", monospace'
 /** rAF timestamps jitter by a millisecond or two, so a frame counts as due this much before its interval ends. */
 const FRAME_SLACK = 3
 /** How far the sketchbook button reaches past the pine on each side, in character cells. */
@@ -83,7 +76,7 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
     setHeroCovering(false)
     return null
   }
-  const sceneU = uniformsOf(gl, scene, ['uGrid', 'uGate', 'uPine', 'uCamera', 'uLook', 'uProgress', 'uAspect', 'uName', 'uNamePos', 'uNameSize', 'uNameSpread', 'uNameOpacity'] as const)
+  const sceneU = uniformsOf(gl, scene, ['uGrid', 'uGate', 'uPine', 'uCamera', 'uLook', 'uProgress', 'uAspect', 'uName', 'uNamePos', 'uNameEye', 'uNameSize', 'uNameSpread', 'uNameOpacity'] as const)
   const glyphU = uniformsOf(gl, glyphs, ['uScene', 'uAtlas', 'uGrid', 'uCell', 'uOffset', 'uGlyphs', 'uAtlasCells', 'uPineGlow', 'uPointer', 'uPull', 'uPullRadius', 'uPullDepth', 'uPress', 'uPressPush'] as const)
   gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sceneTexture, 0)
@@ -251,6 +244,7 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
       placePine(camera)
       gl.uniform4f(sceneU.uCamera, camera.x, camera.y, camera.z, camera.tilt)
       gl.uniform2f(sceneU.uLook, fx.lookX, fx.lookY)
+      if (slab) gl.uniform3f(sceneU.uNameEye, ...nameEye(camera, slab.pos[2], gate.z))
       gl.uniform1f(sceneU.uProgress, progress)
       gl.uniform1f(sceneU.uNameOpacity, slab ? nameOpacity : 0)
       gl.drawArrays(gl.TRIANGLES, 0, 3)

@@ -29,6 +29,8 @@ export interface SlabAnchor {
   top: number
   /** Clearance between the lettering and the copy, in the same vertical units. */
   gap: number
+  /** On narrow viewports, how high the lettering may reach in the same units. The default keeps it under the dial. */
+  ceiling?: number
   /** Where the ink sits inside the texture, in texels from the top-left corner. */
   ink: { left: number; bottom: number }
 }
@@ -54,7 +56,7 @@ export function nameSlab(anchor: SlabAnchor): NameSlab {
   const rightLimit = (anchor.narrow ? RIGHT_EDGE.narrow : RIGHT_EDGE.wide) * anchor.aspect * toWorld
   const inkFraction = 1 - anchor.ink.left / texW
   // On a short portrait screen the width alone could put the first line through the dial.
-  const aboveCopy = (-anchor.top - anchor.gap) * toWorld * texW / texH
+  const aboveCopy = ((anchor.ceiling ?? 0) - anchor.top - anchor.gap) * toWorld * texW / texH
   const width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, anchor.narrow ? aboveCopy : Infinity, (rightLimit - inkLeft) / inkFraction))
   const height = width * texH / texW
   const inkBottom = CAMERA.y + (anchor.top + anchor.gap - rig.tilt) * toWorld
