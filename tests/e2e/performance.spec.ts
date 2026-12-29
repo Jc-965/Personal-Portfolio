@@ -92,8 +92,10 @@ test('the cursor uses a small backing store and stops painting after leaving', a
     }
   })
   await page.goto('/')
-  await page.mouse.move(400, 300)
   const cursor = page.locator('.cursor-canvas')
+  await expect(cursor).toBeAttached()
+  await expect(page.locator('.hero--ready')).toBeAttached()
+  await page.mouse.move(400, 300)
   await expect.poll(() => cursor.evaluate((c: HTMLCanvasElement) => c.width * c.height)).toBeGreaterThan(100)
   await expect.poll(() => cursor.evaluate((c: HTMLCanvasElement) => c.width * c.height)).toBeLessThan(100_000)
   // A quick crossing must keep the lagging ring and trail inside the crop.

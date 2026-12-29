@@ -250,7 +250,9 @@ function RolesSection() {
   const openFrom = useCallback((id: string) => {
     const slot = slotsRef.current.get(id)
     const rect = slot?.getBoundingClientRect()
-    fromRef.current = mode === 'gl' && rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null
+    // The world flies in from its row only when the row is on screen. The go-to prompt can open any role.
+    const onScreen = !!rect && rect.bottom > 0 && rect.top < window.innerHeight
+    fromRef.current = mode === 'gl' && onScreen ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null
     stageRef.current?.pulse()
     open(id)
   }, [mode, open])
@@ -283,7 +285,7 @@ function RolesSection() {
               <ul className="roles__stack" aria-label={`${facts.company} stack`}>
                 {facts.stack.map((item) => <li key={item}>{item}</li>)}
               </ul>
-              <button type="button" className="roles__open" onClick={() => openFrom(story.id)}>
+              <button type="button" className="roles__open" data-journey={story.id} onClick={() => openFrom(story.id)}>
                 explore the journey <span aria-hidden="true">→</span>
               </button>
             </div>

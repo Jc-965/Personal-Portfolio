@@ -64,6 +64,8 @@ The sketchbook is a separate 3D terrain scene. To open it, click the small pine 
 | Role and project scenes | Each role and project has a scroll-driven Three.js scene with its own URL, such as `/parkiwell` or `/cmumaps`. A static version is shown when WebGL is unavailable or reduced motion is requested. |
 | Toolkit terminal | A small shell (`help`, `tree`, `ls`, `grep`, `whoami`) with command history and tab completion. |
 | Sketchbook | A procedural terrain scene built with Three.js and React Three Fiber, with sculpting tools and a hand-drawn post-processing pass. |
+| Ending | The footer returns to the hero's scene past the arch, drawn by the same shaders. Scrolling into it raises the sun, and it paints only while the scroll or the pointer moves. |
+| Search | Press `/` or ⌘K for a prompt that opens any role, project, or section by name or technology. |
 | Visitor constellation | Firebase Realtime Database synchronizes stars across visitors. Browsers read the stars and can move only their own. Rate-limited server functions handle star creation, messages, moderation, and merging. |
 | Scrolling and loading | Lenis provides inertial scrolling. The Journey, Projects, and Constellation sections are code-split and load as the visitor approaches them. |
 | Case studies | `scripts/generate-project-pages.mjs` generates the static case-study pages, the sitemap, and the no-JavaScript summary in `index.html` from `src/content/portfolio.json`. |
@@ -183,6 +185,7 @@ This repository contains the source code for my personal portfolio and is public
 - The tarot card art in the Tarocchi chapter is from Sarah Seekins's PixelTarot deck (cheepixel.art).
 - The CMUMaps campus model and the sketchbook's Carnegie Mellon world use map data © OpenStreetMap contributors. The Carnegie Mellon world's ground elevation is from the USGS 3DEP dataset.
 - The sketchbook fonts are Alegreya and Caveat, licensed under the SIL Open Font License 1.1. The license files are in [public/fonts/sketchbook](public/fonts/sketchbook).
+- The site and chapter typefaces (Space Grotesk, JetBrains Mono, IBM Plex Mono, IBM Plex Sans, Fraunces, Manrope, Alegreya, Jacquard 24, Pixelify Sans, Big Shoulders Stencil, Bitter, and Overpass Mono) are licensed under the SIL Open Font License 1.1. The license files are beside the fonts in [public/fonts](public/fonts).
 - The brand marks in the Toolkit are from Simple Icons (CC0 1.0).
 
 <h2>
