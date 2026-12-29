@@ -119,7 +119,9 @@
 }
 .hero__role { color: #f2e5cf; margin: 0; animation: hero-ink .58s .16s ease-out backwards; }
 .hero__claim { color: #bdae94; margin: 2px 0 0; animation: hero-ink .6s .26s ease-out backwards; }
-@keyframes hero-ink { from { opacity: 0; } }
+/* It starts just above zero, which looks the same. The browser does not count text at zero as painted, and because
+   the compositor runs this fade it would report the text only when the fade ends. */
+@keyframes hero-ink { from { opacity: .01; } }
 
 /* Printed.tsx sets data-s on each character as the print beam passes: pending, hot, warm, then set. */
 .hero__printed span { transition: color .9s ease, text-shadow .9s ease; }

@@ -108,7 +108,7 @@ export const TAROCCHI: ChapterStory = {
   credit: 'Card art by Sarah Seekins (cheepixel.art)',
   poster: { src: '/Tarocchi/chapter/poster.webp', alt: 'The Magician card from Tarocchi, with its pixels raised into a 3D relief.' },
   theme: {
-    fontsHref: 'https://fonts.googleapis.com/css2?family=Jacquard+24&family=Alegreya:ital,wght@0,500;0,600;1,500&family=Pixelify+Sans:wght@500;600&display=swap',
+    fontsHref: '/fonts/chapters/tarocchi.css',
     vars: {
       // A pixel blackletter title face, a serif body face, and a pixel sans for labels and buttons.
       '--ch-title': '"Jacquard 24", serif',

@@ -143,15 +143,6 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
   const copy = track.querySelector<HTMLElement>('.hero__copy')
   const titleLines = title.split('\n').filter(Boolean)
   const fonts: FontFaceSet | undefined = document.fonts
-  // The webfont stylesheet can arrive after the world has started. Until it does the family has no @font-face
-  // rule, and for such a family fonts.check() is true and fonts.load() resolves at once without loading anything.
-  // So the faces count as ready only once the rule exists.
-  const knowsFaces = () => {
-    if (!fonts) return false
-    for (const face of fonts) if (face.family.includes('JetBrains Mono')) return true
-    return false
-  }
-  let facesKnown = knowsFaces()
 
   const stop = () => {
     cancelAnimationFrame(raf)
@@ -299,7 +290,7 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
   }
   const uploadName = () => {
     // Rebuild only when the lettering or the loaded typeface changes.
-    const fontReady = fonts ? facesKnown && fonts.check('700 12px "JetBrains Mono"') : true
+    const fontReady = fonts ? fonts.check('700 12px "JetBrains Mono"') : true
     const key = `${title}|${fontReady}`
     if (key === nameKey) return
     const field = buildNameField(titleLines, FONT_FAMILY)
@@ -459,17 +450,7 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
   }
   const onVisibility = () => { lastPaint = 0; if (document.hidden) stop(); else start() }
   const onMotion = () => { reduced = motionQuery.matches; stop(); measure() }
-  const loadFaces = (set: FontFaceSet) => {
-    Promise.all([set.load('500 12px "JetBrains Mono"'), set.load('700 12px "JetBrains Mono"')]).then(measure, () => undefined)
-  }
-  const onFontsLoaded = () => {
-    atlasKey = ''
-    // The first loads were requested before the stylesheet arrived and found no face, so request them again.
-    if (fonts && !facesKnown && knowsFaces()) {
-      facesKnown = true
-      loadFaces(fonts)
-    }
-  }
+  const onFontsLoaded = () => { atlasKey = '' }
   const stopWatchingCover = onSketchbookCover(next => {
     covered = next
     if (covered) stop()
@@ -483,7 +464,7 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
   resizeObserver.observe(track)
   if (fonts) {
     fonts.addEventListener('loadingdone', onFontsLoaded)
-    loadFaces(fonts)
+    Promise.all([fonts.load('500 12px "JetBrains Mono"'), fonts.load('700 12px "JetBrains Mono"')]).then(measure, () => undefined)
   }
   window.addEventListener('scroll', onScroll, { passive: true })
   // A phone toolbar collapsing changes the viewport without resizing the

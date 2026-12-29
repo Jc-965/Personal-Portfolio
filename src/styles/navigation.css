@@ -20,6 +20,7 @@
   min-height: 96px;
   padding: 18px var(--hero-inset);
   transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), background 0.3s;
+  animation: hero-ink .4s ease-out backwards;
 }
 /* Once the page has scrolled, a soft shade from the top keeps the links readable over imagery. */
 .nav--scrolled { background: linear-gradient(rgba(9, 7, 5, 0.72), rgba(9, 7, 5, 0.3) 62%, transparent); }

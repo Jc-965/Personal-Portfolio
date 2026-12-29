@@ -115,7 +115,7 @@ export const AGORIAI: ChapterStory = {
   links: [{ label: 'View source', href: 'https://github.com/Rusty-Wild-Whales/Agoriai' }],
   poster: { src: '/Agoriai/chapter/poster.webp', alt: '3D rendering of the Agoriai Nexus graph, with companies and students as nodes joined by weighted links.' },
   theme: {
-    fontsHref: 'https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Manrope:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap',
+    fontsHref: '/fonts/chapters/agoriai.css',
     // The app's own faces: Fraunces for the lowercase wordmark and Manrope for its interface (frontend/src/index.css).
     vars: {
       '--ch-title': '"Fraunces", Georgia, serif',

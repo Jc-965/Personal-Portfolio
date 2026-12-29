@@ -107,7 +107,7 @@ export const MYCOMMUNITY: ChapterStory = {
   links: [],
   poster: { src: '/MyCommunity/chapter/poster.webp', alt: '3D illustration of a paper trail map unfolded into terrain, with pins marking troop locations.' },
   theme: {
-    fontsHref: 'https://fonts.googleapis.com/css2?family=Big+Shoulders+Stencil+Display:wght@700;800&family=Bitter:ital,wght@0,400;0,600;1,400&family=Overpass+Mono:wght@400;600&display=swap',
+    fontsHref: '/fonts/chapters/mycommunity.css',
     vars: {
       '--ch-title': '"Big Shoulders Stencil Display", "Arial Narrow", sans-serif',
       // Big Shoulders is a condensed face and sets about 0.8 times as wide as the default title face.

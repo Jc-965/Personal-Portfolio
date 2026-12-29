@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactElement } from 'react'
-import { LazyMotion, domAnimation, m } from 'framer-motion'
+import { LazyMotion, domAnimation } from 'framer-motion'
 import Cursor from './components/Cursor'
 import Background from './components/Background'
 import ErrorBoundary from './components/ErrorBoundary'
@@ -207,7 +207,7 @@ function App() {
         {customCursor && <Cursor />}
         {customCursor && <DeferredTargetCursor />}
         <div className="vintage-overlay" />
-        <m.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35 }}>
+        <div>
           <ErrorBoundary label="Background">
             <Background />
           </ErrorBoundary>
@@ -236,7 +236,7 @@ function App() {
             </SectionBoundary>
           </main>
           <Footer />
-        </m.div>
+        </div>
 
         {sketchbook.Overlay && (sketchbook.phase === 'open' || sketchbook.phase === 'exiting') && (
           <ErrorBoundary label="Sketchbook">
