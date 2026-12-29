@@ -445,8 +445,11 @@ export function poseAt(input: RigInput): Pose {
   // The dolly is a chain of wide lerps, each act's easing out of the one before, so the distance never steps. The
   // day camera settles at DAY_PUSH of its framing distance while the phone moves to its station and then holds, so
   // only the cards move while each screen is featured. The row keeps about a 6% margin each side at 1.33 and 1.6.
-  let dist = narrow ? 2.6 : 2.05
-  dist = lerp(dist, narrow ? 2.25 : 1.82, rise(arrival, REVEAL_END))
+  // A phone's browser bars leave a stage about 660px tall, where the arrival's copy needs 40% of the height. The
+  // camera backs off there and the lens shift below raises the phone, so the title stays clear of it.
+  const short = narrow ? smoothRamp(aspect, 0.47, 0.56) : 0
+  let dist = narrow ? 2.6 + 0.6 * short : 2.05
+  dist = lerp(dist, narrow ? 2.25 + 0.7 * short : 1.82, rise(arrival, REVEAL_END))
   // At 2.3 the narrow hand phone's top bezel clears the frame's top edge.
   dist = lerp(dist, narrow ? 2.3 : 1.68, rise(hand))
   dist = lerp(dist, dayDist * DAY_PUSH, rise(day, DAY_FORM))
@@ -484,7 +487,7 @@ export function poseAt(input: RigInput): Pose {
   const stackOut = rise(glass) * (1 - rise(proof))
   const quietHold = rise(quiet, REVEAL_END) * (1 - rise(glass))
   const wideShift = (0.27 - 0.07 * stackOut + 0.10 * proofFocus) * aspect * (1 - dayOut) * (1 - 0.5 * quietHold)
-  const shift: [number, number] = narrow ? [-0.22 * stackOut, 0.26 - 0.1 * proofFocus] : [wideShift, 0]
+  const shift: [number, number] = narrow ? [-0.22 * stackOut, 0.26 - 0.1 * proofFocus + 0.08 * short * (1 - rise(hand))] : [wideShift, 0]
   const cameraY = target[1]
 
   // The spotlight is SPOT_DEPTH in front of the camera at rest, at the world x that projects to SPOT.x of the frame
