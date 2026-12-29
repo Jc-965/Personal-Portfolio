@@ -48,7 +48,7 @@ const scales: number[] = []
  * Rides every act's copy block with the scroll, writing --copy-y in svh (1svh is 1% of the 100svh stage) and --copy-o
  * on each act of `rail`, and returns each act's ride. A wide stage's ride spans the stage height. On phones the copy
  * region runs from the floor to the stage's bottom: `floorAt` returns the floor in stage px, --copy-floor on the rail
- * sets the region's top, and the rail's clip keeps a block off the centrepiece. Each block's ride is scaled to its
+ * sets the region's top, and the rail's clip keeps a riding block off the centrepiece. Each block's ride is scaled to its
  * headroom (phoneRideScale). The readout of act `readout` (-1 for none) rides in only from READOUT_CLEAR above the
  * stage's bottom, since it types while it rides in. `lastFloor` holds the --copy-floor last written, so an unchanged
  * floor costs no layout.
@@ -67,13 +67,21 @@ export function rideCopy(
   const acts = rail.children
   const floor = narrow ? Math.round(floorAt(stageH, progress, stage)) : 0
   const railTop = rail.offsetTop
-  for (let i = 0; i < acts.length; i++) scales[i] = narrow ? phoneRideScale(stageH, floor, railTop + (acts[i] as HTMLElement).offsetTop) : stageH
+  const rides = windows.map((_, i) => actCopyRide(windows, i, progress))
+  // The rail clips at its top, which is the floor. An act rests on the rail's bottom, so on a short stage a tall one
+  // can start above the floor. The rail then opens up to that act's top, and its first lines overlap the product's
+  // lower edge instead of being cut off.
+  let clip = floor
+  for (let i = 0; i < acts.length; i++) {
+    const actTop = narrow ? railTop + (acts[i] as HTMLElement).offsetTop : 0
+    scales[i] = narrow ? phoneRideScale(stageH, floor, actTop) : stageH
+    if (narrow && rides[i]?.opacity) clip = Math.min(clip, Math.max(0, actTop))
+  }
   const block = narrow ? (acts[readout] as HTMLElement | undefined) : undefined
   const readoutDrop = block ? Math.max(0, stageH - READOUT_CLEAR - (railTop + block.offsetTop + block.offsetHeight)) : 0
-  const rides = windows.map((_, i) => actCopyRide(windows, i, progress))
-  if (narrow && floor !== lastFloor.current) {
-    lastFloor.current = floor
-    rail.style.setProperty('--copy-floor', `${floor}px`)
+  if (narrow && clip !== lastFloor.current) {
+    lastFloor.current = clip
+    rail.style.setProperty('--copy-floor', `${clip}px`)
   }
   for (let i = 0; i < acts.length; i++) {
     const ride = rides[i]
