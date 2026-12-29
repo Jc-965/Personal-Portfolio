@@ -56,12 +56,15 @@ export interface RoleFacts {
   accent: string
 }
 
-export type IslandMode = 'home' | 'journey'
-
 /** One frame's input to a scene. Lengths are world units unless noted. */
 export interface IslandFrame {
-  mode: IslandMode
-  /** Local progress, 0 to 1, of the act with this key. 0 for every act in home mode. */
+  /**
+   * How far the view is from the row to the journey, 0 to 1. 0 is the world in its row and 1 the journey page. It
+   * eases between the two as a journey opens from its row or closes into it, so every part that differs between
+   * them is a mix by this amount.
+   */
+  view: number
+  /** Local progress, 0 to 1, of the act with this key. 0 for every act in a row. A close holds it where it was. */
   local(key: string): number
   /** Pointer over the island's own rectangle in normalised device coordinates, and whether it is inside. */
   pointer: { x: number; y: number; inside: boolean }
@@ -71,8 +74,6 @@ export interface IslandFrame {
   dragYaw: number
   /** Eased 0 to 1 while the pointer is over the island on the home page. */
   hover: number
-  /** The launch bump, 0 to 1, as the journey opens. */
-  push: number
   /** Width over height of the rectangle the island draws into. */
   aspect: number
   narrow: boolean

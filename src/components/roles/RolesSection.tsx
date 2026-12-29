@@ -3,11 +3,11 @@ import portfolio from '../../content/portfolio.json'
 import { ROLE_STORIES } from '../../content/roles'
 import { savesData, whenIdle, whenQuiet } from '../../utils/whenIdle'
 import { prefersReduced } from '../stage/dom'
-import type { Rect, RoleEntry, RolesStage, StageFrame } from './RolesStage'
+import type { RoleEntry, RolesStage, StageFrame } from './RolesStage'
 import RoleJourney, { type RoleJourneyHandle } from './RoleJourney'
 import type { RoleFacts } from './types'
-import { LEAVE_MS } from './timing'
-import { useRolesView } from './useRolesView'
+import { FADE_MS, LEAVE_MS, RETURN_MS } from './timing'
+import { useRolesView, type RolesViewOptions } from './useRolesView'
 import '../../styles/roles.css'
 
 /** The stage boots within BOOT_MARGIN of the viewport and is released beyond RELEASE_MARGIN, unless a journey is open. */
@@ -56,7 +56,6 @@ function RolesSection() {
   const hostRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<RolesStage | null>(null)
   const slotsRef = useRef(new Map<string, HTMLElement>())
-  const fromRef = useRef<Rect | null>(null)
   const trackRef = useRef<HTMLElement | null>(null)
   const journeyStageRef = useRef<HTMLDivElement | null>(null)
   const journeyRef = useRef<RoleJourneyHandle>(null)
@@ -68,7 +67,7 @@ function RolesSection() {
   /** The visitor's journey choices by role, then by command. The worlds keep them until the stage is released. */
   const [choices, setChoices] = useState<Readonly<Record<string, Record<string, string>>>>({})
 
-  const attach = useCallback((id: string, from: Rect | null) => {
+  const attach = useCallback((id: string) => {
     const stage = stageRef.current
     const track = trackRef.current
     const journeyStage = journeyStageRef.current
@@ -76,27 +75,29 @@ function RolesSection() {
     stage.openJourney(id, {
       track,
       stage: journeyStage,
-      from,
       onFrame: (frame: StageFrame) => journeyRef.current?.onFrame(frame),
       onReady: () => journeyRef.current?.onReady(),
     })
   }, [])
 
   const onSettled = useCallback((change: { kind: 'open' | 'switch' | 'close'; id: string }) => {
-    const stage = stageRef.current
-    if (change.kind === 'close') {
-      const slot = slotsRef.current.get(change.id)
-      const rect = slot?.getBoundingClientRect()
-      stage?.closeJourney(rect && rect.bottom > 0 && rect.top < window.innerHeight ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null)
-      return
-    }
-    attach(change.id, change.kind === 'open' ? fromRef.current : null)
-    fromRef.current = null
+    if (change.kind === 'close') stageRef.current?.closeJourney()
+    else attach(change.id)
   }, [attach])
 
-  const onLeave = useCallback((kind: 'switch' | 'close') => {
-    stageRef.current?.leaveJourney(kind)
-    return LEAVE_MS
+  const onLeave = useCallback<RolesViewOptions['onLeave']>((move) => {
+    const stage = stageRef.current
+    if (move.kind === 'switch') {
+      stage?.dissolve()
+      return LEAVE_MS
+    }
+    // The slot's place on screen once the page is at `landing`. The world flies only from or to a slot on screen,
+    // since the go-to prompt can open a role whose row is far away.
+    const rect = slotsRef.current.get(move.id)?.getBoundingClientRect()
+    const top = rect ? rect.top + window.scrollY - move.landing : 0
+    const slot = rect && top + rect.height > 0 && top < window.innerHeight ? { left: rect.left, top, width: rect.width, height: rect.height } : null
+    if (move.kind === 'open') return stage?.launch(move.id, !!slot) ?? FADE_MS
+    return stage?.returnHome(slot) ?? RETURN_MS
   }, [])
 
   const { openId, nextId, prevId, open, switchTo, back, returnRef, startRef } = useRolesView({ ids: IDS, titleOf, trackRef, onLeave, onSettled })
@@ -214,7 +215,7 @@ function RolesSection() {
       stageRef.current = stage
       slotsRef.current.forEach((el, id) => stage?.setSlot(id, el))
       setBooted(true)
-      if (openIdRef.current) attach(openIdRef.current, null)
+      if (openIdRef.current) attach(openIdRef.current)
     }, (error) => {
       console.warn('[roles] the Journey falls back to posters: its renderer failed to load', error)
       setMode('static')
@@ -247,16 +248,6 @@ function RolesSection() {
     stageRef.current?.setSlot(id, el)
   }, [])
 
-  const openFrom = useCallback((id: string) => {
-    const slot = slotsRef.current.get(id)
-    const rect = slot?.getBoundingClientRect()
-    // The world flies in from its row only when the row is on screen. The go-to prompt can open any role.
-    const onScreen = !!rect && rect.bottom > 0 && rect.top < window.innerHeight
-    fromRef.current = mode === 'gl' && onScreen ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null
-    stageRef.current?.pulse()
-    open(id)
-  }, [mode, open])
-
   const choose = useCallback((command: string, value: string) => {
     const id = openIdRef.current
     if (id) setChoices((current) => ({ ...current, [id]: { ...current[id], [command]: value } }))
@@ -285,7 +276,7 @@ function RolesSection() {
               <ul className="roles__stack" aria-label={`${facts.company} stack`}>
                 {facts.stack.map((item) => <li key={item}>{item}</li>)}
               </ul>
-              <button type="button" className="roles__open" data-journey={story.id} onClick={() => openFrom(story.id)}>
+              <button type="button" className="roles__open" data-journey={story.id} onClick={() => open(story.id)}>
                 explore the journey <span aria-hidden="true">→</span>
               </button>
             </div>
@@ -295,7 +286,7 @@ function RolesSection() {
               className="roles__island"
               aria-hidden="true"
               tabIndex={-1}
-              onClick={() => openFrom(story.id)}
+              onClick={() => open(story.id)}
             >
               {(isStatic || broken.has(story.id)) && <img src={story.poster.src} alt="" loading="lazy" decoding="async" />}
             </button>

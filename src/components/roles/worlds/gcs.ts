@@ -741,9 +741,9 @@ const scene: IslandFactory = (ctx) => {
 
   return world.finish((state) => {
     const { frame } = state
-    const arrival = state.act('arrival')
-    const work = state.act('work')
-    const impact = state.act('impact')
+    const arrival = state.rewind('arrival')
+    const work = state.rewind('work')
+    const impact = state.rewind('impact')
     swap = approach(swap, chosen, frame.dt, 0.13)
     if (swap !== chosen) state.busy = true
     const hit = ramp(impact, HIT, HIT + 0.08)

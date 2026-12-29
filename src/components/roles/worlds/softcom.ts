@@ -498,23 +498,23 @@ const scene: IslandFactory = (ctx) => {
 
   return world.finish((state) => {
     const { frame } = state
-    const journey = frame.mode === 'journey'
+    const { view } = frame
     const arrival = state.act('arrival')
     const work = state.act('work')
     const impact = state.act('impact')
 
     // The repetition's clock. On the journey the scroll scrubs it with the ease the camera tracks it with. In a row
     // the finished plate rests at the end, and the bright figure follows the pointer along the stations.
-    const rep = journey ? smoother(ramp(work, SCRUB[0], SCRUB[1])) : lerp(1, clamp01(0.5 + frame.tiltX * 0.95), frame.hover)
+    const rep = lerp(lerp(1, clamp01(0.5 + frame.tiltX * 0.95), frame.hover), smoother(ramp(work, SCRUB[0], SCRUB[1])), view)
     station = FIRST + rep * TRAVEL
     pose(rep, rel)
 
     // The arrival's scan runs down the figure. A bone brightens once the line has passed it, and a keypoint flares
     // amber as the line crosses it.
-    const scan = journey ? ramp(arrival, 0.08, 0.56) : 1
+    const scan = lerp(1, ramp(arrival, 0.08, 0.56), view)
     const scanV = lerp(SCAN[0], SCAN[1], scan)
     const sweeping = Math.min(1, scan * 8, (1 - scan) * 8)
-    const measuring = journey ? glide(state.clock, 0.86, 1.08) : 1
+    const measuring = lerp(1, glide(state.clock, 0.86, 1.08), view)
     for (let k = 0; k < BONES.length; k++) {
       const bone = BONES[k]
       p.set(station + rel[bone[0] * 2], GROUND + rel[bone[0] * 2 + 1], LIFT)
@@ -542,18 +542,19 @@ const scene: IslandFactory = (ctx) => {
 
     // The exposures. One appears just behind the figure as it leaves a station and dims with age, and the last act
     // develops them all to one level. The last station's exposure shows only while the figure is away from it.
-    const finished = journey ? glide(impact, 0.02, 0.36) : 1
+    const finished = glide(impact, 0.02, 0.36)
     let tinted = false
     for (let j = 0; j < STATIONS; j++) {
       const age = rep - j / (STATIONS - 1)
-      let level = DEVELOPED
-      if (j === STATIONS - 1) level = journey ? 0 : DEVELOPED * ramp(-age, 0.01, 0.06)
-      else if (journey) level = ramp(age, 0.006, 0.05) * lerp(lerp(AGED, FRESH, Math.exp(-age * 7)), DEVELOPED, finished)
+      const last = j === STATIONS - 1
+      const inRow = last ? DEVELOPED * ramp(-age, 0.01, 0.06) : DEVELOPED
+      const inJourney = last ? 0 : ramp(age, 0.006, 0.05) * lerp(lerp(AGED, FRESH, Math.exp(-age * 7)), DEVELOPED, finished)
+      const level = lerp(inRow, inJourney, view)
       if (Math.abs(level - exposed[j]) > 5e-4) {
         exposed[j] = level
         for (let n = 0; n < PER; n++) trail.fade(trailAt[j] + n, trailBright[n] * level)
       }
-      const set = journey ? (j === 0 ? 1 : ramp(age, -0.03, 0.01)) : 1
+      const set = lerp(1, j === 0 ? 1 : ramp(age, -0.03, 0.01), view)
       // The levels are stored in 32 bits, so each comparison rounds the same way.
       if (Math.fround(set) !== numbered[j]) {
         numbered[j] = set
@@ -564,7 +565,7 @@ const scene: IslandFactory = (ctx) => {
 
     // The caption lights from left to right, one line after the other.
     for (let c = 0; c < captions.length; c++) {
-      const lit = journey ? ramp(impact, 0.28 + c * 0.2, 0.56 + c * 0.2) : 1
+      const lit = lerp(1, ramp(impact, 0.28 + c * 0.2, 0.56 + c * 0.2), view)
       if (Math.fround(lit) === captioned[c]) continue
       captioned[c] = lit
       const range = captions[c]
@@ -579,8 +580,8 @@ const scene: IslandFactory = (ctx) => {
 
     // The keypoint under the pointer shows its name and a glow. Without a pointer, the keypoint last pressed does.
     aspect = frame.aspect
-    if (!journey) pressed = -1
-    const hovered = !journey ? -1 : frame.pointer.inside ? nearest(frame.pointer.x, frame.pointer.y, HOVER_REACH) : pressed
+    if (view < 1) pressed = -1
+    const hovered = view < 1 ? -1 : frame.pointer.inside ? nearest(frame.pointer.x, frame.pointer.y, HOVER_REACH) : pressed
     for (let i = 0; i < KEYPOINTS; i++) {
       const panel = world.panels[i]
       panel.opacity = i === hovered ? 1 : 0

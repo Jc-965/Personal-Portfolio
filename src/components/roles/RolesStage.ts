@@ -9,10 +9,12 @@
  * shared stage composite (stage/composite.ts), so it can form from glyphs and dissolve into them like a project's
  * centrepiece. On a journey page the world stands on the site's near-black base, with no room around it.
  *
- * Moves between views pass through glyphs, so a world never cuts between poses. Opening grows the world out of its
- * row's slot. A switch dissolves the open world (leaveJourney) and forms the next one in place. A close
- * half-dissolves the world, then flies it back into its slot, where it resolves into its row pose as the other rows'
- * worlds form around it.
+ * Opening and closing are one flight of the same solid world. Its rectangle grows from the row's slot to the whole
+ * screen, or shrinks back, while IslandFrame.view carries its camera and its parts between the two poses. A black
+ * cover fades in between the rows' worlds and the flying one as the page's content fades, and lifts as the content
+ * returns. The page changes under the flight, once the content it replaces has faded (useRolesView).
+ * A switch between roles has no slot to fly from, so it dissolves the open world into glyphs and forms the next one
+ * in place, as a direct load does.
  *
  * The loop draws only while something moves: the scroll, the pointer, a press, an easing, or a scene that reports
  * busy. Scenes build one at a time (pump), nearest the viewport first, so a world is usually ready before its row
@@ -36,11 +38,9 @@ import { createFollowGate } from '../../utils/pacing'
 import { savesData, whenIdle } from '../../utils/whenIdle'
 import { BITMAP_OPTIONS, LINK_POLLS, PRIME_BUDGET, TARGET_BAND, bitmapsFlip, createProductTarget, linkGate, primePipelines, settleLinks, timed, untilLinked, warmEnvironment } from '../stage/gpu'
 import { createComposite } from '../stage/composite'
-import { EXPAND_MS, FORM_MS, LEAVE_MS } from './timing'
+import { DEPART_MS, FADE_MS, FLIGHT_MS, FORM_MS, LEAVE_MS, RETURN_MS } from './timing'
 import type { IslandFrame, IslandOutput, IslandScene, RoleFacts, RoleStory } from './types'
 
-/** How gathered a closing world stays at its most scattered, 0 to 1, so its shape stays recognisable in flight. */
-const LEAVE_GATHER = 0.7
 /** Time constants of the pointer easing, seconds. */
 const EASE = { tilt: 0.3, hover: 0.2, drag: 0.2 }
 /** Viewport-heights beyond the viewport at which a slot's scene starts loading. */
@@ -51,8 +51,10 @@ const PREPARE_MARGIN = 3
 const REST_MS = 140
 /** The priming budget of a scene built ahead of need, ms. Its row is still away, so it can take longer. */
 const PRIME_AHEAD = 3000
-/** Milliseconds of the launch bump that plays as a journey opens from its row. */
-const PUSH_MS = 900
+/** The longest step a flight takes in one frame, seconds, so a late frame slows the flight and never skips it ahead. */
+const FLIGHT_STEP = 0.034
+/** A flight's ease: it leaves quickly and takes most of its time to settle. */
+const travel = (t: number) => smoother(1 - Math.pow(1 - t, 1.5))
 /** An sRGB hex colour in linear light, for a role's accent as the glyph tint. */
 const linearOf = (hex: string): [number, number, number] => {
   const c = new THREE.Color(hex)
@@ -89,8 +91,6 @@ export interface StageFrame {
 export interface JourneyOptions {
   track: HTMLElement
   stage: HTMLElement
-  /** The row slot's rectangle in viewport px when the journey opened from it, or null to appear in place. */
-  from: Rect | null
   onFrame(frame: StageFrame): void
   /** The first frame drawn with the island ready. */
   onReady(): void
@@ -100,18 +100,25 @@ export interface RolesStage {
   setSlot(id: string, el: HTMLElement | null): void
   /** Remeasures every slot and the journey track, for a layout change the stage cannot observe. */
   measure(): void
-  openJourney(id: string, options: JourneyOptions): void
   /**
-   * Dissolves the open journey into glyphs over LEAVE_MS, fully before a switch to another role and halfway before
-   * a close, and holds it there until openJourney or closeJourney replaces it.
+   * Starts opening `id` while the home page is still laid out, and returns the milliseconds after which the page
+   * should change and openJourney follow. With `flies`, the world leaves its row's slot at once.
    */
-  leaveJourney(kind: 'switch' | 'close'): void
-  /** Shrinks the journey into `to` (the slot's viewport rectangle), or ends it at once with null. */
-  closeJourney(to: Rect | null): void
+  launch(id: string, flies: boolean): number
+  /** Attaches the laid-out journey page. After a launch it joins the flight, and otherwise the world forms in place. */
+  openJourney(id: string, options: JourneyOptions): void
+  /** Dissolves the open journey into glyphs over LEAVE_MS, and holds it there until openJourney replaces it. */
+  dissolve(): void
+  /**
+   * Starts closing the journey while its page is still laid out, and returns the milliseconds after which the page
+   * should change and closeJourney follow. `to` is the viewport rectangle the row's slot will have, or null when it
+   * will be off screen, which ends the journey without a flight.
+   */
+  returnHome(to: Rect | null): number
+  /** Joins the laid-out home page: the rows draw again, and the world lands in its slot. */
+  closeJourney(): void
   /** Forwards a journey choice to the open world. */
   command(name: string, value: string): void
-  /** Plays the launch bump (IslandFrame.push) over PUSH_MS. */
-  pulse(): void
   dispose(): void
 }
 
@@ -210,7 +217,15 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   // The journey hides every other section, so the base is opaque to the stage's edges.
   cu.uEdge.value.set(0, 0, 1)
   cu.uGather.value = 1
+  // Premultiplied over, so a flying world composites onto the rows' worlds and the cover under it.
+  Object.assign(composite.material, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor })
   const glyphs = createGlyphCells([cu])
+  // The cover: a black quad over the whole canvas, drawn between the rows' worlds and a flying one.
+  const coverMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, depthTest: false, depthWrite: false, toneMapped: false })
+  const coverQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), coverMaterial)
+  coverQuad.frustumCulled = false
+  const coverScene = new THREE.Scene()
+  coverScene.add(coverQuad)
 
   // Textures, memoized by source, decoded off the main thread where bitmaps flip at decode.
   const textures = new Map<string, { texture: THREE.Texture; ready: boolean; failed: boolean; aspect: number }>()
@@ -385,7 +400,22 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     const rect = island.slot.getBoundingClientRect()
     island.page = { left: rect.left, top: rect.top + window.scrollY, width: rect.width, height: rect.height }
   }
-  let journey: (JourneyOptions & { id: string; trackTop: number; trackHeight: number; glide: Glide; ready: boolean }) | null = null
+  /**
+   * The journey being opened, open, or closed. The home page is laid out in `launch` and `land`, and the journey's
+   * page in `open` and `close`. `page` is set from openJourney on. `fraction` is the scroll's progress, live while
+   * open and held otherwise.
+   */
+  let journey: {
+    id: string
+    phase: 'launch' | 'open' | 'close' | 'land'
+    page: JourneyOptions | null
+    trackTop: number
+    trackHeight: number
+    fraction: number
+    glide: Glide
+    ready: boolean
+  } | null = null
+  const fractionNow = () => (journey ? sceneProgress(window.scrollY - journey.trackTop, journey.trackHeight, height) : 0)
   const measure = () => {
     if (disposed || failed) return
     width = Math.max(1, window.innerWidth)
@@ -408,9 +438,10 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     cu.uCopyNarrow.value = narrow ? 1 : 0
     glyphs.apply(narrow, pixelRatio)
     for (const island of islands.values()) measureSlot(island)
-    if (journey) {
-      journey.trackTop = journey.track.getBoundingClientRect().top + window.scrollY
-      journey.trackHeight = journey.track.offsetHeight
+    if (journey?.page && journey.phase === 'open') {
+      const { track } = journey.page
+      journey.trackTop = track.getBoundingClientRect().top + window.scrollY
+      journey.trackHeight = track.offsetHeight
     }
     lastPaint = 0
     start()
@@ -428,15 +459,22 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   /** A project's journey is open and the canvas has no box. The stage draws nothing and holds no storage. */
   let hidden = false
   let compiled = false
-  /** The time the launch bump started (pulse), or -1. */
-  let pushStart = -1
-  /** The journey's glyph transition: dissolving out before a switch or a close, or forming in after a switch. */
-  let glyph: { kind: 'leave-switch' | 'leave-close' | 'form'; start: number } | null = null
-  /** The journey's rectangle growing out of its row's slot on an open, or shrinking back into it on a close. */
-  let expand: { start: number; from: Rect; closing: boolean; to: Rect | null } | null = null
+  /** The journey's glyph transition: dissolving out before a switch, or forming in after one. */
+  let glyph: { kind: 'leave' | 'form'; start: number } | null = null
+  /**
+   * The world's flight between its row's slot and the whole screen, with its progress from 0 to 1. `slot` is the
+   * slot's viewport rectangle. A close aims at where the slot should be before the home page is laid out, and
+   * `slip` is how far off that aim was, which the rest of the flight takes up.
+   */
+  let flight: { closing: boolean; t: number; slot: Rect; slip: { rect: Rect; view: number } | null } | null = null
+  /** The black cover's progress, 0 clear to 1 opaque, and whether it has drawn, which builds its pipeline. */
+  let cover = 0
+  let coverDrawn = false
   const start = () => { if (!raf && compiled && !disposed && !failed && !lost && !hidden && !document.hidden) raf = requestAnimationFrame(draw) }
   const project = new THREE.Vector3()
   const labelAt = new THREE.Vector3()
+  /** Moves a flying world from the whole canvas to its rectangle, in clip space. */
+  const placement = new THREE.Matrix4()
 
   const viewRect = (island: Island) => ({ left: island.page.left, top: island.page.top - window.scrollY, width: island.page.width, height: island.page.height })
   const onScreen = (rect: { top: number; height: number }, margin = 0) => rect.top < height * (1 + margin) && rect.top + rect.height > -height * margin
@@ -563,15 +601,14 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     }, WARM_TIMEOUT)
   }
 
-  const frameFor = (island: Island, mode: 'home' | 'journey', aspect: number, local: (key: string) => number, dt: number, push: number, dragYaw: number): IslandFrame => ({
-    mode,
+  const frameFor = (island: Island, view: number, aspect: number, local: (key: string) => number, dt: number, dragYaw: number): IslandFrame => ({
+    view,
     local,
     pointer: island.pointer,
     tiltX: island.tiltX,
     tiltY: island.tiltY,
     dragYaw,
     hover: island.hover,
-    push,
     aspect,
     narrow,
     dt,
@@ -588,7 +625,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   }
 
   const reportFrame = (island: Island, out: IslandOutput, rect: Rect, progress: number) => {
-    if (!journey) return
+    if (!journey?.page) return
     const camera = island.scene!.camera
     const anchors = new Map<string, { x: number; y: number } | null>()
     out.anchors.forEach((point, key) => {
@@ -622,7 +659,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       const at = toView(camera, point, rect)
       if (at) floor = Math.max(floor, Math.min(height, at.y))
     }
-    journey.onFrame({ progress, anchors, panels, floor })
+    journey.page.onFrame({ progress, anchors, panels, floor })
   }
 
   /** Whether the last frame drew anything, so a frame with nothing to draw knows the canvas is already clear. */
@@ -694,7 +731,9 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     // A GPU that cannot draw on every display frame falls back to the capped rate (createFollowGate).
     const holds = keepsUp(now, now - lastFrame, followedLast)
     lastFrame = now
-    const follows = scrolled && !journey && holds
+    // A flight and the cover's fade also draw at the display's rate, since they move across the whole screen.
+    const covering = journey && journey.phase !== 'land' ? 1 : 0
+    const follows = ((scrolled && !journey) || !!flight || cover !== covering) && holds
     followedLast = false
     if (lastPaint && !follows && now - lastPaint < frameInterval - FRAME_SLACK) { raf = requestAnimationFrame(draw); return }
     followedLast = follows
@@ -708,10 +747,6 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     // A home frame with nothing on screen leaves an already clear canvas alone.
     if (journey || drewLast) renderer.clear(true, true, true)
     let drew = !!journey
-    const launch = pushStart < 0 ? 1 : Math.min(1, (now - pushStart) / PUSH_MS)
-    if (launch >= 1) pushStart = -1
-    const push = launch < 1 ? Math.sin(Math.PI * launch) : 0
-    if (push > 0) moving = true
 
     for (const island of islands.values()) {
       const nextX = approach(island.tiltX, island.goalX, dt, EASE.tilt)
@@ -727,28 +762,38 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     if (nextDrag !== dragYaw) moving = true
     dragYaw = nextDrag
 
-    // A close that has finished shrinking hands the island back to its row in this same frame, resolved.
-    if (expand?.closing && now - expand.start >= EXPAND_MS) {
-      const landed = journey ? islands.get(journey.id) : null
-      if (landed) landed.formed = true
-      journey = null
-      expand = null
+    const step = Math.min(dt, FLIGHT_STEP) * 1000
+    if (cover !== covering) {
+      const change = step / (covering ? FADE_MS : FLIGHT_MS - RETURN_MS)
+      cover = covering ? Math.min(1, cover + change) : Math.max(0, cover - change)
       moving = true
     }
-    const closingId = journey && expand?.closing ? journey.id : null
+    if (flight) {
+      flight.t = Math.min(1, flight.t + step / FLIGHT_MS)
+      moving = true
+      // A finished flight waits for the page's change. A landed world goes back to its row in this same frame.
+      if (flight.t >= 1 && journey?.phase === 'open') flight = null
+      else if (flight.t >= 1 && journey?.phase === 'land') {
+        const landed = islands.get(journey.id)
+        if (landed) landed.formed = true
+        journey = null
+        flight = null
+      }
+    }
+    const homeLaidOut = !journey || journey.phase === 'launch' || journey.phase === 'land'
 
     // The rows: every visible slot's world in its own rectangle, forming from glyphs the first time it shows. They
-    // draw whenever no journey covers the screen, and under a journey that is shrinking back into its row.
-    if (!journey || closingId) {
+    // draw whenever the home page is laid out, under the cover while a journey opens or closes.
+    if (homeLaidOut) {
       let unbuilt = false
       for (const island of islands.values()) {
-        if (!island.slot || island.status === 'failed' || island.entry.story.id === closingId) continue
+        if (!island.slot || island.status === 'failed' || (flight && island.entry.story.id === journey?.id)) continue
         const rect = viewRect(island)
         if (!onScreen(rect, LOAD_MARGIN)) continue
         if (island.status === 'idle') unbuilt = true
         if (island.status !== 'ready' || !island.scene || !onScreen(rect)) continue
         if (!island.formed && island.formStart < 0) island.formStart = now
-        const out = island.scene.update(frameFor(island, 'home', rect.width / Math.max(1, rect.height), () => 0, dt, 0, 0))
+        const out = island.scene.update(frameFor(island, 0, rect.width / Math.max(1, rect.height), () => 0, dt, 0))
         if (out.busy) moving = true
         let decode = 1
         let gather = 1
@@ -771,68 +816,66 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     }
 
     const open = journey ? islands.get(journey.id) ?? null : null
-    if (journey && open) {
+    // The cover stands in for the journey's black base until the world that brings its own has arrived. A role
+    // whose world failed shows the static page, which has no base.
+    const based = !!journey && !flight && cover === 1 && open?.status === 'ready'
+    // The first frame that draws a row also draws the cover, clear, so no flight starts by building its pipeline.
+    if ((cover > 0 && !based && open?.status !== 'failed') || (drew && !coverDrawn)) {
+      coverDrawn = true
+      if (!drew) renderer.clear(true, true, true)
+      drew = true
+      coverMaterial.opacity = smoother(cover)
+      // The rows' draws leave the viewport on their own rectangles.
+      renderer.setViewport(0, 0, width, height)
+      renderer.render(coverScene, composite.camera)
+    }
+    if (journey && open && (journey.phase !== 'launch' || flight)) {
       // The journey: progress from the track's scroll, glided.
-      const fraction = sceneProgress(window.scrollY - journey.trackTop, journey.trackHeight, height)
+      if (journey.phase === 'open') journey.fraction = fractionNow()
+      const { fraction } = journey
       journey.glide = glideToward(journey.glide, fraction, dt)
       if (journey.glide.value !== fraction || journey.glide.velocity !== 0) moving = true
       const p = journey.glide.value
       const windows = actWindows(open.entry.story.acts)
       const local = (key: string) => localOf(windows, key, p)
-      // The rectangle grows out of the row's slot or shrinks back into it, and the world passes through glyphs on
-      // the way, so the change between its row pose and its journey pose happens while it is scattered.
-      const full = { left: 0, top: 0, width, height }
+      // In flight, the rectangle and the view share one ease, so the world's place on the screen, its camera, and
+      // its parts arrive together. The rectangle only places the world. It draws over the whole canvas, so a world
+      // larger than its rectangle is never cropped by it.
+      const full: Rect = { left: 0, top: 0, width, height }
       let rect = full
-      let homePose = false
+      let view = 1
+      if (flight) {
+        const e = travel(flight.t)
+        view = flight.closing ? 1 - e : e
+        if (homeLaidOut) {
+          flight.slot = viewRect(open)
+          if (flight.slip) {
+            const { rect: slip, view: from } = flight.slip
+            const k = view / Math.max(1e-3, from)
+            flight.slot.left += slip.left * k
+            flight.slot.top += slip.top * k
+            flight.slot.width += slip.width * k
+            flight.slot.height += slip.height * k
+          }
+        }
+        const { slot } = flight
+        rect = {
+          left: slot.left * (1 - view),
+          top: slot.top * (1 - view),
+          width: slot.width + (width - slot.width) * view,
+          height: slot.height + (height - slot.height) * view,
+        }
+      }
       let decode = 1
       let gather = 1
-      let reveal = 1
-      let base = 1
-      if (expand) {
-        const t = Math.min(1, (now - expand.start) / EXPAND_MS)
-        const e = smoother(t)
-        const from = expand.closing ? full : expand.from
-        const to = expand.closing ? expand.to ?? full : full
-        rect = {
-          left: from.left + (to.left - from.left) * e,
-          top: from.top + (to.top - from.top) * e,
-          width: from.width + (to.width - from.width) * e,
-          height: from.height + (to.height - from.height) * e,
-        }
-        if (expand.closing) {
-          // After the leave phase the world is half scattered glyphs. It gathers as it flies to the slot and
-          // resolves into its row pose as it lands.
-          homePose = true
-          gather = LEAVE_GATHER + (1 - LEAVE_GATHER) * smoother(ramp(t, 0, 0.6))
-          decode = smoother(ramp(t, 0.45, 1))
-          reveal = 0
-          base = 0
-        } else {
-          const g = Math.sin(Math.PI * t)
-          homePose = t < 0.5
-          decode = 1 - g
-          gather = 1 - (1 - LEAVE_GATHER) * g
-          reveal = smoother(ramp(t, 0.25, 1))
-          base = reveal
-          if (t >= 1) expand = null
-        }
-        moving = true
-      }
       if (glyph) {
         const g = (now - glyph.start) / (glyph.kind === 'form' ? FORM_MS : LEAVE_MS)
         if (glyph.kind === 'form') {
-          gather = Math.min(gather, smoother(ramp(g, 0, 0.6)))
-          decode = Math.min(decode, smoother(ramp(g, 0.2, 0.95)))
-          reveal = Math.min(reveal, smoother(ramp(g, 0, 0.97)))
-        } else if (glyph.kind === 'leave-switch') {
-          decode = Math.min(decode, 1 - smoother(ramp(g, 0, 0.5)))
-          gather = Math.min(gather, 1 - smoother(ramp(g, 0.35, 1)))
-          reveal = Math.min(reveal, 1 - smoother(g))
+          gather = smoother(ramp(g, 0, 0.6))
+          decode = smoother(ramp(g, 0.2, 0.95))
         } else {
-          decode = Math.min(decode, 1 - smoother(ramp(g, 0, 0.8)))
-          gather = Math.min(gather, 1 - (1 - LEAVE_GATHER) * smoother(ramp(g, 0.2, 1)))
-          reveal = Math.min(reveal, 1 - smoother(g))
-          base = reveal
+          decode = 1 - smoother(ramp(g, 0, 0.5))
+          gather = 1 - smoother(ramp(g, 0.35, 1))
         }
         // A leave holds its last state until the swap replaces it. A formation ends.
         if (g < 1) moving = true
@@ -841,19 +884,23 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       if (open.status === 'idle') loadScene(open)
       const scene = open.scene
       if (scene && open.status === 'ready') {
-        const aspect = rect.width / rect.height
-        const out = homePose
-          ? scene.update(frameFor(open, 'home', aspect, () => 0, dt, 0, 0))
-          : scene.update(frameFor(open, 'journey', aspect, local, dt, push, dragYaw))
+        const out = scene.update(frameFor(open, view, rect.width / rect.height, local, dt, dragYaw * view))
         if (out.busy) moving = true
         drew = true
+        if (flight) {
+          const { camera } = scene
+          placement.makeScale(rect.width / width, rect.height / height, 1)
+          placement.setPosition((2 * rect.left + rect.width) / width - 1, 1 - (2 * rect.top + rect.height) / height, 0)
+          camera.projectionMatrix.premultiply(placement)
+          camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+        }
         renderer.shadowMap.needsUpdate = true
         open.shadowed = false
-        drawWorld(open, rect, { decode, gather, base })
-        if (!homePose) reportFrame(open, out, rect, p)
-        if (!journey.ready && out.ready) {
+        drawWorld(open, full, { decode, gather, base: based ? 1 : 0 })
+        if (!homeLaidOut) reportFrame(open, out, full, p)
+        if (journey.phase === 'open' && !journey.ready && out.ready) {
           journey.ready = true
-          journey.onReady()
+          journey.page?.onReady()
           pumpAtRest()
         }
         // A world that failed never draws. Its journey shows the static page, so the loop has nothing to wait for.
@@ -882,6 +929,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
 
   // The composite's programs link in parallel before the first frame, as in the chapters' canvases.
   renderer.compile(composite.scene, composite.camera)
+  renderer.compile(coverScene, composite.camera)
   const linksReady = linkGate(renderer)
   let polls = 0
   let warming = 0
@@ -1031,50 +1079,76 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       pumpAtRest()
     },
     measure,
+    launch(id, flies) {
+      const island = islands.get(id)
+      if (!island || !compiled) return FADE_MS
+      flies &&= island.status === 'ready' && !!island.slot
+      journey = { id, phase: 'launch', page: null, trackTop: 0, trackHeight: 1, fraction: 0, glide: { value: 0, velocity: 0 }, ready: false }
+      glyph = null
+      flight = flies ? { closing: false, t: 0, slot: viewRect(island), slip: null } : null
+      island.formStart = -1
+      start()
+      return flies ? DEPART_MS : FADE_MS
+    },
     openJourney(id, options) {
       const island = islands.get(id)
       if (!island) return
-      journey = { ...options, id, trackTop: 0, trackHeight: 1, glide: { value: 0, velocity: 0 }, ready: false }
-      // From a row the world grows out of its slot. Otherwise (a switch, or a direct load) it forms in place.
-      expand = options.from ? { start: performance.now(), from: options.from, closing: false, to: null } : null
-      glyph = options.from ? null : { kind: 'form', start: performance.now() }
+      const launched = journey?.id === id && journey.phase === 'launch'
+      journey = { id, phase: 'open', page: options, trackTop: 0, trackHeight: 1, fraction: 0, glide: { value: 0, velocity: 0 }, ready: false }
+      if (!launched) {
+        flight = null
+        cover = 1
+      }
+      glyph = flight ? null : { kind: 'form', start: performance.now() }
       island.pointer.inside = false
       island.goalX = 0
       island.goalY = 0
       attachJourney(island, options.stage)
       measure()
       // The glide starts where the page is, so a journey entered at its end does not sweep through every act.
-      const fraction = sceneProgress(window.scrollY - journey.trackTop, journey.trackHeight, height)
-      journey.glide = { value: fraction, velocity: 0 }
+      journey.fraction = fractionNow()
+      journey.glide = { value: journey.fraction, velocity: 0 }
     },
-    leaveJourney(kind) {
+    dissolve() {
       if (!journey) return
-      glyph = { kind: kind === 'switch' ? 'leave-switch' : 'leave-close', start: performance.now() }
+      glyph = { kind: 'leave', start: performance.now() }
       start()
     },
-    closeJourney(to) {
+    returnHome(to) {
       detachJourney?.()
+      drag = null
+      dragGoal = 0
+      const island = journey ? islands.get(journey.id) : null
+      if (!journey || !island) return RETURN_MS
+      journey.phase = 'close'
+      island.pointer.inside = false
+      island.goalX = 0
+      island.goalY = 0
+      flight = to && island.status === 'ready' ? { closing: true, t: 0, slot: to, slip: null } : null
+      start()
+      return RETURN_MS
+    },
+    closeJourney() {
       if (!journey) return
-      glyph = null
-      // The other rows' worlds form as the page returns around them.
-      for (const island of islands.values()) {
-        if (island.entry.story.id === journey.id) continue
-        island.formed = false
-        island.formStart = -1
-      }
-      if (!to) {
-        const landed = islands.get(journey.id)
-        if (landed) {
-          landed.formed = false
-          landed.formStart = -1
+      const island = islands.get(journey.id)
+      for (const each of islands.values()) measureSlot(each)
+      if (flight && island) {
+        journey.phase = 'land'
+        const at = viewRect(island)
+        const { slot } = flight
+        flight.slip = {
+          rect: { left: slot.left - at.left, top: slot.top - at.top, width: slot.width - at.width, height: slot.height - at.height },
+          view: 1 - travel(flight.t),
+        }
+      } else {
+        // The row was off screen, so its world forms there when it next shows.
+        if (island) {
+          island.formed = false
+          island.formStart = -1
         }
         journey = null
-        expand = null
-        measure()
-        return
+        glyph = null
       }
-      expand = { start: performance.now(), from: { left: 0, top: 0, width, height }, closing: true, to }
-      for (const island of islands.values()) measureSlot(island)
       lastPaint = 0
       start()
       pumpAtRest()
@@ -1082,10 +1156,6 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     command(name, value) {
       const island = journey ? islands.get(journey.id) : null
       island?.scene?.command?.(name, value)
-      start()
-    },
-    pulse() {
-      pushStart = performance.now()
       start()
     },
     dispose() {
@@ -1111,6 +1181,8 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       }
       for (const { texture } of textures.values()) texture.dispose()
       composite.dispose()
+      coverQuad.geometry.dispose()
+      coverMaterial.dispose()
       glyphs.dispose()
       target.dispose()
       compileTarget.dispose()

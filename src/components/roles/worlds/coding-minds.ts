@@ -1142,8 +1142,7 @@ const scene: IslandFactory = (ctx) => {
 
   return world.finish((state) => {
     const { frame } = state
-    const journey = frame.mode === 'journey'
-    const arrival = state.act('arrival')
+    const { view } = frame
     const work = state.act('work')
     const impact = state.act('impact')
 
@@ -1170,10 +1169,12 @@ const scene: IslandFactory = (ctx) => {
 
     // Until the arrival's wipe has crossed it, the board holds the lesson as a row shows it. After the wipe it
     // holds what the work and impact acts have drawn so far.
-    const old = !journey || (work <= 0 && arrival < 0.54)
-    const lifted = journey ? glide(arrival, 0.04, 0.13) : 0
-    const pass = journey ? glide(arrival, 0.12, 0.5) : 0
-    const landed = journey ? glide(arrival, 0.5, 0.59) : 0
+    // On the way back to a row, a wipe still under way runs back, and a later board mixes with the row's.
+    const old = work <= 0 && state.act('arrival') < 0.54
+    const arrival = old ? state.rewind('arrival') : state.act('arrival')
+    const lifted = glide(arrival, 0.04, 0.13)
+    const pass = glide(arrival, 0.12, 0.5)
+    const landed = glide(arrival, 0.5, 0.59)
     const arrivalLine = old && pass > 0 ? lineOf(pass) : -Infinity
     const choiceLine = wiping > 0 ? lineOf(smooth(wiping)) : -Infinity
     sweeps[LESSON] = Math.max(arrivalLine, choiceLine)
@@ -1186,27 +1187,27 @@ const scene: IslandFactory = (ctx) => {
     const scrub = 1.2 - 0.68 * Math.cos(pass * Math.PI * 8)
     const flat = lifted * (1 - landed)
     const leaving = landed > 0 ? landed : 1 - lifted
-    const rest = landed > 0 ? REST.after : REST.before
+    const rest = landed > 0 ? lerp(REST.before, REST.after, old ? 1 : view) : REST.before
     eraser.position.set(lerp(along, rest, leaving), lerp(scrub, REST.v, leaving), lerp(0.04, REST.w, leaving) + 0.12 * Math.sin(Math.PI * leaving))
     eraser.rotation.set((flat * Math.PI) / 2, 0.07 * (1 - flat), 0.2 * Math.sin(pass * Math.PI * 8) * flat)
-    smearMaterial.uniforms.uOpacity.value = old ? pass : 1
+    smearMaterial.uniforms.uOpacity.value = old ? pass : view
     smear.visible = !old || pass > 0
 
     // The lesson: its drawing, its steps, and its code, each held back while a new choice is still being drawn.
     const quick = smooth(ramp(redraw, 0.5, 1))
-    const draw = Math.min(old ? 1 : ramp(work, 0.03, 0.2), smooth(ramp(redraw, 0, 0.5)))
-    const written = Math.min(old ? 1 : ramp(work, 0.05, 0.3), ramp(redraw, 0.08, 0.6))
-    const run = old ? lesson.showcase : lesson.length * ramp(work, 0.24, 0.84)
+    const draw = Math.min(old ? 1 : lerp(1, ramp(work, 0.03, 0.2), view), smooth(ramp(redraw, 0, 0.5)))
+    const written = Math.min(old ? 1 : lerp(1, ramp(work, 0.05, 0.3), view), ramp(redraw, 0.08, 0.6))
+    const run = old ? lesson.showcase : lerp(lesson.showcase, lesson.length * ramp(work, 0.24, 0.84), view)
     const step = run * quick
     lesson.pose(draw, step)
-    lesson.ghost.ink.opacity(0.3 * (old ? 1 : (1 - draw) * smooth(ramp(redraw, 0, 0.3))))
+    lesson.ghost.ink.opacity(0.3 * (old ? 1 : (1 - draw) * smooth(ramp(redraw, 0, 0.3)) * view))
     print.show(lesson.title, ramp(redraw, 0, 0.3))
     marks.set(lesson.rule[0], lesson.rule[1], ramp(redraw, 0.26, 0.4))
 
     // The code is written a line at a time. The marker and a yellow tint follow the line that runs.
     const lines = lesson.code.length
     const running = lesson.line(step)
-    const marked = (old ? 1 : ramp(run, 0, 0.15)) * quick
+    const marked = (old ? 1 : lerp(1, ramp(run, 0, 0.15), view)) * quick
     for (let i = 0; i < lines; i++) {
       print.show(lesson.code[i], clamp01(written * lines - i))
       shade(print, lesson.code[i], clamp01(1 - Math.abs(running - i)) * marked * 0.9, 0)
@@ -1218,10 +1219,10 @@ const scene: IslandFactory = (ctx) => {
 
     // The close: a tick beside the result, then the three languages down the lower board.
     marks.ink.reveal(1 + 0.45 * ramp(impact, 0.14, 0.26))
-    marks.set(tick, 2, old ? 0 : 1)
-    print.show(lesson.caption, old ? 0 : ramp(impact, 0.2, 0.36))
+    marks.set(tick, 2, old ? 0 : view)
+    print.show(lesson.caption, old ? 0 : ramp(impact, 0.2, 0.36) * view)
     for (let i = 0; i < languages.length; i++) {
-      const named = old ? 1 : ramp(impact, 0.6 + i * 0.085, 0.69 + i * 0.085)
+      const named = old ? 1 : lerp(1, ramp(impact, 0.6 + i * 0.085, 0.69 + i * 0.085), view)
       print.show(languages[i].print, named)
       marks.set(languages[i].dash, 1, ramp(named, 0, 0.2))
     }

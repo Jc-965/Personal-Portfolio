@@ -7,6 +7,9 @@
  * acts). Between two knots the camera eases from one shot to the next and comes to rest at each, so a wheel
  * detent that stops the page stops the camera too. Every move is a function of the scroll and the pointer. The
  * rig has no motion of its own.
+ *
+ * Between a row and its journey the rig mixes the two shots, the two regions, and the two parallaxes by the
+ * frame's `view`, so the camera travels from one to the other in a single move.
  */
 import * as THREE from 'three'
 import { smoother } from './math'
@@ -47,9 +50,8 @@ const REGION = {
 }
 /** Radians the pointer turns the camera at the rectangle's edge: around y, and up and down. */
 const PARALLAX = { home: [0.16, 0.07], journey: [0.05, 0.025] } as const
-/** The share of its distance the camera closes while the pointer is over a row's world, and at the launch bump's peak. */
+/** The share of its distance the camera closes while the pointer is over a row's world. */
 const LEAN = 0.035
-const PUSH = 0.05
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
@@ -78,26 +80,30 @@ export function createRig(camera: THREE.PerspectiveCamera, home: Shot, knots: re
   }
 
   return {
-    /** Poses the camera for `frame` at `clock` on the journey clock, which a home frame ignores. */
+    /** Poses the camera for `frame` at `clock` on the journey clock, which a row's frame ignores. */
     pose(frame: IslandFrame, clock: number): Posed {
-      const journey = frame.mode === 'journey'
-      if (journey) blend(clock)
-      else {
-        for (let i = 0; i < 3; i++) blended.at[i] = home.at[i]
-        blended.span[0] = home.span[0]
-        blended.span[1] = home.span[1]
-        blended.yaw = home.yaw
-        blended.pitch = home.pitch
-        blended.pool = poolOf(home)
+      const { view } = frame
+      blend(clock)
+      for (let i = 0; i < 3; i++) blended.at[i] = mix(home.at[i], blended.at[i], view)
+      blended.span[0] = mix(home.span[0], blended.span[0], view)
+      blended.span[1] = mix(home.span[1], blended.span[1], view)
+      blended.yaw = mix(home.yaw, blended.yaw, view)
+      blended.pitch = mix(home.pitch, blended.pitch, view)
+      blended.pool = mix(poolOf(home), blended.pool, view)
+      const open = frame.narrow ? REGION.narrow : REGION.wide
+      const region = {
+        x: mix(REGION.home.x, open.x, view),
+        y: mix(REGION.home.y, open.y, view),
+        w: mix(REGION.home.w, open.w, view),
+        h: mix(REGION.home.h, open.h, view),
       }
-      const region = journey ? (frame.narrow ? REGION.narrow : REGION.wide) : REGION.home
-      const parallax = journey ? PARALLAX.journey : PARALLAX.home
+      const parallax = [mix(PARALLAX.home[0], PARALLAX.journey[0], view), mix(PARALLAX.home[1], PARALLAX.journey[1], view)]
       const yaw = blended.yaw + frame.tiltX * parallax[0] + frame.dragYaw
       const pitch = Math.min(1.5, Math.max(-0.2, blended.pitch + frame.tiltY * parallax[1]))
       // The distance at which the span fits the region both ways.
       const tan = Math.tan((camera.fov * Math.PI) / 360)
       const fit = Math.max(blended.span[1] / (region.h * 2 * tan), blended.span[0] / (region.w * frame.aspect * 2 * tan))
-      const distance = fit * (1 - LEAN * frame.hover - PUSH * frame.push)
+      const distance = fit * (1 - LEAN * frame.hover)
       target.set(blended.at[0], blended.at[1], blended.at[2])
       camera.aspect = frame.aspect
       camera.position.set(
