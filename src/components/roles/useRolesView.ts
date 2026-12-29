@@ -43,8 +43,12 @@ export function useRolesView({ ids, titleOf, trackRef, onLeave, onSettled }: Rol
   /** True from the start of a switch or a close until the page has settled after it. */
   const movingRef = useRef(false)
   const backPendingRef = useRef(false)
+  /** The latest `leave`, for the end of a move that Back interrupted. */
+  const leaveRef = useRef<() => void>(() => undefined)
   const returnRef = useRef<HTMLParagraphElement>(null)
   const startRef = useRef<HTMLParagraphElement>(null)
+  /** Set when the browser's Back arrives during a move, which closes the journey once the move has settled. */
+  const leaveNextRef = useRef(false)
   /** The change waiting for its layout to commit, and whether its scroll lands at the journey's start or end. */
   const pendingRef = useRef<{ kind: 'open' | 'switch' | 'close'; id: string; at?: 'start' | 'end' } | null>(null)
 
@@ -75,13 +79,21 @@ export function useRolesView({ ids, titleOf, trackRef, onLeave, onSettled }: Rol
         movingRef.current = false
         backPendingRef.current = false
         lenis?.start()
+        if (leaveNextRef.current) {
+          leaveNextRef.current = false
+          leaveRef.current()
+        }
       }, reduced ? 0 : settle)
     }, wait)
   }, [onLeave])
 
   const leave = useCallback(() => {
     const id = openRef.current
-    if (!id || movingRef.current) return
+    if (!id) return
+    if (movingRef.current) {
+      leaveNextRef.current = true
+      return
+    }
     afterLeave('close', EXPAND_MS, () => {
       if (titleRef.current) document.title = titleRef.current
       document.documentElement.classList.remove(ROLES_OPEN)
@@ -90,6 +102,8 @@ export function useRolesView({ ids, titleOf, trackRef, onLeave, onSettled }: Rol
       setOpenId(null)
     })
   }, [afterLeave])
+
+  useEffect(() => { leaveRef.current = leave }, [leave])
 
   const open = useCallback((id: string) => {
     if (openRef.current) return
@@ -102,7 +116,8 @@ export function useRolesView({ ids, titleOf, trackRef, onLeave, onSettled }: Rol
   const switchTo = useCallback((id: string, at: 'start' | 'end' = 'start') => {
     if (!openRef.current || openRef.current === id || movingRef.current) return
     afterLeave('switch', FORM_MS * 0.6, () => {
-      window.history.replaceState({ role: id }, '', journeyPath(id))
+      // After a Back during the leave, the current entry is the home page's and keeps its address.
+      if (!leaveNextRef.current) window.history.replaceState({ role: id }, '', journeyPath(id))
       enter(id, 'switch', at)
     })
   }, [afterLeave, enter])
