@@ -104,23 +104,9 @@
         color: #7efcff;
       }
     </style>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- media="print" keeps the stylesheet from blocking first paint, and
-         main.tsx switches it to "all". The CSP rules out doing that with an
-         inline onload handler. -->
-    <link
-      id="webfonts"
-      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400&display=swap"
-      rel="stylesheet"
-      media="print"
-    />
-    <noscript>
-      <link
-        href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400&display=swap"
-        rel="stylesheet"
-      />
-    </noscript>
+    <!-- The hero draws its name and introduction with this face, so it loads beside the script instead of after
+         the stylesheet. -->
+    <link rel="preload" href="/fonts/site/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body>
     <div id="root">

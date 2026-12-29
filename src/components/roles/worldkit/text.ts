@@ -25,6 +25,12 @@ export const FONT = {
   sans: '"IBM Plex Sans", -apple-system, "Helvetica Neue", sans-serif',
 } as const
 
+/**
+ * The web fonts the stacks above resolve to. IBM Plex Mono only stands in for JetBrains Mono, which index.html
+ * preloads, and a project chapter loads another weight of it, so its loads do not count.
+ */
+const ATLAS_FACES: ReadonlySet<string> = new Set(['JetBrains Mono', 'Space Grotesk', 'IBM Plex Sans'])
+
 export interface Region {
   /** The region's uv rectangle: u0 and v0 at its bottom left corner, u1 and v1 at its top right. */
   u0: number
@@ -144,11 +150,14 @@ export function createAtlas(width: number, height: number, onChange: () => void 
     if (document.hidden) window.setTimeout(pump, 0)
     else requestAnimationFrame(pump)
   }
-  // Text painted before its web font finished loading used a fallback face. That happens when a font is still
-  // loading during the first paint, and when the font stylesheet itself arrives after it. Every region paints
-  // again whenever a font load completes after painting has begun.
-  const repaintForFonts = () => {
+  // Text painted before its web font finished loading used a fallback face, so every region paints again when one of
+  // the atlas's own faces loads after painting has begun. The project chapters load other faces while these worlds
+  // are alive, and those change nothing here.
+  const repaintForFonts = (event: FontFaceSetLoadEvent) => {
     if (disposed || (!settled && !pumping)) return
+    // A browser that does not list the loaded faces gives no way to tell, so the regions paint again.
+    const faces = event.fontfaces ?? []
+    if (faces.length && !faces.some(({ family }) => ATLAS_FACES.has(family.replace(/["']/g, '')))) return
     queue.push(...entries.filter((entry) => !queue.includes(entry)))
     start()
   }
