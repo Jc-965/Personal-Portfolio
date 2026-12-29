@@ -59,12 +59,19 @@ export interface RoleFacts {
 /** One frame's input to a scene. Lengths are world units unless noted. */
 export interface IslandFrame {
   /**
-   * How far the view is from the row to the journey, 0 to 1. 0 is the world in its row and 1 the journey page. It
-   * eases between the two as a journey opens from its row or closes into it, so every part that differs between
-   * them is a mix by this amount.
+   * How far the camera is from the row to the journey, 0 to 1. 0 is the world in its row and 1 the journey page. It
+   * eases between the two as a journey opens from its row or closes into it.
    */
   view: number
-  /** Local progress, 0 to 1, of the act with this key. 0 for every act in a row. A close holds it where it was. */
+  /**
+   * How far the world's parts are from the row's arrangement to the story's, 0 to 1. The stage holds it while the
+   * camera travels and eases it once the world has landed, so a world flies as the visitor last saw it. A part that
+   * differs between the two arrangements is a mix by this amount.
+   */
+  parts: number
+  /** The journey progress the camera frames: 0 to 1 for the act with this key. */
+  framing(key: string): number
+  /** The story progress the parts show: 0 to 1 for the act with this key. A row that is still settling holds it. */
   local(key: string): number
   /** Pointer over the island's own rectangle in normalised device coordinates, and whether it is inside. */
   pointer: { x: number; y: number; inside: boolean }

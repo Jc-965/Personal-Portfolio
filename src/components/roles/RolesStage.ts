@@ -10,8 +10,8 @@
  * centrepiece. On a journey page the world stands on the site's near-black base, with no room around it.
  *
  * Opening and closing are one flight of the same solid world. Its rectangle grows from the row's slot to the whole
- * screen, or shrinks back, while IslandFrame.view carries its camera and its parts between the two poses. A black
- * cover fades in between the rows' worlds and the flying one as the page's content fades, and lifts as the content
+ * screen, or shrinks back, while IslandFrame.view carries its camera between the two poses. Its parts hold still in
+ * flight and move to the other arrangement once it has landed (IslandFrame.parts). A black cover fades in between the rows' worlds and the flying one as the page's content fades, and lifts as the content
  * returns. The page changes under the flight, once the content it replaces has faded (useRolesView).
  * A switch between roles has no slot to fly from, so it dissolves the open world into glyphs and forms the next one
  * in place, as a direct load does.
@@ -38,7 +38,7 @@ import { createFollowGate } from '../../utils/pacing'
 import { savesData, whenIdle } from '../../utils/whenIdle'
 import { BITMAP_OPTIONS, LINK_POLLS, PRIME_BUDGET, TARGET_BAND, bitmapsFlip, createProductTarget, linkGate, primePipelines, settleLinks, timed, untilLinked, warmEnvironment } from '../stage/gpu'
 import { createComposite } from '../stage/composite'
-import { DEPART_MS, FADE_MS, FLIGHT_MS, FORM_MS, LEAVE_MS, RETURN_MS } from './timing'
+import { DEPART_MS, FADE_MS, FLIGHT_MS, FORM_MS, LEAVE_MS, RETURN_MS, SETTLE_MS } from './timing'
 import type { IslandFrame, IslandOutput, IslandScene, RoleFacts, RoleStory } from './types'
 
 /** Time constants of the pointer easing, seconds. */
@@ -53,6 +53,8 @@ const REST_MS = 140
 const PRIME_AHEAD = 3000
 /** The longest step a flight takes in one frame, seconds, so a late frame slows the flight and never skips it ahead. */
 const FLIGHT_STEP = 0.034
+/** The flight's progress at which the parts start to move. The camera is within a hundredth of its rest by then. */
+const PARTS_FROM = 0.86
 /** A flight's ease: it leaves quickly and takes most of its time to settle. */
 const travel = (t: number) => smoother(1 - Math.pow(1 - t, 1.5))
 /** An sRGB hex colour in linear light, for a role's accent as the glyph tint. */
@@ -144,6 +146,11 @@ interface Island {
   /** The frame time its world started forming from glyphs, or -1, and whether it has formed. */
   formStart: number
   formed: boolean
+  /** The parts' progress from the row's arrangement to the story's, linear, 0 to 1. */
+  parts: number
+  /** The story progress the parts show, and whether it follows the open journey's scroll. A close leaves it held. */
+  told: number
+  follows: boolean
   /** Listeners on the slot, removed when the slot changes. */
   detach: (() => void) | null
 }
@@ -279,7 +286,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       entry, status: 'idle', scene: null, slot: null,
       page: { left: 0, top: 0, width: 0, height: 0 },
       pointer: { x: 0, y: 0, inside: false },
-      tiltX: 0, tiltY: 0, hover: 0, goalX: 0, goalY: 0, stirred: false, shadowed: false, mapped: false, formStart: -1, formed: false, detach: null,
+      tiltX: 0, tiltY: 0, hover: 0, goalX: 0, goalY: 0, stirred: false, shadowed: false, mapped: false, formStart: -1, formed: false, parts: 0, told: 0, follows: false, detach: null,
     })
   }
 
@@ -470,6 +477,8 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   /** The black cover's progress, 0 clear to 1 opaque, and whether it has drawn, which builds its pipeline. */
   let cover = 0
   let coverDrawn = false
+  /** A world's parts moved in the last frame, toward the arrangement of the page it is on. */
+  let settling = false
   const start = () => { if (!raf && compiled && !disposed && !failed && !lost && !hidden && !document.hidden) raf = requestAnimationFrame(draw) }
   const project = new THREE.Vector3()
   const labelAt = new THREE.Vector3()
@@ -601,18 +610,23 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     }, WARM_TIMEOUT)
   }
 
-  const frameFor = (island: Island, view: number, aspect: number, local: (key: string) => number, dt: number, dragYaw: number): IslandFrame => ({
-    view,
-    local,
-    pointer: island.pointer,
-    tiltX: island.tiltX,
-    tiltY: island.tiltY,
-    dragYaw,
-    hover: island.hover,
-    aspect,
-    narrow,
-    dt,
-  })
+  const frameFor = (island: Island, view: number, aspect: number, framing: (key: string) => number, dt: number, dragYaw: number): IslandFrame => {
+    const windows = actWindows(island.entry.story.acts)
+    return {
+      view,
+      parts: smoother(island.parts),
+      framing,
+      local: island.parts > 0 || island.follows ? (key) => localOf(windows, key, island.told) : () => 0,
+      pointer: island.pointer,
+      tiltX: island.tiltX,
+      tiltY: island.tiltY,
+      dragYaw,
+      hover: island.hover,
+      aspect,
+      narrow,
+      dt,
+    }
+  }
 
   /** Projects a world point to viewport CSS px through `rect`, with its camera depth. Null behind the near plane. */
   const toView = (camera: THREE.PerspectiveCamera, point: THREE.Vector3 | null, rect: Rect) => {
@@ -731,9 +745,9 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     // A GPU that cannot draw on every display frame falls back to the capped rate (createFollowGate).
     const holds = keepsUp(now, now - lastFrame, followedLast)
     lastFrame = now
-    // A flight and the cover's fade also draw at the display's rate, since they move across the whole screen.
+    // A flight, the settling after it, and the cover's fade also draw at the display's rate.
     const covering = journey && journey.phase !== 'land' ? 1 : 0
-    const follows = ((scrolled && !journey) || !!flight || cover !== covering) && holds
+    const follows = ((scrolled && !journey) || !!flight || settling || cover !== covering) && holds
     followedLast = false
     if (lastPaint && !follows && now - lastPaint < frameInterval - FRAME_SLACK) { raf = requestAnimationFrame(draw); return }
     followedLast = follows
@@ -779,6 +793,21 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
         journey = null
         flight = null
       }
+    }
+    // The parts hold still through most of a flight, then ease to the arrangement of the page the world landed on. A
+    // row that is still settling when its journey opens again first finishes, so its parts never change stories.
+    settling = false
+    for (const island of islands.values()) {
+      const opened = journey?.phase === 'open' && journey.id === island.entry.story.id
+      if (!opened) island.follows = false
+      else if (island.parts === 0) island.follows = true
+      const goal = opened && island.follows ? 1 : 0
+      const waits = flight && journey?.id === island.entry.story.id && flight.t < PARTS_FROM
+      if (island.parts === goal || waits) continue
+      island.parts = goal ? Math.min(1, island.parts + step / SETTLE_MS) : Math.max(0, island.parts - step / SETTLE_MS)
+      island.stirred = true
+      settling = true
+      moving = true
     }
     const homeLaidOut = !journey || journey.phase === 'launch' || journey.phase === 'land'
 
@@ -837,7 +866,8 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       if (journey.glide.value !== fraction || journey.glide.velocity !== 0) moving = true
       const p = journey.glide.value
       const windows = actWindows(open.entry.story.acts)
-      const local = (key: string) => localOf(windows, key, p)
+      const framing = (key: string) => localOf(windows, key, p)
+      if (open.follows) open.told = p
       // In flight, the rectangle and the view share one ease, so the world's place on the screen, its camera, and
       // its parts arrive together. The rectangle only places the world. It draws over the whole canvas, so a world
       // larger than its rectangle is never cropped by it.
@@ -884,7 +914,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       if (open.status === 'idle') loadScene(open)
       const scene = open.scene
       if (scene && open.status === 'ready') {
-        const out = scene.update(frameFor(open, view, rect.width / rect.height, local, dt, dragYaw * view))
+        const out = scene.update(frameFor(open, view, rect.width / rect.height, framing, dt, dragYaw * view))
         if (out.busy) moving = true
         drew = true
         if (flight) {
@@ -1100,6 +1130,11 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
         cover = 1
       }
       glyph = flight ? null : { kind: 'form', start: performance.now() }
+      // A world that forms in place forms in the story's arrangement.
+      if (!flight) {
+        island.parts = 1
+        island.follows = true
+      }
       island.pointer.inside = false
       island.goalX = 0
       island.goalY = 0
@@ -1145,6 +1180,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
         if (island) {
           island.formed = false
           island.formStart = -1
+          island.parts = 0
         }
         journey = null
         glyph = null

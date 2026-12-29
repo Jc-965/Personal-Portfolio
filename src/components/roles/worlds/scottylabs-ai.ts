@@ -1361,9 +1361,9 @@ const scene: IslandFactory = (ctx) => {
    * Lifts the chosen cartridge out of the rack, carries it over in an arc, and seats it in the slot with a small
    * settle, then lights its lamp. Returns how far a cartridge has seated, from 0 to 1.
    */
-  const seatCartridge = (view: number, work: number) => {
-    const way = lerp(1, 0.25 * glide(work, 0.18, 0.28) + 0.5 * glide(work, 0.28, 0.48) + 0.25 * seat(ramp(work, 0.5, 0.62)), view)
-    const lit = lerp(1, glide(work, 0.61, 0.66), view)
+  const seatCartridge = (parts: number, work: number) => {
+    const way = lerp(1, 0.25 * glide(work, 0.18, 0.28) + 0.5 * glide(work, 0.28, 0.48) + 0.25 * seat(ramp(work, 0.5, 0.62)), parts)
+    const lit = lerp(1, glide(work, 0.61, 0.66), parts)
     let seated = 0
     for (let k = 0; k < TOOLS.length; k++) {
       convey(k, selected[k] * way)
@@ -1378,9 +1378,9 @@ const scene: IslandFactory = (ctx) => {
   }
 
   /** Lights the meter as the unit wakes, and drains it from 100 to 56 as the cartridge seats. */
-  const fillMeter = (view: number, arrival: number, work: number, seated: number) => {
-    const drained = lerp(1, glide(work, 0.58, 0.76), view)
-    const tokens = (100 - (100 - LEAN_TOKENS) * drained * smooth(seated)) * lerp(1, glide(arrival, 0.08, 0.3), view)
+  const fillMeter = (parts: number, arrival: number, work: number, seated: number) => {
+    const drained = lerp(1, glide(work, 0.58, 0.76), parts)
+    const tokens = (100 - (100 - LEAN_TOKENS) * drained * smooth(seated)) * lerp(1, glide(arrival, 0.08, 0.3), parts)
     let changed = false
     for (let i = 0; i < SEGMENTS; i++) {
       const level = clamp01(tokens / 4 - i)
@@ -1410,11 +1410,11 @@ const scene: IslandFactory = (ctx) => {
   }
 
   /** Moves the pills through the guard. A pill slows under the lens, where the check lights, and leaves at the far end. */
-  const streamPills = (view: number, clock: number) => {
+  const streamPills = (parts: number, clock: number) => {
     let checked = 0
     let changed = false
     for (let i = 0; i < BLOCKS; i++) {
-      const along = lerp(HOME_PILLS[i] ?? 0, ramp(clock, blockTime(i) - PILL_SPAN, blockTime(i) - 0.004), view)
+      const along = lerp(HOME_PILLS[i] ?? 0, ramp(clock, blockTime(i) - PILL_SPAN, blockTime(i) - 0.004), parts)
       const eased = along + (0.82 / (Math.PI * 2)) * Math.sin(Math.PI * 2 * along)
       if (along > 0 && along < 1) checked = Math.max(checked, smooth((0.2 - Math.abs(eased - 0.5)) / 0.08))
       if (along === pillAt[i]) continue
@@ -1436,11 +1436,11 @@ const scene: IslandFactory = (ctx) => {
    * Flies each memory card from the display to the caddy and slides it into its slot. The deleted card lifts out
    * again and leaves the pad.
    */
-  const fileCards = (view: number, impact: number) => {
+  const fileCards = (parts: number, impact: number) => {
     let changed = false
     for (let j = 0; j < CARDS; j++) {
-      const filed = lerp(1, ramp(impact, 0.54 + j * 0.045, 0.63 + j * 0.045), view)
-      const gone = j === DELETED ? lerp(1, ramp(impact, 0.8, 0.9), view) : 0
+      const filed = lerp(1, ramp(impact, 0.54 + j * 0.045, 0.63 + j * 0.045), parts)
+      const gone = j === DELETED ? lerp(1, ramp(impact, 0.8, 0.9), parts) : 0
       if (filed === cardPose[j * 2] && gone === cardPose[j * 2 + 1]) continue
       cardPose[j * 2] = filed
       cardPose[j * 2 + 1] = gone
@@ -1479,9 +1479,9 @@ const scene: IslandFactory = (ctx) => {
    * with a wag for each block, and lying down at the end. A choice makes it listen again while the new question
    * types.
    */
-  const showDisplay = (view: number, hover: number, clock: number, arrival: number, impact: number, blocks: number) => {
+  const showDisplay = (parts: number, hover: number, clock: number, arrival: number, impact: number, blocks: number) => {
     // The picture changes between the row's and the journey's halfway, while the display is at its darkest.
-    const journey = view > 0.5
+    const journey = parts > 0.5
     const reacting = retype < 0.97
     let stance: number = POSE.stand
     if (!journey) stance = hover > 0.5 ? POSE.listen : POSE.stand
@@ -1519,27 +1519,27 @@ const scene: IslandFactory = (ctx) => {
       shown.set(next)
       paint()
     }
-    displayMaterial.uniforms.uPower.value = lerp(1, 0.42 + 0.58 * glide(arrival, 0.03, 0.2), view) * (1 - 0.95 * smooth(1 - Math.abs(view - 0.5) * 2))
+    displayMaterial.uniforms.uPower.value = lerp(1, 0.42 + 0.58 * glide(arrival, 0.03, 0.2), parts) * (1 - 0.95 * smooth(1 - Math.abs(parts - 0.5) * 2))
   }
 
   return world.finish((state) => {
     const { frame } = state
-    const { view } = frame
+    const { parts } = frame
     const clock = state.clock
     const arrival = state.act('arrival')
     const work = state.act('work')
     const impact = state.act('impact')
     const settling = followChoice(frame.dt)
     // The dial turns from its rest to the tool as the work act opens.
-    dial.rotation.z = lerp(dialAngle, lerp(DIAL_REST, dialAngle, seat(ramp(work, 0.05, 0.17))), view)
-    const seated = seatCartridge(view, work)
-    fillMeter(view, arrival, work, seated)
+    dial.rotation.z = lerp(dialAngle, lerp(DIAL_REST, dialAngle, seat(ramp(work, 0.05, 0.17))), parts)
+    const seated = seatCartridge(parts, work)
+    fillMeter(parts, arrival, work, seated)
     // The pulse runs from the slot to the display once the cartridge is in.
-    pulse.reveal(1.02 * lerp(1, glide(work, 0.7, 0.8) * smooth(seated), view))
-    const blocks = answerBlocks(view > 0.5, clock)
-    streamPills(view, clock)
-    fileCards(view, impact)
-    showDisplay(view, frame.hover, clock, arrival, impact, blocks)
+    pulse.reveal(1.02 * lerp(1, glide(work, 0.7, 0.8) * smooth(seated), parts))
+    const blocks = answerBlocks(parts > 0.5, clock)
+    streamPills(parts, clock)
+    fileCards(parts, impact)
+    showDisplay(parts, frame.hover, clock, arrival, impact, blocks)
 
     world.anchors.set('tool', anchorTool)
     world.anchors.set('guard', anchorGuard)

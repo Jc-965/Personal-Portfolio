@@ -33,13 +33,13 @@ export interface WorldOptions {
 /** What a world's update may set for a frame. */
 export interface WorldFrame {
   frame: IslandFrame
-  /** The journey clock: 0 in a row. */
+  /** The journey clock the parts follow: 0 in a row at rest. */
   clock: number
   /** Progress through one act, 0 before it and 1 after it. */
   act(key: string): number
   /**
-   * The same progress with the story wound back by the frame's `view`, so it runs back to its start as a close
-   * returns the world to its row. It suits a world whose row shows the journey's first frame.
+   * The same progress with the story wound back by the frame's `parts`, so it runs back to its start as the world
+   * settles into its row. It suits a world whose row shows the journey's first frame.
    */
   rewind(key: string): number
   /** Set to keep the loop drawing while something a press or a choice started is still settling. */
@@ -163,8 +163,12 @@ export function createWorld(ctx: IslandContext, options: WorldOptions): World {
         camera,
         update(frame) {
           let clock = 0
-          for (const key of acts) clock += frame.local(key)
-          const posed = rig.pose(frame, clock)
+          let shot = 0
+          for (const key of acts) {
+            clock += frame.local(key)
+            shot += frame.framing(key)
+          }
+          const posed = rig.pose(frame, shot)
           // The lamp's pool and the shadow map follow the subject. They move only when the shot does, so a frame
           // that only scrolled the page keeps the shadow map it has.
           if (focused.x !== posed.target.x || focused.y !== posed.target.y || focused.z !== posed.target.z || focused.w !== posed.pool) {
@@ -174,7 +178,7 @@ export function createWorld(ctx: IslandContext, options: WorldOptions): World {
           state.frame = frame
           state.clock = clock
           state.act = frame.local
-          state.rewind = frame.view === 1 ? frame.local : (key) => clamp01(clock * frame.view - acts.indexOf(key))
+          state.rewind = frame.parts === 1 ? frame.local : (key) => clamp01(clock * frame.parts - acts.indexOf(key))
           state.busy = false
           state.ready = true
           update(state)

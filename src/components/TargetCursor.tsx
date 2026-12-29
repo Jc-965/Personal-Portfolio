@@ -305,13 +305,16 @@ export default function TargetCursor() {
       syncTarget(lastPointer ? resolveTarget(document.elementFromPoint(lastPointer.x, lastPointer.y)) : null)
     }
 
-    const syncSketchbookState = () => {
+    // Let go when the page's own state takes the target away: the sketchbook covers it, or it fades out as a role's
+    // journey opens or closes (useRolesView).
+    const syncPageState = () => {
       if (isSketchbookActive()) releasePointer()
+      else if (activeTarget && (root.classList.contains('roles-departing') || root.classList.contains('roles-leaving'))) deactivateTarget()
     }
 
-    const classObserver = new MutationObserver(syncSketchbookState)
+    const classObserver = new MutationObserver(syncPageState)
     classObserver.observe(root, { attributes: true, attributeFilter: ['class'] })
-    syncSketchbookState()
+    syncPageState()
 
     const mouseDownHandler = () => {
       gsap.killTweensOf(cursor)
