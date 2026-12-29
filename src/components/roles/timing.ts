@@ -5,6 +5,8 @@
 
 /** Milliseconds a world takes to fly from its row's slot to the journey page, and back. */
 export const FLIGHT_MS = 900
+/** Milliseconds the world's parts take, after a flight, to move between the row's arrangement and the story's. */
+export const SETTLE_MS = 1300
 /**
  * Milliseconds into an opening flight at which the page changes to the journey. The home content has faded out by
  * then, and the flight has all but settled, so the change's layout work falls where little moves.

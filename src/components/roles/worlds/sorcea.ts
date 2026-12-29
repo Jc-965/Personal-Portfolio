@@ -1117,19 +1117,19 @@ const scene: IslandFactory = (ctx) => {
   return world.finish((state) => {
     const { frame } = state
     // A row shows the finished match, the full tubes, and an empty search field.
-    const { view } = frame
-    const work = lerp(1, state.act('work'), view)
+    const { parts } = frame
+    const work = lerp(1, state.act('work'), parts)
     const impact = state.act('impact')
     dt = frame.dt
     settling = false
     poseMatch(work)
     // The homepage's requests: the four tubes fill together as the last act opens.
-    const fill = lerp(1, glide(impact, 0.05, 0.2), view)
+    const fill = lerp(1, glide(impact, 0.05, 0.2), parts)
     if (fill !== filled) {
       filled = fill
       for (let k = 0; k < TUBES; k++) seat(columns, k, tubeX(k), TUBE.foot + TUBE.r, 0, 1, Math.max(0.002, fill * TUBE.column), 1)
     }
-    typeQuery(impact * view)
+    typeQuery(impact * parts)
 
     anchorLoupe.copy(loupe.position).y += 0.06
     anchorMatch.set(ring.position.x, ring.position.y + 0.02, ring.position.z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, palette.rotation.y).add(palette.position)

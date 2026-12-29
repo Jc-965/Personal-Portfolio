@@ -980,7 +980,7 @@ const scene: IslandFactory = (ctx) => {
       return
     }
     // A row shows the whole campus, so on the way to or from one each part mixes with its finished state.
-    const { view } = frame
+    const { parts } = frame
     const work = state.act('work')
     const clear = glide(state.clock, CLEAR[0], CLEAR[1])
     const cleared = state.clock >= CLEAR[1]
@@ -997,7 +997,7 @@ const scene: IslandFactory = (ctx) => {
       const level = layerLevel[l]
       const lifted = (1 - order[b]) * 0.44 + (floors[b] - 1 - level) * 0.03
       const laid = order[b] * 0.5 + level * 0.045
-      const s = lerp(1, Math.max(1 - ramp(clear, lifted, lifted + 0.3), ramp(stacked, laid, laid + 0.14)), view)
+      const s = lerp(1, Math.max(1 - ramp(clear, lifted, lifted + 0.3), ramp(stacked, laid, laid + 0.14)), parts)
       if (s >= 0.98) seated[b] = Math.max(seated[b], level + 1)
       // The seat is stored in 32 bits, so the comparison rounds the same way.
       if (Math.fround(s) === layerSeat[l]) continue
@@ -1013,7 +1013,7 @@ const scene: IslandFactory = (ctx) => {
       const b = pinBuilding[j]
       const pulled = (1 - order[b]) * 0.3
       const dropped = order[b] * 0.68
-      const s = lerp(1, Math.max(1 - ramp(clear, pulled, pulled + 0.22), ramp(pinned, dropped, dropped + 0.32)), view)
+      const s = lerp(1, Math.max(1 - ramp(clear, pulled, pulled + 0.22), ramp(pinned, dropped, dropped + 0.32)), parts)
       if (setPin(j, s)) pushed = true
     }
     if (pushed) {
@@ -1024,9 +1024,9 @@ const scene: IslandFactory = (ctx) => {
     // The inks: the nodes dot in and fade under the floors, and the pencil line draws and stays, fainter, under
     // the finished model.
     nodes.reveal(cleared ? dotted * 1.02 : 0)
-    nodes.opacity(cleared ? (1 - glide(stacked, 0.1, 0.9)) * view : 0)
-    traced.reveal(cleared ? lerp(2, cut * 1.02, view) : 2)
-    traced.opacity(lerp(OUTLINE_REST, cleared ? 1 - (1 - OUTLINE_REST) * glide(stacked, 0.3, 1) : OUTLINE_REST * (1 - clear), view))
+    nodes.opacity(cleared ? (1 - glide(stacked, 0.1, 0.9)) * parts : 0)
+    traced.reveal(cleared ? lerp(2, cut * 1.02, parts) : 2)
+    traced.opacity(lerp(OUTLINE_REST, cleared ? 1 - (1 - OUTLINE_REST) * glide(stacked, 0.3, 1) : OUTLINE_REST * (1 - clear), parts))
 
     // Hover: the building under the pointer takes the accent and shows its label above its roof.
     const next = frame.pointer.inside ? pick(frame.pointer.x, frame.pointer.y) : -1

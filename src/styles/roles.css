@@ -280,7 +280,7 @@ html.roles-leaving .role-journey .teardown__rail,
 html.roles-leaving .role-journey .role-journey__stops,
 html.roles-leaving .role-journey .teardown__back,
 html.roles-leaving .role-journey .teardown__leaders,
-html.roles-leaving .role-journey .teardown__cards { opacity: 0; }
+html.roles-leaving .role-journey .teardown__cards { opacity: 0; pointer-events: none; }
 
 @keyframes role-copy-in {
   from { opacity: 0; }
