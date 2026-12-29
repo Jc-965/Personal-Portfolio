@@ -31,6 +31,8 @@ const BONES = 14
  * scatters it. At 70 cells the plume stays around the product and clear of the copy rail.
  */
 const SCATTER_CELLS = 70
+/** Device pixels one texel of the coarse coverage test spans. */
+const REACH_PX = 512
 const RAMP = Array.from(CHAPTER_RAMP)
 /** Densest glyph the product decode draws. It stops short of the solid glyphs so the decode stays fine and bright. */
 const DECODE_TOP = RAMP.indexOf('O')
@@ -71,6 +73,8 @@ uniform sampler2D uProduct;
 uniform vec2 uPointer;
 uniform float uDecode;
 uniform float uGather;
+uniform float uBody;
+uniform vec4 uScan;
 uniform sampler2D uAtlas;
 uniform float uGlyphs;
 uniform vec2 uCell;
@@ -290,32 +294,47 @@ void main() {
 
   vec4 product = texelFetch(uProduct, ivec2(gl_FragCoord.xy), 0);
   if (uDecode < 1.0) {
-    // Before the gather completes, each cell draws the product as seen from a nearby cell. The offset is mostly a
-    // smooth flow over about 55 cells, so the loose characters stream in as coherent fragments instead of static.
-    vec2 src = cell;
-    if (uGather < .999) {
-      vec2 flow = vec2(vnoise(cell * .018), vnoise(cell * .018 + 31.7)) * 2.0 - 1.0;
-      vec2 jitter = hash22(cell) * 2.0 - 1.0;
-      src = floor(cell + (flow * .75 + jitter * .25) * ${glslFloat(SCATTER_CELLS)} * (1.0 - uGather));
-    }
-    vec4 sampled = textureLod(uProduct, (src + .5) * uCell / uRes, log2(sqrt(uCell.x * uCell.y)));
-    vec3 tone = sampled.rgb / max(sampled.a, 1e-4);
-    float l = lightness(tone);
-    // Every covered cell draws at least a light glyph, so the forming product reads as one body of characters. A
-    // cell keeps its own hue where it has one, so a screen's colours survive, and grey takes the tint instead of
-    // white, so the characters match the room. The plume's alpha is the gather itself, so the arrival forms from
-    // nothing and the close scatters to nothing. A floor on that alpha would leave the dissolved product's cloud on
-    // screen after the stage unpins.
-    float level = mix(.28, 1.0, l) * ${glslFloat(DECODE_TOP)} / (uGlyphs - 1.0);
-    float alpha = glyphMask(uAtlas, uGlyphs, glyphIndex(level, uGlyphs), local) * sampled.a * uGather;
-    float top = max(max(tone.r, max(tone.g, tone.b)), 1e-3);
-    float chroma = (top - min(min(tone.r, tone.g), tone.b)) / top;
-    vec3 hue = mix(uTint * 1.1, tone / top, smoothstep(.1, .4, chroma)) * mix(.5, 1.3, l);
     // Cells resolve in a diagonal scan with a little jitter, each over a third of the decode, brightest at the
     // front. The front's lift stays under the shoulder, so the scan keeps its colour and never clips to white.
-    float resolved = staggered(clamp(sweep(sc, .3) * .94 + hash12(cell + 7.31) * .06, 0.0, 1.0), .33, uDecode);
-    vec4 glyph = vec4(hue * (1.0 + 0.6 * resolved * (1.0 - resolved)) * alpha, alpha);
-    product = mix(glyph, product, resolved);
+    // It crosses uScan, so its front takes the whole decode to pass over a product that fills part of the canvas.
+    vec2 at = clamp((sc - uScan.xy) / uScan.zw, 0.0, 1.0);
+    float resolved = staggered(clamp(sweep(at, .3) * .94 + hash12(cell + 7.31) * .06, 0.0, 1.0), .33, uDecode);
+    // Most of the canvas is empty or already resolved, and those pixels skip the glyph. One texel at this lod spans
+    // ${REACH_PX} device pixels and filtering reaches at least half of that past the product, which covers any offset
+    // below at a gather above .8. A looser product scatters further, so then every pixel looks for it.
+    bool empty = uGather > .8 && textureLod(uProduct, s, ${glslFloat(Math.log2(REACH_PX))}).a <= 0.0;
+    if (resolved < 1.0 && !empty) {
+      // Before the gather completes, each cell draws the product as seen from a nearby cell. The offset is mostly a
+      // smooth flow over about 55 cells, so the loose characters stream in as coherent fragments instead of static. It
+      // is a fraction of a cell, not a whole number, so a cell's colour drifts as the gather changes and never hops.
+      vec2 src = cell;
+      if (uGather < .999) {
+        vec2 flow = vec2(vnoise(cell * .018), vnoise(cell * .018 + 31.7)) * 2.0 - 1.0;
+        vec2 jitter = hash22(cell) * 2.0 - 1.0;
+        src = cell + (flow * .75 + jitter * .25) * ${glslFloat(SCATTER_CELLS)} * (1.0 - uGather);
+      }
+      vec4 sampled = textureLod(uProduct, (src + .5) * uCell / uRes, log2(sqrt(uCell.x * uCell.y)));
+      vec3 tone = sampled.rgb / max(sampled.a, 1e-4);
+      float l = lightness(tone);
+      // Every covered cell draws at least a light glyph, so the forming product reads as one body of characters. A
+      // cell keeps its own hue where it has one, so a screen's colours survive, and grey takes the tint instead of
+      // white, so the characters match the room. The plume's alpha is the gather itself, so the arrival forms from
+      // nothing and the close scatters to nothing. A floor on that alpha would leave the dissolved product's cloud on
+      // screen after the stage unpins.
+      float level = mix(.28, 1.0, l) * ${glslFloat(DECODE_TOP)} / (uGlyphs - 1.0);
+      float alpha = glyphMask(uAtlas, uGlyphs, glyphIndex(level, uGlyphs), local) * sampled.a * uGather;
+      float top = max(max(tone.r, max(tone.g, tone.b)), 1e-3);
+      float chroma = (top - min(min(tone.r, tone.g), tone.b)) / top;
+      vec3 hue = mix(uTint * 1.1, tone / top, smoothstep(.1, .4, chroma)) * mix(.5, 1.3, l);
+      vec4 glyph = vec4(hue * (1.0 + 0.6 * resolved * (1.0 - resolved)) * alpha, alpha);
+      // A pixel of the product's own colour under each character keeps the loose product near its solid brightness.
+      // A dark hairline between the pixels keeps them separate.
+      if (uBody > 0.0) {
+        vec2 inset = step(vec2(1.0), local * uCell);
+        glyph = over(vec4(tone, 1.0) * (sampled.a * uGather * uBody * mix(.55, 1.0, inset.x * inset.y)), glyph);
+      }
+      product = mix(glyph, product, resolved);
+    }
   }
   product.rgb = shoulder(product.rgb);
 
@@ -395,7 +414,9 @@ export interface Composite {
  *   print grows out of and dissolves back into, usually the product's projected centre.
  * - `uPointer` is the pointer over the stage, -1 to 1 on each axis, which shifts the room against it.
  * - `uDecode` and `uGather` are the product's glyph phases: decode 0 draws the product as glyphs and 1 as the real
- *   render, and gather 0 scatters the glyphs over SCATTER_CELLS and 1 assembles them.
+ *   render, and gather 0 scatters the glyphs over SCATTER_CELLS and 1 assembles them. `uBody` is the opacity of the
+ *   pixel of product colour drawn under each glyph, 0 by default. `uScan` is the rectangle the decode's scan
+ *   crosses, as its lower left corner and its size in canvas fractions, the whole canvas by default.
  * - `uCopyMask` is the right edge x of the copy block's ink from the left, the block's top and bottom y from the
  *   top, and a strength from 0 (room untouched) to 1. `uCopyNarrow` is 1 on phone stages, which use only the top.
  * - `uBones` holds x1, y1, x2, y2 per bone with the origin at the bottom left, `uHead` the head ring's centre and
@@ -433,6 +454,8 @@ export function createComposite(): Composite {
       uProduct: { value: null },
       uPointer: { value: new THREE.Vector2() },
       uDecode: { value: 1 },
+      uBody: { value: 0 },
+      uScan: { value: new THREE.Vector4(0, 0, 1, 1) },
       uGather: { value: 1 },
       uAtlas: { value: null },
       uGlyphs: { value: RAMP.length },

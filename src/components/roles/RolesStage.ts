@@ -9,9 +9,10 @@
  * shared stage composite (stage/composite.ts), so it can form from glyphs and dissolve into them like a project's
  * centrepiece. On a journey page the world stands on the site's near-black base, with no room around it.
  *
- * Opening and closing are one flight of the same solid world. Its rectangle grows from the row's slot to the whole
- * screen, or shrinks back, while IslandFrame.view carries its camera between the two poses. Its parts hold still in
- * flight and move to the other arrangement once it has landed (IslandFrame.parts). A black cover fades in between the rows' worlds and the flying one as the page's content fades, and lifts as the content
+ * Opening and closing are one flight of the same world. Its rectangle grows from the row's slot to the whole
+ * screen, or shrinks back, while IslandFrame.view carries its camera between the two poses. It breaks
+ * into glyphs as it leaves, flies as a loose cloud of them, and resolves as it lands. Its parts move to the other
+ * arrangement only while it is glyphs (IslandFrame.parts), so no part is seen to jump. A black cover fades in between the rows' worlds and the flying one as the page's content fades, and lifts as the content
  * returns. The page changes under the flight, once the content it replaces has faded (useRolesView).
  * A switch between roles has no slot to fly from, so it dissolves the open world into glyphs and forms the next one
  * in place, as a direct load does.
@@ -38,7 +39,8 @@ import { createFollowGate } from '../../utils/pacing'
 import { savesData, whenIdle } from '../../utils/whenIdle'
 import { BITMAP_OPTIONS, LINK_POLLS, PRIME_BUDGET, TARGET_BAND, bitmapsFlip, createProductTarget, linkGate, primePipelines, settleLinks, timed, untilLinked, warmEnvironment } from '../stage/gpu'
 import { createComposite } from '../stage/composite'
-import { DEPART_MS, FADE_MS, FLIGHT_MS, FORM_MS, LEAVE_MS, RETURN_MS, SETTLE_MS } from './timing'
+import { regionAt } from './worldkit/rig'
+import { DEPART_MS, FADE_MS, FLIGHT_MS, FORM_MS, LEAVE_MS, RETURN_MS } from './timing'
 import type { IslandFrame, IslandOutput, IslandScene, RoleFacts, RoleStory } from './types'
 
 /** Time constants of the pointer easing, seconds. */
@@ -53,8 +55,15 @@ const REST_MS = 140
 const PRIME_AHEAD = 3000
 /** The longest step a flight takes in one frame, seconds, so a late frame slows the flight and never skips it ahead. */
 const FLIGHT_STEP = 0.034
-/** The flight's progress at which the parts start to move. The camera is within a hundredth of its rest by then. */
-const PARTS_FROM = 0.86
+/**
+ * The phases of a flight's glyphs, as shares of its progress: the world has dissolved by `out`, starts to resolve at
+ * `in`, and its parts move between `from` and `to`, while no part of it is drawn solid.
+ */
+const CLOUD = { out: 0.4, in: 0.5, from: 0.3, to: 0.6 }
+/** How gathered the cloud stays at its loosest, 0 to 1. The world's shape stays readable all the way. */
+const CLOUD_GATHER = 0.82
+/** The opacity of the pixels under a world's glyphs, so it keeps its brightness while it is not solid. */
+const BODY = 0.62
 /** A flight's ease: it leaves quickly and takes most of its time to settle. */
 const travel = (t: number) => smoother(1 - Math.pow(1 - t, 1.5))
 /** An sRGB hex colour in linear light, for a role's accent as the glyph tint. */
@@ -221,6 +230,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
   cu.uBackMix.value = 0
   cu.uBackGain.value = 0
   cu.uDecode.value = 1
+  cu.uBody.value = BODY
   // The journey hides every other section, so the base is opaque to the stage's edges.
   cu.uEdge.value.set(0, 0, 1)
   cu.uGather.value = 1
@@ -556,7 +566,8 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
    * built.
    */
   const pump = () => {
-    if (disposed || failed || lost || hidden || coveredBySketchbook() || !compiled) return
+    // A build would stall a flight's frames. The flight's end pumps again.
+    if (disposed || failed || lost || hidden || flight || coveredBySketchbook() || !compiled) return
     for (const island of islands.values()) if (island.status === 'loading') return
     const ahead = performance.now() - lastScroll >= REST_MS && !savesData()
     if (journey) {
@@ -690,12 +701,17 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
    * rectangle's place in the full-size product target, then the composite into the same rectangle on the canvas.
    * The rectangle is rounded to device pixels once, so the composite reads the product pixel for pixel. `decode` and
    * `gather` form the world from glyphs (1 and 1 resolved), and `base` is the opacity of the black base under it.
+   * `place` and `view` say where in the viewport the world stands, which the decode's scan crosses.
    */
-  const drawWorld = (island: Island, rect: Rect, o: { decode: number; gather: number; base: number }) => {
+  const drawWorld = (island: Island, rect: Rect, o: { decode: number; gather: number; base: number; place: Rect; view: number }) => {
     const scene = island.scene
     if (!scene) return
     const story = island.entry.story
     cu.uTint.value.set(...(story.look?.tint ?? linearOf(island.entry.facts.accent)))
+    const region = regionAt(o.view, narrow)
+    const across = (region.w * o.place.width) / width
+    const up = (region.h * o.place.height) / height
+    cu.uScan.value.set((o.place.left + region.x * o.place.width) / width - across / 2, 1 - (o.place.top + region.y * o.place.height) / height - up / 2, across, up)
     cu.uDecode.value = o.decode
     cu.uGather.value = o.gather
     cu.uEdge.value.set(0, 0, o.base)
@@ -745,7 +761,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
     // A GPU that cannot draw on every display frame falls back to the capped rate (createFollowGate).
     const holds = keepsUp(now, now - lastFrame, followedLast)
     lastFrame = now
-    // A flight, the settling after it, and the cover's fade also draw at the display's rate.
+    // A flight, its parts, and the cover's fade also draw at the display's rate.
     const covering = journey && journey.phase !== 'land' ? 1 : 0
     const follows = ((scrolled && !journey) || !!flight || settling || cover !== covering) && holds
     followedLast = false
@@ -786,25 +802,29 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       flight.t = Math.min(1, flight.t + step / FLIGHT_MS)
       moving = true
       // A finished flight waits for the page's change. A landed world goes back to its row in this same frame.
-      if (flight.t >= 1 && journey?.phase === 'open') flight = null
-      else if (flight.t >= 1 && journey?.phase === 'land') {
+      if (flight.t >= 1 && journey?.phase === 'open') {
+        flight = null
+        pumpAtRest()
+      } else if (flight.t >= 1 && journey?.phase === 'land') {
         const landed = islands.get(journey.id)
         if (landed) landed.formed = true
         journey = null
         flight = null
+        pumpAtRest()
       }
     }
-    // The parts hold still through most of a flight, then ease to the arrangement of the page the world landed on. A
-    // row that is still settling when its journey opens again first finishes, so its parts never change stories.
+    // The parts ease to the arrangement of the page the world is bound for while it is glyphs. A world left mid-story
+    // by a switch first returns to its row's arrangement, so its parts never change stories.
     settling = false
     for (const island of islands.values()) {
-      const opened = journey?.phase === 'open' && journey.id === island.entry.story.id
+      const opened = (journey?.phase === 'launch' || journey?.phase === 'open') && journey.id === island.entry.story.id
       if (!opened) island.follows = false
       else if (island.parts === 0) island.follows = true
       const goal = opened && island.follows ? 1 : 0
-      const waits = flight && journey?.id === island.entry.story.id && flight.t < PARTS_FROM
+      const waits = flight && journey?.id === island.entry.story.id && flight.t < CLOUD.from
       if (island.parts === goal || waits) continue
-      island.parts = goal ? Math.min(1, island.parts + step / SETTLE_MS) : Math.max(0, island.parts - step / SETTLE_MS)
+      const change = step / (FLIGHT_MS * (CLOUD.to - CLOUD.from))
+      island.parts = goal ? Math.min(1, island.parts + change) : Math.max(0, island.parts - change)
       island.stirred = true
       settling = true
       moving = true
@@ -839,7 +859,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
         drew = true
         renderer.shadowMap.needsUpdate = !island.shadowed || island.stirred || out.busy
         island.shadowed = true
-        drawWorld(island, rect, { decode, gather, base: 0 })
+        drawWorld(island, rect, { decode, gather, base: 0, place: rect, view: 0 })
       }
       if (unbuilt) pump()
     }
@@ -853,10 +873,16 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       coverDrawn = true
       if (!drew) renderer.clear(true, true, true)
       drew = true
+      if (cover === 1) {
+        // Nothing shows through a full cover, so a clear replaces the blended quad.
+        renderer.setClearColor(0x000000, 1)
+        renderer.clear(true, false, false)
+        renderer.setClearColor(0x000000, 0)
+      }
       coverMaterial.opacity = smoother(cover)
       // The rows' draws leave the viewport on their own rectangles.
       renderer.setViewport(0, 0, width, height)
-      renderer.render(coverScene, composite.camera)
+      if (cover < 1) renderer.render(coverScene, composite.camera)
     }
     if (journey && open && (journey.phase !== 'launch' || flight)) {
       // The journey: progress from the track's scroll, glided.
@@ -898,11 +924,15 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
       }
       let decode = 1
       let gather = 1
+      if (flight) {
+        decode = 1 - ramp(flight.t, 0, CLOUD.out) + ramp(flight.t, CLOUD.in, 1)
+        gather = 1 - (1 - CLOUD_GATHER) * Math.sin(Math.PI * flight.t) ** 2
+      }
       if (glyph) {
         const g = (now - glyph.start) / (glyph.kind === 'form' ? FORM_MS : LEAVE_MS)
         if (glyph.kind === 'form') {
-          gather = smoother(ramp(g, 0, 0.6))
-          decode = smoother(ramp(g, 0.2, 0.95))
+          gather = Math.min(gather, smoother(ramp(g, 0, 0.6)))
+          decode = Math.min(decode, smoother(ramp(g, 0.2, 0.95)))
         } else {
           decode = 1 - smoother(ramp(g, 0, 0.5))
           gather = 1 - smoother(ramp(g, 0.35, 1))
@@ -926,7 +956,7 @@ export function createRolesStage(host: HTMLElement, entries: RoleEntry[], onFall
         }
         renderer.shadowMap.needsUpdate = true
         open.shadowed = false
-        drawWorld(open, full, { decode, gather, base: based ? 1 : 0 })
+        drawWorld(open, full, { decode, gather, base: based ? 1 : 0, place: rect, view })
         if (!homeLaidOut) reportFrame(open, out, full, p)
         if (journey.phase === 'open' && !journey.ready && out.ready) {
           journey.ready = true

@@ -48,12 +48,21 @@ const REGION = {
   // Leave room above for the stops and below for a two-row choice panel plus its callouts.
   narrow: { x: 0.5, y: 0.30, w: 0.84, h: 0.32 },
 }
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
+/** The region a world is framed in at `view`, from the row's to the journey's. */
+export function regionAt(view: number, narrow: boolean) {
+  const open = narrow ? REGION.narrow : REGION.wide
+  return {
+    x: mix(REGION.home.x, open.x, view),
+    y: mix(REGION.home.y, open.y, view),
+    w: mix(REGION.home.w, open.w, view),
+    h: mix(REGION.home.h, open.h, view),
+  }
+}
 /** Radians the pointer turns the camera at the rectangle's edge: around y, and up and down. */
 const PARALLAX = { home: [0.16, 0.07], journey: [0.05, 0.025] } as const
 /** The share of its distance the camera closes while the pointer is over a row's world. */
 const LEAN = 0.035
-
-const mix = (a: number, b: number, t: number) => a + (b - a) * t
 
 /**
  * Creates a rig for `camera`. `home` is the row's shot and `knots` are the journey's, in clock order. The first
@@ -90,13 +99,7 @@ export function createRig(camera: THREE.PerspectiveCamera, home: Shot, knots: re
       blended.yaw = mix(home.yaw, blended.yaw, view)
       blended.pitch = mix(home.pitch, blended.pitch, view)
       blended.pool = mix(poolOf(home), blended.pool, view)
-      const open = frame.narrow ? REGION.narrow : REGION.wide
-      const region = {
-        x: mix(REGION.home.x, open.x, view),
-        y: mix(REGION.home.y, open.y, view),
-        w: mix(REGION.home.w, open.w, view),
-        h: mix(REGION.home.h, open.h, view),
-      }
+      const region = regionAt(view, frame.narrow)
       const parallax = [mix(PARALLAX.home[0], PARALLAX.journey[0], view), mix(PARALLAX.home[1], PARALLAX.journey[1], view)]
       const yaw = blended.yaw + frame.tiltX * parallax[0] + frame.dragYaw
       const pitch = Math.min(1.5, Math.max(-0.2, blended.pitch + frame.tiltY * parallax[1]))
