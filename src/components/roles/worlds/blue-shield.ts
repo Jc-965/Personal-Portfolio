@@ -769,9 +769,11 @@ const scene: IslandFactory = (ctx) => {
    * then follows each pass's front between the rail's ends.
    */
   const poseScanner = (arrival: number, work: number, front1: number, front2: number, second: boolean, flip: number) => {
-    scanner.position.x = work <= 0
-      ? lerp(SCAN.left + 1.7, SCAN.left, glide(arrival, 0.25, 0.62))
-      : second ? smax(smin(front2, SCAN.right, 0.2), SCAN.left, 0.2) : smin(smax(front1, SCAN.left, 0.2), SCAN.right, 0.2)
+    // The arrival brings the scanner to the rail's left end, and the work act runs it from there.
+    const away = 1.7 * (1 - glide(arrival, 0.25, 0.62))
+    scanner.position.x = away + (work <= 0
+      ? SCAN.left
+      : second ? smax(smin(front2, SCAN.right, 0.2), SCAN.left, 0.2) : smin(smax(front1, SCAN.left, 0.2), SCAN.right, 0.2))
     sign.rotation.x = flip * Math.PI
     stripMaterial.uniforms.uEmissive.value.set(lerp(BLUE_LIGHT[0], AMBER_LIGHT[0], flip), lerp(BLUE_LIGHT[1], AMBER_LIGHT[1], flip), lerp(BLUE_LIGHT[2], AMBER_LIGHT[2], flip)).multiplyScalar(lerp(1.7, 1.45, flip))
     if (scanner.position.x === scanAt && flip === flipAt) return
@@ -875,13 +877,14 @@ const scene: IslandFactory = (ctx) => {
    * then leaves as a glass card that crosses in front of the row and stands on the track, and the skeleton card
    * fills in from the top once it stands in the row.
    */
-  const pushScreens = (journey: boolean, arrival: number, impact: number) => {
-    const wake = journey ? lerp(0.88, 1, glide(arrival, 0, 0.2)) : 1
+  const pushScreens = (view: number, arrival: number, impact: number) => {
+    const wake = lerp(0.88, 1, glide(arrival, 0, 0.2))
     let covered = 0
     for (let k = CARDS - 1; k >= 0; k--) {
       const begin = CARD_AT[k]
-      const shown = journey ? glide(impact, begin, begin + CARD_PUSH) : k < HOME_CARDS ? 1 : 0
-      const flown = journey ? glide(impact, begin + CARD_PUSH, begin + CARD_PUSH + CARD_FLY) : k < HOME_CARDS ? 1 : 0
+      const out = k < HOME_CARDS ? 1 : 0
+      const shown = lerp(out, glide(impact, begin, begin + CARD_PUSH), view)
+      const flown = lerp(out, glide(impact, begin + CARD_PUSH, begin + CARD_PUSH + CARD_FLY), view)
       const page = pages[k]
       page.mesh.visible = shown > 0.001 && covered < 1
       covered = Math.max(covered, shown)
@@ -898,19 +901,19 @@ const scene: IslandFactory = (ctx) => {
     signIn.mesh.visible = wake > 0.003 && covered < 1
     signIn.material.uniforms.uOpacity.value = wake
 
-    const filled = journey ? glide(impact, FILL[0], FILL[1]) : 1
+    const filled = lerp(1, glide(impact, FILL[0], FILL[1]), view)
     fill.visible = filled > 0.001
     fill.scale.y = Math.max(filled, 0.001)
     fillMaterial.uniforms.uMapST.value.set(1, filled, 0, screenPrints[SKELETON].v1 * (1 - filled))
   }
 
   /** Turns the dock's twelve lights from amber to blue, one after another. */
-  const lightDock = (journey: boolean, impact: number) => {
-    const lightsNow = journey ? impact : -2
+  const lightDock = (view: number, impact: number) => {
+    const lightsNow = view * 2 + impact
     if (lightsAt === lightsNow) return
     lightsAt = lightsNow
     for (let k = 0; k < LIGHTS; k++) {
-      const fixed = journey ? glide(impact, LIGHT_AT(k), LIGHT_AT(k) + 0.03) : k < HOME_LIGHTS ? 1 : 0
+      const fixed = lerp(k < HOME_LIGHTS ? 1 : 0, glide(impact, LIGHT_AT(k), LIGHT_AT(k) + 0.03), view)
       // A light dims out of amber before it comes up blue, so it never passes through a washed-out mix.
       const amber = (1 - fixed) * (1 - fixed)
       const blue = fixed * fixed
@@ -922,11 +925,10 @@ const scene: IslandFactory = (ctx) => {
   }
 
   return world.finish((state) => {
-    const { frame } = state
-    const journey = frame.mode === 'journey'
-    const arrival = journey ? state.act('arrival') : 1
-    const work = journey ? state.act('work') : HOME_WORK
-    const impact = journey ? state.act('impact') : 0
+    const { view } = state.frame
+    const arrival = lerp(1, state.act('arrival'), view)
+    const work = lerp(HOME_WORK, state.act('work'), view)
+    const impact = state.act('impact')
     // A front runs along the rail on each pass, first with the token and then, after the sign turns over, without it.
     const front1 = lerp(SCAN.left - 0.2, SCAN.right + TAIL, ramp(work, PASS_ONE[0], PASS_ONE[1]))
     const front2 = lerp(SCAN.right + 0.2, SCAN.left - TAIL, ramp(work, PASS_TWO[0], PASS_TWO[1]))
@@ -935,8 +937,8 @@ const scene: IslandFactory = (ctx) => {
     poseScanner(arrival, work, front1, front2, second, flip)
     slideDrawers(work, front1, front2, second)
     carryKey(work, poseSafe(work))
-    pushScreens(journey, arrival, impact)
-    lightDock(journey, impact)
+    pushScreens(view, arrival, impact)
+    lightDock(view, impact)
 
     anchorReplay.set(scanner.position.x, SIGN.y + SIGN.h / 2 + 0.02, SCAN.z)
     world.anchors.set('replay', anchorReplay)

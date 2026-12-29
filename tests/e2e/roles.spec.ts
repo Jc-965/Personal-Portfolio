@@ -111,6 +111,37 @@ test('Escape closes a role journey', async ({ page }) => {
   await expect(page.locator('html')).not.toHaveClass(/roles-open/)
 })
 
+test('closing a journey returns the page to the offset it was opened from, and Forward opens it again', async ({ page }) => {
+  const { id } = roles[2]
+  await page.goto('/')
+  const row = await showRow(page, id)
+  const button = row.getByRole('button', { name: /explore the journey/i })
+  await button.scrollIntoViewIfNeeded()
+  // The sections above can still change height as they mount, so read the offset once it rests.
+  await page.waitForTimeout(1000)
+  const before = await page.evaluate(() => window.scrollY)
+  await button.evaluate((el: HTMLElement) => el.click())
+  await drawn(page, id)
+  await page.goBack()
+  await expect(page.locator('.role-journey')).toHaveCount(0)
+  await expect(page.locator('html')).not.toHaveClass(/roles-arriving/)
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThanOrEqual(2)
+  await page.goForward()
+  await expect(page.locator(`.role-journey--${id}`)).toBeVisible()
+})
+
+test('Escape while a journey is opening closes it once it has opened', async ({ page }) => {
+  const { id } = roles[1]
+  await page.goto('/')
+  const row = await showRow(page, id)
+  await row.getByRole('button', { name: /explore the journey/i }).click()
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.locator('.role-journey')).toHaveCount(0)
+  await expect(page.locator('html')).not.toHaveClass(/roles-(open|departing|leaving|arriving)/)
+  await expect(row).toBeInViewport()
+})
+
 test('reduced motion shows posters in the rows and stacks a journey with every act reachable', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const { id } = roles[0]

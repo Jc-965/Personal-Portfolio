@@ -1092,8 +1092,7 @@ const scene: IslandFactory = (ctx) => {
    * Types the search on the last act's clock. The field rests empty outside the last act. After a choice it first
    * clears, then the new word types itself up to where the scroll has reached, pauses and requests included.
    */
-  const typeQuery = (journey: boolean, impact: number) => {
-    const scrolled = journey ? impact : 0
+  const typeQuery = (scrolled: number) => {
     const tick = Math.min(dt, 0.05)
     if (query !== wanted) {
       retype = Math.max(0, retype - tick / ERASE)
@@ -1117,26 +1116,27 @@ const scene: IslandFactory = (ctx) => {
 
   return world.finish((state) => {
     const { frame } = state
-    const journey = frame.mode === 'journey'
-    const work = journey ? state.act('work') : 1
-    const impact = journey ? state.act('impact') : 1
+    // A row shows the finished match, the full tubes, and an empty search field.
+    const { view } = frame
+    const work = lerp(1, state.act('work'), view)
+    const impact = state.act('impact')
     dt = frame.dt
     settling = false
     poseMatch(work)
     // The homepage's requests: the four tubes fill together as the last act opens.
-    const fill = journey ? glide(impact, 0.05, 0.2) : 1
+    const fill = lerp(1, glide(impact, 0.05, 0.2), view)
     if (fill !== filled) {
       filled = fill
       for (let k = 0; k < TUBES; k++) seat(columns, k, tubeX(k), TUBE.foot + TUBE.r, 0, 1, Math.max(0.002, fill * TUBE.column), 1)
     }
-    typeQuery(journey, impact)
+    typeQuery(impact * view)
 
     anchorLoupe.copy(loupe.position).y += 0.06
     anchorMatch.set(ring.position.x, ring.position.y + 0.02, ring.position.z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, palette.rotation.y).add(palette.position)
     world.anchors.set('loupe', anchorLoupe)
     world.anchors.set('match', anchorMatch)
     // The search callouts point at the phone and the rail once the camera has left the rack.
-    const searching = !journey || impact > 0.3
+    const searching = impact > 0.3
     world.anchors.set('field', searching ? anchorField : null)
     world.anchors.set('request', searching ? anchorRequest : null)
     if (settling) state.busy = true

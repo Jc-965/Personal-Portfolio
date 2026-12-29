@@ -17,7 +17,7 @@
  */
 import * as THREE from 'three'
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { clamp01, easeOut, glide, mulberry32, ramp, seat, smooth } from '../worldkit/math'
+import { clamp01, easeOut, glide, lerp, mulberry32, ramp, seat, smooth } from '../worldkit/math'
 import { fillSpaced, FONT } from '../worldkit/text'
 import type { Shot } from '../worldkit/rig'
 import { createWorld } from '../worldkit/world'
@@ -979,10 +979,11 @@ const scene: IslandFactory = (ctx) => {
       state.ready = failed
       return
     }
-    const journey = frame.mode === 'journey'
+    // A row shows the whole campus, so on the way to or from one each part mixes with its finished state.
+    const { view } = frame
     const work = state.act('work')
-    const clear = journey ? glide(state.clock, CLEAR[0], CLEAR[1]) : 0
-    const cleared = journey && state.clock >= CLEAR[1]
+    const clear = glide(state.clock, CLEAR[0], CLEAR[1])
+    const cleared = state.clock >= CLEAR[1]
     const dotted = ramp(work, STEP.nodes[0], STEP.nodes[1])
     const cut = ramp(work, STEP.cut[0], STEP.cut[1])
     const stacked = ramp(work, STEP.stack[0], STEP.stack[1])
@@ -994,12 +995,9 @@ const scene: IslandFactory = (ctx) => {
     for (let l = 0; l < layers; l++) {
       const b = layerBuilding[l]
       const level = layerLevel[l]
-      let s = 1
-      if (journey) {
-        const lifted = (1 - order[b]) * 0.44 + (floors[b] - 1 - level) * 0.03
-        const laid = order[b] * 0.5 + level * 0.045
-        s = Math.max(1 - ramp(clear, lifted, lifted + 0.3), ramp(stacked, laid, laid + 0.14))
-      }
+      const lifted = (1 - order[b]) * 0.44 + (floors[b] - 1 - level) * 0.03
+      const laid = order[b] * 0.5 + level * 0.045
+      const s = lerp(1, Math.max(1 - ramp(clear, lifted, lifted + 0.3), ramp(stacked, laid, laid + 0.14)), view)
       if (s >= 0.98) seated[b] = Math.max(seated[b], level + 1)
       // The seat is stored in 32 bits, so the comparison rounds the same way.
       if (Math.fround(s) === layerSeat[l]) continue
@@ -1015,7 +1013,7 @@ const scene: IslandFactory = (ctx) => {
       const b = pinBuilding[j]
       const pulled = (1 - order[b]) * 0.3
       const dropped = order[b] * 0.68
-      const s = journey ? Math.max(1 - ramp(clear, pulled, pulled + 0.22), ramp(pinned, dropped, dropped + 0.32)) : 1
+      const s = lerp(1, Math.max(1 - ramp(clear, pulled, pulled + 0.22), ramp(pinned, dropped, dropped + 0.32)), view)
       if (setPin(j, s)) pushed = true
     }
     if (pushed) {
@@ -1026,9 +1024,9 @@ const scene: IslandFactory = (ctx) => {
     // The inks: the nodes dot in and fade under the floors, and the pencil line draws and stays, fainter, under
     // the finished model.
     nodes.reveal(cleared ? dotted * 1.02 : 0)
-    nodes.opacity(cleared ? 1 - glide(stacked, 0.1, 0.9) : 0)
-    traced.reveal(cleared ? cut * 1.02 : 2)
-    traced.opacity(cleared ? 1 - (1 - OUTLINE_REST) * glide(stacked, 0.3, 1) : OUTLINE_REST * (1 - clear))
+    nodes.opacity(cleared ? (1 - glide(stacked, 0.1, 0.9)) * view : 0)
+    traced.reveal(cleared ? lerp(2, cut * 1.02, view) : 2)
+    traced.opacity(lerp(OUTLINE_REST, cleared ? 1 - (1 - OUTLINE_REST) * glide(stacked, 0.3, 1) : OUTLINE_REST * (1 - clear), view))
 
     // Hover: the building under the pointer takes the accent and shows its label above its roof.
     const next = frame.pointer.inside ? pick(frame.pointer.x, frame.pointer.y) : -1

@@ -15,6 +15,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { createInk, type Ink, type InkOptions } from './ink'
 import { createRig, type Knot, type Shot } from './rig'
 import { NO_SHADOW_LAYER, createStudio, type Studio, type StudioLook, type Surface } from './studio'
+import { clamp01 } from './math'
 import { createAtlas, type Atlas } from './text'
 import type { IslandContext, IslandFrame, IslandOutput, IslandPanel, IslandScene } from '../types'
 
@@ -32,10 +33,15 @@ export interface WorldOptions {
 /** What a world's update may set for a frame. */
 export interface WorldFrame {
   frame: IslandFrame
-  /** The journey clock: 0 on a home frame. */
+  /** The journey clock: 0 in a row. */
   clock: number
   /** Progress through one act, 0 before it and 1 after it. */
   act(key: string): number
+  /**
+   * The same progress with the story wound back by the frame's `view`, so it runs back to its start as a close
+   * returns the world to its row. It suits a world whose row shows the journey's first frame.
+   */
+  rewind(key: string): number
   /** Set to keep the loop drawing while something a press or a choice started is still settling. */
   busy: boolean
   /** Set false while something the pose shows is still loading. */
@@ -95,7 +101,6 @@ export function createWorld(ctx: IslandContext, options: WorldOptions): World {
   const panels: IslandPanel[] = []
   const bounds: IslandOutput['bounds'] = []
   const output: IslandOutput = { anchors, panels, bounds, busy: false, ready: true }
-  const still = () => 0
   const focused = new THREE.Vector4(NaN, 0, 0, 0)
   let disposed = false
 
@@ -152,13 +157,13 @@ export function createWorld(ctx: IslandContext, options: WorldOptions): World {
       const prepared = atlas.settle().then(() => {
         if (!disposed) ctx.renderer.initTexture(atlas.texture)
       })
-      const state: WorldFrame = { frame: null as unknown as IslandFrame, clock: 0, act: still, busy: false, ready: true }
+      const state: WorldFrame = { frame: null as unknown as IslandFrame, clock: 0, act: () => 0, rewind: () => 0, busy: false, ready: true }
       return {
         scene,
         camera,
         update(frame) {
           let clock = 0
-          if (frame.mode === 'journey') for (const key of acts) clock += frame.local(key)
+          for (const key of acts) clock += frame.local(key)
           const posed = rig.pose(frame, clock)
           // The lamp's pool and the shadow map follow the subject. They move only when the shot does, so a frame
           // that only scrolled the page keeps the shadow map it has.
@@ -168,7 +173,8 @@ export function createWorld(ctx: IslandContext, options: WorldOptions): World {
           }
           state.frame = frame
           state.clock = clock
-          state.act = frame.mode === 'journey' ? frame.local : still
+          state.act = frame.local
+          state.rewind = frame.view === 1 ? frame.local : (key) => clamp01(clock * frame.view - acts.indexOf(key))
           state.busy = false
           state.ready = true
           update(state)

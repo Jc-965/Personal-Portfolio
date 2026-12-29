@@ -184,7 +184,28 @@
   .roles__island { order: -1; aspect-ratio: 1 / 1; }
 }
 
-/* A role's journey hides everything else, as journey-open does for projects. */
+/* A role's journey hides everything else, as journey-open does for projects.
+   Around that change the same content fades out (roles-departing) and back in
+   (roles-arriving) while the role's world flies between its row and the
+   journey (useRolesView). The canvas is never faded here: RolesStage covers
+   the rows' worlds itself. The nav has its own entrance, which plays when it
+   is shown again. */
+html.roles-departing .nav,
+html.roles-departing main > :not(#journey),
+html.roles-departing #journey > :not(.roles),
+html.roles-departing .roles__list,
+html.roles-departing .footer {
+  animation: roles-fade .4s ease forwards;
+  pointer-events: none;
+}
+
+html.roles-arriving main > :not(#journey),
+html.roles-arriving #journey > :not(.roles),
+html.roles-arriving .roles__list,
+html.roles-arriving .footer { animation: roles-fade .5s ease .06s reverse backwards; }
+
+@keyframes roles-fade { to { opacity: 0; } }
+
 html.roles-open .nav,
 html.roles-open main > :not(#journey),
 html.roles-open #journey > :not(.roles),
@@ -245,14 +266,14 @@ html.roles-open #journey { max-width: none; padding: 0; }
    hint at the end, with its bar under the words. */
 .role-journey__previous { margin: 0 0 16px; }
 
-/* A switch or a close fades the copy, the stops, and the back control while
-   the world dissolves (useRolesView's leave phase), and a journey's copy
-   fades in as its world forms. */
+/* A switch or a close fades the copy, the stops, and the back control before
+   the page changes (useRolesView), and a journey's copy fades in as its world
+   settles or forms. */
 .role-journey .teardown__rail,
 .role-journey .role-journey__stops,
 .role-journey .teardown__back {
-  transition: opacity .35s ease;
-  animation: role-copy-in .6s ease .2s backwards;
+  transition: opacity .24s ease;
+  animation: role-copy-in .5s ease .1s backwards;
 }
 
 html.roles-leaving .role-journey .teardown__rail,
