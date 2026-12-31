@@ -117,7 +117,7 @@ for (const [id, journeyArt] of [
   ['agoriai', '/Agoriai/chapter/screens/feed.webp'],
 ] as const) {
   test(`${id} defers journey artwork and fetches it on entry`, async ({ page }) => {
-    test.setTimeout(60_000)
+    test.slow()
     const requested: string[] = []
     page.on('request', request => requested.push(new URL(request.url()).pathname))
     await page.goto('/')
@@ -134,7 +134,7 @@ for (const [id, journeyArt] of [
 }
 
 test('ParkiWell releases its distant canvas and rebuilds when approached again', async ({ page }) => {
-  test.setTimeout(60_000)
+  test.slow()
   await page.goto('/')
   await page.locator('#projects').scrollIntoViewIfNeeded()
   const chapter = page.locator('#project-parkiwell')

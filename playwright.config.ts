@@ -6,6 +6,8 @@ export default defineConfig({
   fullyParallel: true,
   // CI renders WebGL on the CPU, so parallel workers would compete for the runner's cores.
   workers: process.env.CI ? 1 : undefined,
+  // The longest WebGL tests call test.slow(), which triples this limit. A fixed limit in a test can end up below
+  // the one CI needs.
   timeout: process.env.CI ? 90_000 : 30_000,
   expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   forbidOnly: Boolean(process.env.CI),

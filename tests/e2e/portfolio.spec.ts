@@ -238,7 +238,7 @@ test('the teardown chapter passes serious accessibility checks', async ({ page }
 })
 
 test('the ASCII gateway opens a playable ridge that becomes a trail', async ({ page, isMobile }) => {
-  test.setTimeout(60_000)
+  test.slow()
   await page.route('**/api/sketch-visit', route => route.fulfill({ json: { count: 1 } }))
   const samples: string[] = []
   page.on('request', r => { if (r.url().includes('clarinet.mp3')) samples.push(r.url()) })
