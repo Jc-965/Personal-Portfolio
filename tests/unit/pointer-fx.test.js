@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { PRESS_RADIUS, createPointerFx, easeGlow, easeLook, easePull, pressAt, pullMoving } from '../../src/components/hero/pointerFx.ts'
+import { PRESS_RADIUS, createPointerFx, easeGlow, easeLook, easePull, frameStep, pressAt, pullMoving } from '../../src/components/hero/pointerFx.ts'
 
 test('the first hover starts under the pointer and stops requesting paints when settled', () => {
   const fx = createPointerFx()
@@ -51,6 +51,29 @@ test('the camera rests at the pointer, then returns to centre on exit', () => {
     assert.equal(easeLook(fx, 1 / 60, 1200, 600), false)
     assert.deepEqual([fx.lookX, fx.lookY], target ? [1, -.5] : [0, 0])
   }
+})
+
+test('the camera settles in the same time on slow and fast displays', () => {
+  // Paint every `interval` ms until the view rests, as the render loops do.
+  const settle = (interval) => {
+    const fx = { ...createPointerFx(), x: 320, y: 510, targetPull: 1 }
+    let last = 0
+    let now = 1000
+    while (easeLook(fx, frameStep(last, now), 1280, 720)) {
+      last = now
+      now += interval
+    }
+    return now - 1000
+  }
+  const fast = settle(1000 / 60)
+  assert.ok(fast > 1000 && fast < 1250)
+  // A slow display may finish up to two of its frames later.
+  for (const interval of [50, 100]) assert.ok(settle(interval) - fast <= 2 * interval, `${interval} ms frames`)
+})
+
+test('the time spent at rest does not count as motion', () => {
+  assert.equal(frameStep(0, 90_000), 1 / 60)
+  assert.equal(frameStep(1000, 1100), .1)
 })
 
 test('the pull centre snaps to the pointer while off and trails it while on', () => {

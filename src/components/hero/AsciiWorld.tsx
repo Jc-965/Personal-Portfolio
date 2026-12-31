@@ -4,7 +4,7 @@ import { beginPrograms, createTexture, uniformsOf, type PendingPrograms } from '
 import { buildGlyphAtlas } from './glyphAtlas'
 import { NAME_SPREAD, NAME_TEXTURE, nameSlab } from './nameField'
 import { buildNameField } from './nameTexture'
-import { PRESS_PUSH, PULL_DEPTH, PULL_RADIUS, createPointerFx, easeGlow, easeLook, easePull, pressAt, pullMoving } from './pointerFx'
+import { PRESS_PUSH, PULL_DEPTH, PULL_RADIUS, createPointerFx, easeGlow, easeLook, easePull, frameStep, pressAt, pullMoving } from './pointerFx'
 import { GLYPHS, SCENE, VERTEX } from './shaders'
 import { ATLAS_GLYPHS, CELL, FONT_FAMILY, GLYPH_RAMP, PINE_SIZE, cameraAt, flightProgress, gateway, gridFor, inkScale, nameEye, pineCell, pineSpot, sceneProgress, arrivalProgress, smoothstep, type Grid } from './world'
 import { coveredBySketchbook, onSketchbookCover, setHeroCovering } from './heroCover'
@@ -140,6 +140,7 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
   const stop = () => {
     cancelAnimationFrame(raf)
     raf = 0
+    lastPaint = 0
     paintedLast = false
     fx.press = null
     fx.targetPull = fx.pull = 0
@@ -226,10 +227,15 @@ function startWorld({ gl, canvas, wrap, track, title, linking, fallback }: World
     // skip the intermediate view, but always paint the last input.
     const holds = keepsUp(now, now - lastFrame, paintedLast)
     lastFrame = now
-    if (!needsPaint) { paintedLast = false; return }
+    if (!needsPaint) {
+      // The scene is at rest. The time until the next input is not part of its motion.
+      paintedLast = false
+      lastPaint = 0
+      return
+    }
     paintedLast = reduced || holds || now - lastPaint >= refreshInterval() * 2 - FRAME_SLACK
     if (!paintedLast) { raf = requestAnimationFrame(draw); return }
-    const dt = lastPaint ? Math.min(.04, (now - lastPaint) / 1000) : 1 / 60
+    const dt = frameStep(lastPaint, now)
     lastPaint = now
 
     // The pointer steers the view independently of the scroll path, so the

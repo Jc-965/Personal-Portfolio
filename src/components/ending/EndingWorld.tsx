@@ -3,7 +3,7 @@ import { beginPrograms, createTexture, uniformsOf } from '../hero/gl'
 import { buildGlyphAtlas } from '../hero/glyphAtlas'
 import { NAME_SPREAD, NAME_TEXTURE, nameSlab } from '../hero/nameField'
 import { buildNameField } from '../hero/nameTexture'
-import { PRESS_PUSH, PULL_DEPTH, PULL_RADIUS, createPointerFx, easeLook, easePull, pressAt, pullMoving } from '../hero/pointerFx'
+import { PRESS_PUSH, PULL_DEPTH, PULL_RADIUS, createPointerFx, easeLook, easePull, frameStep, pressAt, pullMoving } from '../hero/pointerFx'
 import { GLYPHS, SCENE, VERTEX } from '../hero/shaders'
 import { CELL, FONT_FAMILY, GLYPH_RAMP, gateway, gridFor, inkScale, type Grid } from '../hero/world'
 import { setCovering } from '../hero/heroCover'
@@ -60,8 +60,11 @@ function startEnding(section: HTMLElement, canvas: HTMLCanvasElement, title: str
 
   const draw = (now: number) => {
     raf = 0
-    if (disposed || lost || !programs || !locate || !grid || !visible()) return
-    const dt = lastPaint ? Math.min(0.04, (now - lastPaint) / 1000) : 1 / 60
+    if (disposed || lost || !programs || !locate || !grid || !visible()) {
+      lastPaint = 0
+      return
+    }
+    const dt = frameStep(lastPaint, now)
     lastPaint = now
     const still = motion.matches
     const aspect = width / height

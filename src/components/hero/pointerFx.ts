@@ -50,6 +50,15 @@ export function createPointerFx(): PointerFx {
 }
 
 /**
+ * Seconds of motion to apply in the frame at `now`. `last` is the time of the previous paint, or 0 when the motion
+ * starts from rest. Both are in milliseconds. Slow frames count in full, so a pan takes as long on a slow GPU as on
+ * a fast one and the slow GPU paints fewer frames for it.
+ */
+export function frameStep(last: number, now: number): number {
+  return last ? (now - last) / 1000 : 1 / 60
+}
+
+/**
  * Eases the pull in or out and moves its centre toward the pointer. `dt` is
  * seconds since the last frame. While the pull is off the centre snaps to the
  * pointer, so the pull never sweeps in from where the pointer last left.
