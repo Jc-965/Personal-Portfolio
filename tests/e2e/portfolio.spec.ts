@@ -167,7 +167,7 @@ test('the ParkiWell teardown keeps its whole story in the DOM', async ({ page })
     'Medication schedule',
     'Automatic sync when connectivity returns',
     'Offline symptom and medication tracking',
-    'Motion coach, in development',
+    'Real-time 3D motion coach',
     'Release planned for iOS and Android.',
   ]) await expect(chapter).toContainText(text)
   await expect(chapter.getByRole('link', { name: /parkiwell\.com/ })).toHaveAttribute('href', 'https://parkiwell.com')

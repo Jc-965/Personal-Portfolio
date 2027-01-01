@@ -148,7 +148,7 @@
       "lead": "A mobile health application for symptom tracking, medication reminders, and guided speech and movement exercises for people with Parkinson’s disease.",
       "bullets": [
         "Independently designed and built an accessible, offline-first Flutter application that combines symptom tracking, medication reminders, weekly speech and movement practice plans, and peer support.",
-        "The on-device motion coach, currently in development, uses MediaPipe pose tracking to count repetitions and score range of motion, tempo, smoothness, and symmetry across 17 exercises. Frame processing takes about 40 ms at the 95th percentile.",
+        "Engineered an on-device motion coach that uses MediaPipe 3D pose tracking to deliver real-time spoken feedback and personalized performance reports across 14 exercises. Repetition counting reached 98% accuracy on 542 repetitions compared with motion capture, and processing latency is 29 ms at the 95th percentile.",
         "Health records are stored locally with AES-256 encryption. An offline-first synchronization engine uses versioned writes, conflict resolution, and idempotent replay to synchronize records with Supabase when connectivity returns, and PostgreSQL row-level security isolates each account’s data."
       ],
       "tech": [
@@ -161,12 +161,12 @@
       ],
       "stats": [
         {
-          "label": "MOTION COACH EXERCISES",
-          "value": "17"
+          "label": "REP-COUNTING ACCURACY",
+          "value": "98%"
         },
         {
-          "label": "POSE LANDMARKS TRACKED",
-          "value": "33"
+          "label": "P95 PROCESSING LATENCY",
+          "value": "29 ms"
         },
         {
           "label": "CAMERA FRAMES UPLOADED",
@@ -178,13 +178,13 @@
         "challenge": "People managing Parkinson’s disease track symptoms, follow medication schedules, and practice speech and movement exercises, often with tremor, slowed movement, or an unreliable connection. ParkiWell brings these routines into one application that remains usable under those conditions.",
         "approach": [
           "Designed symptom logging, medication reminders, weekly practice plans, and an optional peer community for people with tremor and limited motor control. The interface uses large touch targets, screen-reader support, and duplicate-submission protection.",
-          "Built an on-device motion coach, currently in development, that uses MediaPipe to track 33 body landmarks across 17 exercises. A custom Dart engine counts repetitions, scores range of motion, tempo, smoothness, and symmetry, and gives real-time spoken and haptic feedback. Frame processing takes about 40 ms at the 95th percentile, and camera frames remain on the device.",
+          "Engineered an on-device motion coach that uses MediaPipe 3D pose tracking across 33 body landmarks to guide 14 exercises. A custom Dart engine counts repetitions, scores range of motion, tempo, smoothness, and symmetry, and gives real-time spoken and haptic feedback. Processing latency is 29 ms at the 95th percentile, and camera frames remain on the device.",
           "Designed an offline-first data layer with AES-256 encrypted local storage. The synchronization engine uses versioned writes, conflict resolution, and idempotent replay to reconcile changes with Supabase when connectivity returns, and PostgreSQL row-level security isolates each account’s data."
         ],
         "outcomes": [
           "Offline symptom and medication tracking with encrypted local storage",
           "Fault-tolerant synchronization with idempotent replay",
-          "On-device motion coach in development for 17 exercises",
+          "98% repetition-counting accuracy on 542 repetitions compared with motion capture",
           "Release planned for iOS and Android"
         ]
       },

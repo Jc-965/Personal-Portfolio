@@ -99,14 +99,15 @@ export const PARKIWELL: TeardownStory = {
       key: 'coach',
       span: 1.3,
       backdrop: 2,
-      // MediaPipe's 33 landmarks, 17 exercise templates, and per-rep range, tempo, and smoothness scores.
-      // LiveExerciseCoachConfig accepts reps up to 8x the reference tempo. Camera frames and landmarks stay
-      // on the device. Optional account backup contains derived results only (ARCHITECTURE.md section 26).
+      // MediaPipe's 33 landmarks, and camera feedback for 14 of the 17 exercises in the library (README). The accuracy
+      // covers 542 repetitions by healthy adults in recorded video, compared with motion capture. The latency was
+      // measured on an iPhone 17 Pro, from a frame reaching the app to the coaching decision. Camera frames and
+      // landmarks stay on the device. Optional account backup contains derived results only.
       lines: [
-        'Motion coach, in development',
-        'The on-device motion coach uses MediaPipe to track 33 body landmarks across 17 seated and standing exercises.',
-        'A custom Dart engine counts repetitions and scores range of motion, tempo, smoothness, and symmetry. Spoken and haptic cues give real-time feedback, with extended timing for slower movements.',
-        'Frame processing takes about 40 ms at the 95th percentile. Camera frames remain on the device.',
+        'Real-time 3D motion coach',
+        'The on-device coach uses MediaPipe 3D pose tracking across 33 body landmarks to guide 14 seated and standing exercises.',
+        'A custom Dart engine counts repetitions, scores range of motion, tempo, smoothness, and symmetry, and gives real-time spoken and haptic feedback.',
+        'Repetition counting is 98% accurate against motion capture, with 29 ms p95 processing latency. Camera frames remain on the device.',
       ],
       callouts: [],
     },

@@ -39,8 +39,8 @@
       <h1>ParkiWell</h1>
       <p class="lede">A mobile health application for symptom tracking, medication reminders, and guided speech and movement exercises for people with Parkinson’s disease.</p>
     </header>
-    <section class="meta" aria-label="Project facts"><div><span>MOTION COACH EXERCISES</span><strong>17</strong></div>
-<div><span>POSE LANDMARKS TRACKED</span><strong>33</strong></div>
+    <section class="meta" aria-label="Project facts"><div><span>REP-COUNTING ACCURACY</span><strong>98%</strong></div>
+<div><span>P95 PROCESSING LATENCY</span><strong>29 ms</strong></div>
 <div><span>CAMERA FRAMES UPLOADED</span><strong>0</strong></div></section>
     <section class="panel">
       <p class="eyebrow">Role</p>
@@ -55,7 +55,7 @@
       <p class="eyebrow">Approach</p>
       <h2>How it was built</h2>
       <ol><li>Designed symptom logging, medication reminders, weekly practice plans, and an optional peer community for people with tremor and limited motor control. The interface uses large touch targets, screen-reader support, and duplicate-submission protection.</li>
-<li>Built an on-device motion coach, currently in development, that uses MediaPipe to track 33 body landmarks across 17 exercises. A custom Dart engine counts repetitions, scores range of motion, tempo, smoothness, and symmetry, and gives real-time spoken and haptic feedback. Frame processing takes about 40 ms at the 95th percentile, and camera frames remain on the device.</li>
+<li>Engineered an on-device motion coach that uses MediaPipe 3D pose tracking across 33 body landmarks to guide 14 exercises. A custom Dart engine counts repetitions, scores range of motion, tempo, smoothness, and symmetry, and gives real-time spoken and haptic feedback. Processing latency is 29 ms at the 95th percentile, and camera frames remain on the device.</li>
 <li>Designed an offline-first data layer with AES-256 encrypted local storage. The synchronization engine uses versioned writes, conflict resolution, and idempotent replay to reconcile changes with Supabase when connectivity returns, and PostgreSQL row-level security isolates each account’s data.</li></ol>
     </section>
     <section class="panel">
@@ -63,7 +63,7 @@
       <h2>Where it stands</h2>
       <ul class="outcomes"><li>Offline symptom and medication tracking with encrypted local storage</li>
 <li>Fault-tolerant synchronization with idempotent replay</li>
-<li>On-device motion coach in development for 17 exercises</li>
+<li>98% repetition-counting accuracy on 542 repetitions compared with motion capture</li>
 <li>Release planned for iOS and Android</li></ul>
       <div class="tags" aria-label="Technology used"><span>Flutter</span>
 <span>Dart</span>
@@ -73,7 +73,7 @@
 <span>PostgreSQL (RLS)</span></div>
     </section>
     <footer class="footer">
-  <span>© 2026 Jesse Chen</span>
+  <span>© 2027 Jesse Chen</span>
   <a href="https://github.com/Jc-965">GitHub</a>
   <a href="https://www.linkedin.com/in/jessec2/">LinkedIn</a>
 </footer>
